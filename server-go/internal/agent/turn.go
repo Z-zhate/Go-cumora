@@ -209,6 +209,58 @@ func (s *Store) LastPeerText(ctx context.Context, convoID, me string) (*InboxRow
 	return &r, nil
 }
 
+// ConversationWakeInfo is what the scheduler needs to route a wake:
+// members, conversation kind, and currently-muted agent ids.
+type ConversationWakeInfo struct {
+	Members        []string
+	Kind           string
+	MutedAgentIDs  []string
+}
+
+// LoadConversationWakeInfo returns the routing surface for a message.new
+// wake (parity with scheduler.ts wake()'s conversation query).
+func (s *Store) LoadConversationWakeInfo(ctx context.Context, convoID string) (*ConversationWakeInfo, error) {
+	var info ConversationWakeInfo
+	err := s.Pool.QueryRow(ctx, `
+		SELECT c.members, c.kind,
+		       COALESCE(array_agg(mu.user_id) FILTER (WHERE mu.user_id IS NOT NULL), ARRAY[]::text[]) AS muted_agent_ids
+		  FROM conversations c
+		  LEFT JOIN conversation_mutes mu ON mu.conversation_id = c.id
+		   AND (mu.muted_until IS NULL OR mu.muted_until > NOW())
+		 WHERE c.id = $1
+		 GROUP BY c.id`, convoID).Scan(&info.Members, &info.Kind, &info.MutedAgentIDs)
+	if err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
+// IsAgent reports whether the participant id is an agent.
+func (s *Store) IsAgent(ctx context.Context, id string) (bool, error) {
+	var kind string
+	err := s.Pool.QueryRow(ctx,
+		`SELECT kind FROM participants WHERE id = $1 LIMIT 1`, id).Scan(&kind)
+	if err != nil {
+		if err.Error() == "no rows in result set" {
+			return false, nil
+		}
+		return false, err
+	}
+	return kind == "agent", nil
+}
+
+// MessageAuthor returns the author of a message (best-effort for quoted
+// resolution in muted-wake policy).
+func (s *Store) MessageAuthor(ctx context.Context, messageID string) (string, error) {
+	var author string
+	err := s.Pool.QueryRow(ctx,
+		`SELECT author_id FROM messages WHERE id = $1`, messageID).Scan(&author)
+	if err != nil {
+		return "", err
+	}
+	return author, nil
+}
+
 // ErrVerbatimDuplicate mirrors the HELD-on-verbatim outcome (gate ③).
 type ErrVerbatimDuplicate struct {
 	PeerSeq int64

@@ -67,6 +67,16 @@ func (r *Redis) Close() error {
 	return r.rdb.Close()
 }
 
+// Subscribe returns a pub/sub channel subscription (scheduler bus).
+func (r *Redis) Subscribe(ctx context.Context, channels ...string) *redis.PubSub {
+	return r.rdb.Subscribe(ctx, channels...)
+}
+
+// Publish sends a message to a channel (fire-and-forget wrapper).
+func (r *Redis) Publish(ctx context.Context, channel, payload string) error {
+	return r.rdb.Publish(ctx, channel, payload).Err()
+}
+
 // --- seen cursor (cumora:seen:<agent>:<convo>) ---------------------------
 
 func seenKey(agentID, convoID string) string {

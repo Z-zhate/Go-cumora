@@ -43,6 +43,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/participants", s.withAuth(s.handleParticipants))
 	mux.HandleFunc("/documents", s.withAuth(s.handleDocuments))
 	mux.HandleFunc("/boards", s.withAuth(s.handleBoards))
+	mux.HandleFunc("/boards/", s.withAuth(s.handleBoardItem))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))
 	return mux
@@ -169,6 +170,43 @@ func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeErr(w, 405, "method not allowed")
 	}
+}
+
+// handleBoardItem routes /boards/:id (GET detail).
+func (s *Server) handleBoardItem(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	boardID := strings.TrimPrefix(r.URL.Path, "/boards/")
+	if boardID == "" || strings.Contains(boardID, "/") {
+		writeErr(w, 404, "not found")
+		return
+	}
+	if s.Boards == nil {
+		writeErr(w, 500, "boards not configured")
+		return
+	}
+	if r.Method != http.MethodGet {
+		writeErr(w, 405, "method not allowed")
+		return
+	}
+	detail, err := s.Boards.Get(r.Context(), companyID, boardID)
+	if err != nil {
+		if err == ErrBoardNotFound {
+			writeErr(w, 404, "not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, detail)
 }
 
 // handleParticipants is GET /participants — the roster with lease sweep.

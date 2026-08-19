@@ -726,7 +726,7 @@ func (s *Server) handleSetTopic(w http.ResponseWriter, r *http.Request, convoID 
 		Topic *string `json:"topic"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	var topic string
+	topic := ""
 	if body.Topic != nil {
 		topic = *body.Topic
 	}
@@ -903,6 +903,14 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userKey).(string)
 	rest := strings.TrimPrefix(r.URL.Path, "/conversations/")
 	parts := strings.Split(rest, "/")
+	if rest == "direct" && r.Method == http.MethodPost {
+		s.handleDirectConversation(w, r)
+		return
+	}
+	if len(parts) == 2 && (parts[1] == "title" || parts[1] == "pin" || parts[1] == "mute" || parts[1] == "members" || parts[1] == "leave" || parts[1] == "typing") && r.Method == http.MethodPost {
+		s.handleConversationAux(w, r, parts[0], parts[1])
+		return
+	}
 	if len(parts) >= 2 && parts[1] == "read" && r.Method == http.MethodPost {
 		s.handleMarkRead(w, r, parts[0])
 		return

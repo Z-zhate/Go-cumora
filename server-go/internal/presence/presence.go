@@ -15,9 +15,9 @@ import (
 
 // Tracker is the per-process connection counter.
 type Tracker struct {
-	mu     sync.Mutex
-	conns  map[string]int
-	store  *Store
+	mu    sync.Mutex
+	conns map[string]int
+	store *Store
 }
 
 // NewTracker builds the tracker over the status store.
@@ -77,8 +77,10 @@ func (s *Store) SetStatus(ctx context.Context, participantID, status string) err
 	}
 	if s.Redis != nil {
 		payload, _ := json.Marshal(map[string]any{
-			"type": "participants.status", "participantId": participantID,
-			"status": status, "companyId": companyID,
+			"type":          "participants.status",
+			"participantId": participantID,
+			"status":        status,
+			"companyId":     companyID,
 		})
 		_ = s.Redis.Publish(ctx, "cumora:status", string(payload))
 	}

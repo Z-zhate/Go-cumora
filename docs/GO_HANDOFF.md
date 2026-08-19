@@ -108,14 +108,16 @@ REST 路由域(参照 `server/src/api/router.ts` 6094 行,逐域对齐):
 - [x] 会话创建(POST /conversations;成员校验/caller 自动加入/counters 种子)
 - [x] topic(POST /conversations/:id/topic;member-only+CH_CONVO_UPDATED)
 - [x] 已读(POST /conversations/:id/read;membership 门+UPS last_read_at)
-- [ ] calendar PATCH / run-now / dispatches(router.ts 5678-5840)
-- [ ] poll 投票端点(agent 侧 poll.go/pollwake.go 已有)
-- [ ] poll 投票端点(agent 侧 poll.go/pollwake.go 已有)
-- [ ] email 相关端点、admin(admin-router.ts 19KB)、shipping(shipping-router.ts 50KB)
-- [ ] 上传(MIME 白名单禁 html/nosniff/attachment/R2 签名)、搜索、OAuth 回调、邀请、tier 限制
-- [ ] reactions、typing、conversation CRUD(群创建/拉人/pull)
-- [ ] 主 WS 消息扇出(ws.ts:msg/reaction/typing/calendar 扇出;doc 帧已在 cmd/documents 完成)
-- [ ] ws_tickets 60s 一次性握手接入主 WS
+- [x] 会话辅助:title/direct/pin/mute/members/leave/typing(全 member 门 + conversation/member 校验)
+- [x] search(四桶:participants/rooms/groups/messages;LIKE 转义+JWT 作用域)
+- [x] uploads(本地 25MB + MIME 禁 html + nosniff/attachment + capabilities;R2 预留)
+- [x] auth 扩展:me/preferences(logged-in)、logout(幂等)、auth/me、ws-ticket(60s 一次性)
+- [x] admin(me/settings/users/stats;withAuth+requireAdmin 门)
+- [x] calendar PATCH / run-now / dispatches(隐私门 + 校验 + 调度原子去重)
+- [ ] shipping(shipping-router.ts 880 行:feature/status/risk/verification/friction/regression 生命周期)
+- [ ] OAuth/invitations/tier/health/og + email(除 reply 外的 send/thread/inbound) + push(除 register/unregister 外的 APNs/FCM 投递)
+- [ ] 主 WS 消息扇出(ws.ts 659 行:消息/typing/presence(avail/resting) 扇出、Yjs 文档帧合并、WS 背压 2MB/8MB)
+- [ ] BYOA daemon(daemon.ts 2.6K 行)与 orchestrator 迁移
 
 阶段 4:BYOA daemon(daemon.ts 137KB 状态机:防抖 2.5s/信号量 6·8/spawn≥500ms+AdaptivePacer/429 冷却 60s)、engine 适配(claude stream-json/codex JSON-RPC)、orchestrator(kubectl/FUSE 准入)、15+ worker 统一、镜像/k8s 清单。
 阶段 5:影子流量 → 灰度 → 全量;`server/src/__integration__/` 20+ 集成测试迁 Go(`test/` 包,`INTEGRATION_DATABASE_URL` 门控)。

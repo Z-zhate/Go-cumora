@@ -493,8 +493,8 @@ Go 版只替换 CRDT 引擎:
   └─ 验收:与 Node 双跑,集成测试等价;benchmarks counting 0 dup——双跑环境待建立(阶段 5 前)
 
 阶段 3  REST + WS + 文档(1-2 月)**——文档协同 + WS 帧协议 + presence + REST 骨架已完成(2026-08-19)**
-  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(会话/租户/角色门)、conversations 列表(侧栏预览/未读/静音/成员作用域)、消息历史(游标分页/poll 汇总/email 载荷)、消息发送、participants(lease 清扫/email 安全解析)、documents(列表/创建/会话钉)、boards(列表/创建+默认列+事件)、board 详情(列+卡片+评论数)、卡片创建(mention 解析/位置排序/事件)、卡片变更+评论(PATCH/DELETE/author 门/级联)、calendar(列表/创建/获取/删除+隐私可见性子句+recurrence/reminder 校验)完成;calendar PATCH/run-now/dispatches、poll、email、admin、shipping、upload、search、OAuth、reactions、typing、会话 CRUD 路由待续
-  ├─ WS 帧协议 + presence + 背压——doc 帧协议(ygo)+ 2MB/8MB 背压 + presence(多端合并/启动降级)完成;主 WS 消息扇出待续
+  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(me + preferences + ws-ticket + logout/auth/me)、conversations(列表/创建/direct/pin/mute/members/leave/typing/topic/title + 侧栏预览/未读/静音/成员作用域)、消息历史(游标分页/poll 汇总/email 载荷)、消息发送(原子 sequence)、reactions(BumpClimate)、participants(lease 清扫/email 安全解析)、documents(列表/创建/详情/更新/删除+会话钉)、boards(列表/创建+默认列+事件)、board 详情(列+卡片+评论数)、卡片创建(mention 解析/位置排序/事件)、卡片变更+评论(PATCH/DELETE/author 门/级联)、columns(创建/更新/删除+position)、calendar(列表/创建/获取/更新/删除+隐私可见性子句+recurrence/reminder 校验+run-now/dispatches)、polls(创建/投票/关闭)、search(四桶+转义+JWT 作用域)、uploads(本地 25MB+MIME 禁 html + nosniff/attachment + capabilities)、admin(me/settings/users/stats)完成;OAuth/shipping/邀请/tier 待续
+  ├─ WS 帧协议 + presence + 背压——doc 帧协议(ygo)+ 2MB/8MB 背压 + presence(多端合并/启动降级)完成;主 WS(`/ws` 握手 + `ws_tickets` 60s + 心跳 + hello + 16 频道扇出+订阅缓存+跨副本去重)待与文档 WS 合流
   └─ 文档协同切 ygo——internal/document(ygo 房间/持久化)+ cmd/documents WS 服务完成,经 poc 双 tab 集成 12/12 验证
      验收:前端全功能可用(Web 端)——待 REST 路由域补全
 

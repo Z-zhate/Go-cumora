@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/infra"
 )
@@ -25,15 +26,21 @@ type ReplyFlags struct {
 	Continue bool
 }
 
-// ReplyResult is the outcome: either posted (Seq) or HELD.
+// ReplyResult is the outcome: either posted (Seq) or held/blocked.
 type ReplyResult struct {
-	Seq int64 // posted sequence; 0 when held
-	// HeldReason is non-empty when the reply was HELD.
+	Seq int64 // posted sequence; 0 when held/blocked
+	// ExitCode mirrors the cumora CLI contract: 1 = error (monologue
+	// gate), 2 = HELD (dedup gates), 0 = ok.
+	ExitCode int
+	// HeldReason is non-empty when the reply was held/blocked.
 	HeldReason string
 	// HeldUpToSeq is the peer seq the HELD envelope showed (arms the
 	// hold token for a considered --send-anyway re-run).
 	HeldUpToSeq int64
 }
+
+// MonologueWindow is the anti-monologue quiet gap (10 minutes).
+const MonologueWindow = 10 * time.Minute
 
 // Reply runs the full gate pipeline for one agent reply.
 func Reply(ctx context.Context, s *Store, r RedisAccess, me, convoID, body string, flags ReplyFlags) (*ReplyResult, error) {
@@ -43,6 +50,29 @@ func Reply(ctx context.Context, s *Store, r RedisAccess, me, convoID, body strin
 		return nil, err
 	}
 	preflightApplies := !flags.Continue && members > 2
+
+	// Anti-monologue gate (cli.ts:1536): in 3+ member conversations an
+	// agent can't post a second message in a row before anyone else has
+	// spoken — unless 10 minutes have passed or --continue/--also.
+	if !flags.Continue && members > 2 {
+		last, err := s.LastMessage(ctx, convoID)
+		if err != nil {
+			return nil, err
+		}
+		if last != nil && last.AuthorID == me {
+			age := time.Since(last.CreatedAt)
+			if age < MonologueWindow {
+				ageSec := int64(age.Seconds())
+				if ageSec < 1 {
+					ageSec = 1
+				}
+				return &ReplyResult{
+					ExitCode:   1,
+					HeldReason: fmt.Sprintf("you already posted in %s %ds ago and nobody has replied yet — you can't post again until someone else speaks. Override only if truly urgent: rerun with --continue.", convoID, ageSec),
+				}, nil
+			}
+		}
+	}
 
 	// Hold token: --send-anyway only armed by a prior HELD.
 	_, hadToken := r.ConsumeHold(ctx, me, "reply:"+convoID)
@@ -95,7 +125,6 @@ func Reply(ctx context.Context, s *Store, r RedisAccess, me, convoID, body strin
 	r.ClearComposeAnchor(ctx, me, convoID)
 	return &ReplyResult{Seq: seq}, nil
 }
-
 func heldResult(reason string, upToSeq int64) *ReplyResult {
-	return &ReplyResult{HeldReason: reason, HeldUpToSeq: upToSeq}
+	return &ReplyResult{ExitCode: 2, HeldReason: reason, HeldUpToSeq: upToSeq}
 }

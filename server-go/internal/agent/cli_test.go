@@ -212,3 +212,77 @@ func TestReplyDMExemption(t *testing.T) {
 		t.Fatalf("DM verbatim reply should post (seq 2): %+v", res)
 	}
 }
+
+// TestReplyMonologueGate: in 3+ member conversations an agent cannot
+// post twice in a row within 10 minutes; --continue is exempt; the
+// 10-minute escape valve lets a stale own-post be followed up.
+func TestReplyMonologueGate(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, _, convoID := seedReplyFixture(t, s.Pool, ctx)
+
+	// First post is fine.
+	res, err := Reply(ctx, s, r, agentID, convoID, "first message", ReplyFlags{})
+	if err != nil || res.Seq != 2 {
+		t.Fatalf("first post: %+v err=%v", res, err)
+	}
+
+	// Immediate second post → blocked with exit code 1.
+	res, err = Reply(ctx, s, r, agentID, convoID, "second message", ReplyFlags{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 1 || !strings.Contains(res.HeldReason, "already posted") {
+		t.Fatalf("monologue gate should block with exit 1: %+v", res)
+	}
+
+	// --continue bypasses.
+	res, err = Reply(ctx, s, r, agentID, convoID, "urgent follow-up", ReplyFlags{Continue: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Seq == 0 {
+		t.Fatalf("--continue should bypass monologue: %+v", res)
+	}
+
+	// 10-minute escape valve: backdate the last message and retry.
+	_, err = s.Pool.Exec(ctx,
+		`UPDATE messages SET created_at = NOW() - INTERVAL '11 minutes'
+		  WHERE conversation_id = $1 AND sequence = (SELECT MAX(sequence) FROM messages WHERE conversation_id = $1)`,
+		convoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err = Reply(ctx, s, r, agentID, convoID, "nudge after quiet", ReplyFlags{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Seq == 0 {
+		t.Fatalf("10-minute escape valve should allow follow-up: %+v", res)
+	}
+}
+
+// TestReplyMonologueDMExempt: 2-member conversations allow follow-ups.
+func TestReplyMonologueDMExempt(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, _, convoID := seedReplyFixture(t, s.Pool, ctx)
+
+	// Convert to a 2-member DM.
+	members := fmt.Sprintf(`["%s","%s"]`, agentID, "human-"+strings.TrimPrefix(convoID, "convo-"))
+	if _, err := s.Pool.Exec(ctx,
+		`UPDATE conversations SET members = $2::jsonb WHERE id = $1`, convoID, members); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Reply(ctx, s, r, agentID, convoID, "first", ReplyFlags{})
+	if err != nil || res.Seq != 2 {
+		t.Fatalf("first DM post: %+v err=%v", res, err)
+	}
+	// Immediate follow-up is fine in a DM.
+	res, err = Reply(ctx, s, r, agentID, convoID, "oh also one more thing", ReplyFlags{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Seq == 0 {
+		t.Fatalf("DM follow-up should be allowed: %+v", res)
+	}
+}

@@ -261,6 +261,29 @@ func (s *Store) MessageAuthor(ctx context.Context, messageID string) (string, er
 	return author, nil
 }
 
+// LastMessage returns the most recent message in the conversation
+// (monologue gate), nil when the conversation has no messages.
+func (s *Store) LastMessage(ctx context.Context, convoID string) (*LastMessageRow, error) {
+	var r LastMessageRow
+	err := s.Pool.QueryRow(ctx, `
+		SELECT author_id, created_at FROM messages
+		 WHERE conversation_id = $1
+		 ORDER BY sequence DESC LIMIT 1`, convoID).Scan(&r.AuthorID, &r.CreatedAt)
+	if err != nil {
+		if err.Error() == "no rows in result set" {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &r, nil
+}
+
+// LastMessageRow is the monologue-gate probe result.
+type LastMessageRow struct {
+	AuthorID  string
+	CreatedAt time.Time
+}
+
 // ErrVerbatimDuplicate mirrors the HELD-on-verbatim outcome (gate ③).
 type ErrVerbatimDuplicate struct {
 	PeerSeq int64

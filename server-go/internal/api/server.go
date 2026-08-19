@@ -184,13 +184,53 @@ func (s *Server) handleBoardItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, err.Error())
 		return
 	}
-	boardID := strings.TrimPrefix(r.URL.Path, "/boards/")
-	if boardID == "" || strings.Contains(boardID, "/") {
+	rest := strings.TrimPrefix(r.URL.Path, "/boards/")
+	if rest == "" {
 		writeErr(w, 404, "not found")
 		return
 	}
 	if s.Boards == nil {
 		writeErr(w, 500, "boards not configured")
+		return
+	}
+	// /boards/:id — detail; /boards/:id/cards — create card.
+	var boardID, sub string
+	if idx := strings.Index(rest, "/"); idx >= 0 {
+		boardID, sub = rest[:idx], rest[idx+1:]
+	} else {
+		boardID = rest
+	}
+	if boardID == "" {
+		writeErr(w, 404, "not found")
+		return
+	}
+
+	if sub == "cards" && r.Method == http.MethodPost {
+		var body struct {
+			Title       string  `json:"title"`
+			Description string  `json:"description"`
+			ColumnID    string  `json:"columnId"`
+			AssigneeID  *string `json:"assigneeId"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		card, err := s.Boards.CreateCard(r.Context(), companyID, userID, boardID, body.Title, body.Description, body.ColumnID, body.AssigneeID)
+		if err != nil {
+			switch err {
+			case ErrColumnNotFound:
+				writeErr(w, 404, "column not found")
+			default:
+				writeErr(w, 400, err.Error())
+			}
+			return
+		}
+		writeJSON(w, 200, card)
+		return
+	}
+	if sub != "" {
+		writeErr(w, 404, "not found")
 		return
 	}
 	if r.Method != http.MethodGet {

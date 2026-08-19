@@ -193,10 +193,11 @@ func (s *Server) handleBoardItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "boards not configured")
 		return
 	}
-	// /boards/:id — detail; /boards/:id/cards — create card.
-	var boardID, sub string
+	// Path grammar under /boards/: rest = :id | :id/cards | :id/cards/:cid
+	// | :id/cards/:cid/comments | :id/cards/:cid/comments/:mid
+	var boardID, tail string
 	if idx := strings.Index(rest, "/"); idx >= 0 {
-		boardID, sub = rest[:idx], rest[idx+1:]
+		boardID, tail = rest[:idx], rest[idx+1:]
 	} else {
 		boardID = rest
 	}
@@ -205,31 +206,11 @@ func (s *Server) handleBoardItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if sub == "cards" && r.Method == http.MethodPost {
-		var body struct {
-			Title       string  `json:"title"`
-			Description string  `json:"description"`
-			ColumnID    string  `json:"columnId"`
-			AssigneeID  *string `json:"assigneeId"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeErr(w, 400, "invalid body")
-			return
-		}
-		card, err := s.Boards.CreateCard(r.Context(), companyID, userID, boardID, body.Title, body.Description, body.ColumnID, body.AssigneeID)
-		if err != nil {
-			switch err {
-			case ErrColumnNotFound:
-				writeErr(w, 404, "column not found")
-			default:
-				writeErr(w, 400, err.Error())
-			}
-			return
-		}
-		writeJSON(w, 200, card)
+	if strings.HasPrefix(tail, "cards") {
+		s.handleCards(w, r, companyID, userID, boardID, strings.TrimPrefix(tail, "cards"))
 		return
 	}
-	if sub != "" {
+	if tail != "" {
 		writeErr(w, 404, "not found")
 		return
 	}
@@ -247,6 +228,137 @@ func (s *Server) handleBoardItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, detail)
+}
+
+// handleCards routes the card subtree (create/update/delete/comments).
+func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, userID, boardID, tail string) {
+	// tail is "" | "/:cid" | "/:cid/comments" | "/:cid/comments/:mid"
+	tail = strings.TrimPrefix(tail, "/")
+	var cardID, rest string
+	if tail != "" {
+		if idx := strings.Index(tail, "/"); idx >= 0 {
+			cardID, rest = tail[:idx], tail[idx+1:]
+		} else {
+			cardID = tail
+		}
+	}
+	switch {
+	case cardID == "" && r.Method == http.MethodPost:
+		var body struct {
+			Title       string  `json:"title"`
+			Description string  `json:"description"`
+			ColumnID    string  `json:"columnId"`
+			AssigneeID  *string `json:"assigneeId"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		card, err := s.Boards.CreateCard(r.Context(), companyID, userID, boardID, body.Title, body.Description, body.ColumnID, body.AssigneeID)
+		if err != nil {
+			if err == ErrColumnNotFound {
+				writeErr(w, 404, "column not found")
+			} else {
+				writeErr(w, 400, err.Error())
+			}
+			return
+		}
+		writeJSON(w, 200, card)
+
+	case cardID != "" && rest == "" && r.Method == http.MethodPatch:
+		raw := map[string]json.RawMessage{}
+		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		patch := CardPatch{}
+		assigneePresent := false
+		for k, v := range raw {
+			switch k {
+			case "title":
+				var t string
+				if json.Unmarshal(v, &t) == nil {
+					patch.Title = &t
+				}
+			case "description":
+				var d string
+				if json.Unmarshal(v, &d) == nil {
+					patch.Description = &d
+				}
+			case "position":
+				var n int
+				if json.Unmarshal(v, &n) == nil {
+					patch.Position = &n
+				}
+			case "columnId":
+				var c string
+				if json.Unmarshal(v, &c) == nil {
+					patch.ColumnID = &c
+				}
+			case "assigneeId":
+				assigneePresent = true
+				var a *string
+				if json.Unmarshal(v, &a) == nil && a != nil {
+					patch.AssigneeID = a
+				} else {
+					empty := ""
+					patch.AssigneeID = &empty // explicit null → clear
+				}
+			}
+		}
+		_ = assigneePresent
+		out, err := s.Boards.UpdateCard(r.Context(), companyID, userID, boardID, cardID, patch)
+		if err != nil {
+			if err == ErrBoardNotFound || err == ErrColumnNotFound {
+				writeErr(w, 404, "not found")
+			} else {
+				writeErr(w, 400, err.Error())
+			}
+			return
+		}
+		writeJSON(w, 200, out)
+
+	case cardID != "" && rest == "" && r.Method == http.MethodDelete:
+		if err := s.Boards.DeleteCard(r.Context(), companyID, userID, boardID, cardID); err != nil {
+			writeErr(w, 404, "not found")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+
+	case cardID != "" && rest == "comments" && r.Method == http.MethodGet:
+		rows, err := s.Boards.ListComments(r.Context(), companyID, boardID, cardID)
+		if err != nil {
+			writeErr(w, 404, "not found")
+			return
+		}
+		writeJSON(w, 200, rows)
+
+	case cardID != "" && rest == "comments" && r.Method == http.MethodPost:
+		var body struct {
+			Body string `json:"body"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		c, err := s.Boards.CreateComment(r.Context(), companyID, userID, boardID, cardID, body.Body)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, 200, c)
+
+	case cardID != "" && strings.HasPrefix(rest, "comments/") && r.Method == http.MethodDelete:
+		mid := strings.TrimPrefix(rest, "comments/")
+		if err := s.Boards.DeleteComment(r.Context(), companyID, userID, boardID, cardID, mid); err != nil {
+			writeErr(w, 404, "not found")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+
+	default:
+		writeErr(w, 404, "not found")
+	}
 }
 
 // handleParticipants is GET /participants — the roster with lease sweep.

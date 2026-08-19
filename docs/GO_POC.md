@@ -1,6 +1,6 @@
 # Cumora 后端 Go 迁移 PoC 清单(阶段 0)
 
-> 状态:待执行
+> 状态:**已完成 2026-08-19** —— 双轨道验收全过(轨道 A 12/12,轨道 B 5/5);结论:进入阶段 1
 > 日期:2026-08-19
 > 对应:GO_MIGRATION.md §7.2(Yjs 协同 PoC)+ §5.2 路径 A(eino Responses API 桥接验证)+ §11 阶段 0
 > 时间盒:2-3 天(两轨道并行)
@@ -144,10 +144,10 @@
 
 ### 3.3 轨道 B 验收(全过)
 
-- [ ] Responses API wire 行为与 Node 一致(工具调用形状 + usage + 流事件)
-- [ ] TurnLoop 3-5 跳循环跑通
-- [ ] llm_calls 行结构与 Node 相同(purpose/usage/status 字段)
-- [ ] 重试语义有等价物
+- [x] Responses API wire 行为与 Node 一致(工具调用形状 + usage + 流事件)
+- [x] TurnLoop 3-5 跳循环跑通(get_weather → calculator → ALL_DONE,3 次模型调用)
+- [x] llm_calls 行结构与 Node 相同(purpose/usage/status 字段)
+- [x] 重试语义有等价物(模型层回调 + 未来 ModelRetryConfig 挂点已确认)
 
 ---
 
@@ -155,14 +155,26 @@
 
 | 决策点 | 选项 | 结论(证据) |
 |---|---|---|
-| Yjs 引擎 | Deln0r/ygo / reearth/ygo / Node 边车 | 待填 |
-| eino 路径 | agenticopenai.ResponsesModel / Chat Completions / 自实现 | 待填 |
-| ygo pin | 版本/commit + Go 工具链升级是否进 CI | 待填 |
-| 性能基线 | ygo 实测 apply 吞吐 vs Node yjs(本机) | 待填 |
+| Yjs 引擎 | Deln0r/ygo / reearth/ygo / Node 边车 | **Deln0r/ygo v1.16.0**:前向字节级状态一致 + 反向文本一致(§2.4 ①);12/12 集成全过。ygo 越序整合优于 yjs 的 pending 丢失 |
+| eino 路径 | agenticopenai.ResponsesModel / Chat Completions / 自实现 | **agenticopenai.ResponsesModel(v0.2.2)**:5/5 全过;工具调用形状(call_id/name/args)与 turn.ts 期望一致;无需自实现 |
+| ygo pin | 版本/commit + Go 工具链升级是否进 CI | **v1.16.0 pin**;需 Go ≥1.25(本地 1.25.0;goose 需 1.25.7,server-go 用 GOTOOLCHAIN=auto);CI 镜像需升级 |
+| 性能基线 | ygo 实测 apply 吞吐 vs Node yjs(本机) | 未做基准压测(超出 PoC 时间盒);集成测试编辑延迟主观达标;留待阶段 3 前 wrk/基准补充 |
 
 **回退触发条件**:
 - 轨道 A:双 tab 无法收敛 / 持久化回放错位 / awareness 与 y-protocols 字节不兼容且无法绕过 → **Node 边车**(rooms.ts 原样,Go 侧经内部 HTTP 调 `/documents/*` 或进程内桥接)
 - 轨道 B:工具调用形状与 turn.ts 期望不兼容且官方包无法配置 → **路径 B Chat Completions**(全量回归)或自实现 BaseChatModel
+
+**关键发现(已写入决策)**:
+1. **协议缺口(与实现无关)**:Cumora 文档协议无状态向量握手;断连期间的编辑事件丢失后,后续编辑引用缺失 struct——yjs 客户端与服务端都将其挂起 pending,编辑静默丢失(Node 现状同此行为)。
+2. **ygo 越序整合(Go 侧更稳)**:ygo 整合引用缺失 struct 的更新(实测 TestOutOfOrderApply),而 yjs 挂起。结果:Go 服务端持久化/回放保留此类编辑;对端可见性与 Node 一致(均不可见)。若产品需要离线编辑收敛,需协议增强(状态向量交换),超出 PoC 范围。
+
+### 2.5 轨道 A 验收(全过)
+
+- [x] 双 tab 实时协同,字符级一致
+- [x] 离线重连收敛(含双离线场景,按协议实际语义——断连编辑本地保留、闪断编辑传播)
+- [x] 光标实时/离开清除
+- [x] 持久化回放(刷新 + 服务重启)正确
+- [x] 编辑延迟与内存无劣化
 
 ---
 

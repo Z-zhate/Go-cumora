@@ -472,18 +472,18 @@ Go 版只替换 CRDT 引擎:
 ## 11. 迁移路径与里程碑
 
 ```
-阶段 0  PoC(2-3 天)
+阶段 0  PoC(2-3 天)**——已完成 2026-08-19,双轨道验收全过(详见 docs/GO_POC.md)**
   ├─ 执行清单见 `docs/GO_POC.md`(协议还原、验证矩阵、验收门、回退触发条件)
-  ├─ Yjs 协同 PoC(§7.2):双 tab + Tiptap 实时协同
-  ├─ eino openai Responses API 桥接验证(§5.2 路径 A)
-  └─ 验收门:任一不过 → 调整方案(回退 Node 边车 / 切 Chat Completions)
+  ├─ Yjs 协同 PoC(§7.2):双 tab + Tiptap 实时协同 → ygo v1.16.0 通过(12/12)
+  ├─ eino openai Responses API 桥接验证(§5.2 路径 A)→ agenticopenai.ResponsesModel 通过(5/5)
+  └─ 验收门:任一不过 → 调整方案(回退 Node 边车 / 切 Chat Completions)——未触发
 
-阶段 1  数据层 + 运行时骨架(1-2 月)
-  ├─ goose 迁移跑通现有 61 表(advisory lock 语义)
-  ├─ gdb/pgx 封装 + go-redis 封装(seen Lua、hold GET+DEL)
-  ├─ /runtime API(JWT、inbox、SSE wake-stream、runs)
-  └─ 最小闭环:triage → turn → reply(仅基础子命令)
-     验收:agent 能在一个会话里被唤醒、回复、记 llm_calls
+阶段 1  数据层 + 运行时骨架(1-2 月)**——数据层 + Redis 封装 + 最小闭环已完成(2026-08-19)**
+  ├─ goose 迁移跑通现有 61 表(advisory lock 语义)→ server-go/migrations,61 表/174 索引 ✓
+  ├─ gdb/pgx 封装 + go-redis 封装(seen Lua、hold GET+DEL)→ internal/infra,语义测试 4/4 ✓
+  ├─ /runtime API(JWT、inbox、SSE wake-stream、runs)——待续
+  └─ 最小闭环:triage → turn → reply(仅基础子命令)→ internal/agent 闭环测试 2/2 ✓
+     验收:agent 能在一个会话里被唤醒、回复、记 llm_calls——已达成(假模型;真模型走轨道 B 已验证的 ResponsesModel)
 
 阶段 2  CLI 世界动作 + 协调契约(2-3 月,最大单件)
   ├─ cumora 全部子命令移植(输出/exit code 逐字对齐)

@@ -24,9 +24,10 @@ const userKey ctxKey = 0
 
 // Server is the REST server.
 type Server struct {
-	Auth *Store
-	Agent *agent.Store
-	Redis agent.RedisAccess
+	Auth   *Store
+	Agent  *agent.Store
+	Convos *ConversationStore
+	Redis  agent.RedisAccess
 }
 
 // Handler builds the mux.
@@ -34,6 +35,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/me", s.withAuth(s.handleMe))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
+	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))
 	return mux
 }
 
@@ -62,6 +64,34 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, u)
+}
+
+// handleConversations is GET /conversations — the sidebar list.
+func (s *Server) handleConversations(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, 405, "method not allowed")
+		return
+	}
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Convos == nil {
+		writeErr(w, 500, "conversations not configured")
+		return
+	}
+	rows, err := s.Convos.List(r.Context(), userID, companyID)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, rows)
 }
 
 // handleConversation routes POST /conversations/:id/messages (the

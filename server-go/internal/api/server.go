@@ -467,6 +467,42 @@ func (s *Server) handleCalendarEventItem(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// handleSetTopic is POST /conversations/:id/topic.
+func (s *Server) handleSetTopic(w http.ResponseWriter, r *http.Request, convoID string) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Convos == nil {
+		writeErr(w, 500, "conversations not configured")
+		return
+	}
+	var body struct {
+		Topic *string `json:"topic"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	var topic string
+	if body.Topic != nil {
+		topic = *body.Topic
+	}
+	out, err := s.Convos.SetTopic(r.Context(), s.Redis, companyID, userID, convoID, topic)
+	if err != nil {
+		if err.Error() == "not found" {
+			writeErr(w, 404, err.Error())
+		} else {
+			writeErr(w, 403, err.Error())
+		}
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "topic": out})
+}
+
 // handleMarkRead is POST /conversations/:id/read.
 func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request, convoID string) {
 	userID := r.Context().Value(userKey).(string)
@@ -574,7 +610,7 @@ func (s *Server) handleParticipants(w http.ResponseWriter, r *http.Request) {
 
 // handleConversations is GET /conversations — the sidebar list.
 func (s *Server) handleConversations(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		writeErr(w, 405, "method not allowed")
 		return
 	}
@@ -592,12 +628,32 @@ func (s *Server) handleConversations(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "conversations not configured")
 		return
 	}
-	rows, err := s.Convos.List(r.Context(), userID, companyID)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
+	switch r.Method {
+	case http.MethodGet:
+		rows, err := s.Convos.List(r.Context(), userID, companyID)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, rows)
+	case http.MethodPost:
+		var body struct {
+			Title     string   `json:"title"`
+			Topic     string   `json:"topic"`
+			ProjectID *string  `json:"projectId"`
+			Members   []string `json:"members"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		convo, err := s.Convos.Create(r.Context(), companyID, userID, body.Title, body.Topic, body.ProjectID, body.Members)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, 201, convo)
 	}
-	writeJSON(w, 200, rows)
 }
 
 // handleConversation routes /conversations/:id/messages — GET for the
@@ -610,6 +666,10 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(rest, "/")
 	if len(parts) >= 2 && parts[1] == "read" && r.Method == http.MethodPost {
 		s.handleMarkRead(w, r, parts[0])
+		return
+	}
+	if len(parts) == 2 && parts[1] == "topic" && r.Method == http.MethodPost {
+		s.handleSetTopic(w, r, parts[0])
 		return
 	}
 	if len(parts) < 2 || parts[1] != "messages" {

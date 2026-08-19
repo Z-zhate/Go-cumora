@@ -1,7 +1,7 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `a45fce2`（已推送至 `origin/dev_go`）
-> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；/runtime 全量 surface、eino ResponsesModel turn 集成、Claude stream-json 引擎 + BYOA daemon 主循环闭环已完成）
+> 基准：`dev_go` @ `79fce5c`（已推送至 `origin/dev_go`）
+> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；/runtime 全量 surface、eino turn、BYOA daemon+engine 闭环、orchestrator 压力监控已落地）
 
 ## 当前状态
 
@@ -25,6 +25,7 @@
   - **Agent turn + Eino ResponsesModel 集成（`333b26f`，P0 第 2 项完成）**：`internal/agent/einomodel.go` 把 `agenticopenai.ResponsesModel`（eino v0.9.15 + eino-ext v0.2.2，track-B PoC pin）适配为 `TurnModel`（文本）+ `ToolAware`（原生 function_call：call_id/name/arguments，turn.ts `ResponseStreamEvent` 形状）surface；`turnrunner.go` RunTurn 优先 ToolAware —— 原生工具调用 call_id → 执行 → `function_call_output` 回灌 → 下一跳，每跳记 `llm_calls` 行，`set_turn_status` 声明仍终止循环；文本/JSON 工具协议作为 plain TurnModel 回退。`TestEinoResponsesModelGenerate` / `TestEinoResponsesModelToolCallShape` / `TestEinoTurnRunnerMultiHop`（mock Responses API 无 key：hop1 bash 工具 → echo 42 → hop2 收敛，2 跳 + 2 行 ledger）验证
   - **BYOA Claude stream-json 引擎（`e4f8c84`，P0 第 3 项 engine 层）**：`internal/computer/engine.go` 移植 engine.ts 的 ClaudeSession —— `claude -p --input-format stream-json --output-format stream-json [--resume <sid>]` 持久 stdin/stdout 管道，`send()` 写一行 `type:user` 帧并在该回合 `result` 事件 resolve（wakes 2..N 免冷启动）；从 result 事件学习 `session_id`（daemon 用 `--resume` 续会话）、跟踪真实 model id、assistant usage 事件触发每 hop `EngineHopReport`（toolUses/textChars 计数）、`is_error` result → exit 1、stdin EOF settle 挂起 send。`EngineUsage`/`EngineHopReport`/`EngineRunResult` wire 形状对齐 engine.ts（cache-aware tokens）。测试用脚本化 fake claude：持久会话两回合同 sid + usage、`--resume` 参数透传、is_error 事件、result 形状
   - **BYOA daemon 主循环（`a45fce2`，P0 第 3 项 daemon 层）**：`BYOADaemon.Run` 用 per-agent JWT 连 `/runtime/wake-stream` SSE，wake 进 `WakeCoordinator`（debounce + coalesce + busy rerun）；SSE 掉线后回退 INBOX_POLL（20s）triage-payload 轮询防漏唤醒。`handleTurn` 一个 debounce 批次 = 一次本地回合 —— 拉 `/runtime/inbox-triage/payload` → 渲染未读 inbox 为 prompt → 跑本地 Claude 引擎（持久会话）→ 最终文本经 `/runtime/cli reply` 落库（HELD 结果记日志）。`TestBYOADaemonClosedLoop` 全链路集成：真实 PG/Redis + runtime server + fake claude 二进制，publish `cumora:wake:<agent>` → 断言 daemon 回复以 agent 身份落库且 OnTurn 触发
+  - **Orchestrator FUSE 压力监控 + stuck-pending 判定（`79fce5c`，P0 第 3 项 orchestrator 层）**：`EvaluateFusePressureSample` 滚动采样 —— pending pod ≥ 20 或 fuse ratio ≥ 0.95，持续 5min 触发告警、30min 冷却（orchestrator-cluster.test.ts 矩阵全移植）；`StuckPendingReason` Pending 分流 —— ContainerCreating/PodInitializing 合法，Unschedulable/ImagePullBackOff/ErrImagePull/CrashLoopBackOff 等 stuck 触发 reap 决策
 
 ## 未完成迁移计划（按优先级）
 
@@ -34,7 +35,7 @@
 
 1. ~~**Runtime API 全量 parity**~~ → 已完成（`7451c23`，见「已完成」段 Runtime surface 条目）。仍可跟进：`/runtime/cli` 的完整 CLI 子命令面（当前仅 reply/inbox/status/glance，见第 4 项）、`inbox-triage/payload` 的完整 triage prompt 构建（当前返回 persona+inbox+context 原语）、`agenda` 端点的 cerebellum 分类（当前为 actionable:false 占位）。
 2. ~~**Agent turn + Eino 生产集成**~~ → 核心闭环已完成（`333b26f`：ResponsesModel 接入 TurnRunner + 原生工具调用 + 多跳 + 每跳记账）。仍可跟进：eino ADK `TurnLoop` 装配（当前自写 hop 循环）、75%/95% 压缩中间件、steering 抢占接入 TurnRunner（`SteerHub` 已有队列/预算，未在 RunTurn 循环内 drain）、真实模型流量验证（当前 mock API）。
-3. **BYOA daemon / engine / orchestrator 全量移植**：engine（ClaudeSession）+ daemon 主循环（SSE wake + INBOX_POLL + 本地 triage + 回合落库）已闭环（`e4f8c84` + `a45fce2`）。剩余：Codex JSON-RPC app-server 适配、同回合 steering 合并、orchestrator 全量（PVC/已完成 pod GC、集群压力监控、stuck-pending reap）、FUSE 内存采样/bump、per-agent 目录/JWT/shim 装配（registry 已有 pairing + runtime token）。
+3. **BYOA daemon / engine / orchestrator 全量移植**：engine（ClaudeSession）+ daemon 主循环 + orchestrator 压力监控/stuck 判定已闭环（`e4f8c84`/`a45fce2`/`79fce5c`）。剩余：Codex JSON-RPC app-server 适配、同回合 steering 合并、Pod/PVC GC 的 kubectl delete 接线（runner 接口需扩展 Delete）、FUSE 内存采样 bump 接线、per-agent 目录/JWT/shim 装配（registry 已有 pairing + runtime token）。
 4. **`cumora` CLI 全量协议**：当前 Go 已覆盖 reply 三闸门及若干命令包，`/runtime/cli` 已接通 reply/inbox/status/glance；尚未完成 `cli.ts` 的完整输出、argv、exit code 和附件语义。补齐 workspace/image/attachment、memory/docs/card/kanban/calendar/email/poll/claim/skills 等全部子命令，并做 Node/Go 逐字输出对比。
 
 ### P1：生产能力与后台运维

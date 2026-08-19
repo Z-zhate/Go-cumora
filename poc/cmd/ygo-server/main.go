@@ -37,6 +37,8 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
 
+var debug bool
+
 // connState mirrors ws.ts AuthedSocket minus auth.
 type connState struct {
 	ws       *websocket.Conn
@@ -49,8 +51,10 @@ func main() {
 	var (
 		addr  = flag.String("addr", ":5182", "listen address")
 		dbURL = flag.String("db", envOr("POC_DB_URL", "postgres://root:root@192.168.10.241:5432/cumora_poc?sslmode=disable"), "postgres DSN")
+		dbg   = flag.Bool("debug", false, "verbose doc.update logging")
 	)
 	flag.Parse()
+	debug = *dbg || os.Getenv("POC_DEBUG") == "1"
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -62,6 +66,7 @@ func main() {
 	defer pool.Close()
 
 	mgr := ygoroom.NewManager(pool)
+	mgr.Debug = debug
 	if err := mgr.EnsureSchema(ctx); err != nil {
 		log.Fatalf("ensure schema: %v", err)
 	}
@@ -195,6 +200,9 @@ func (c *connState) handleFrame(ctx context.Context, mgr *ygoroom.Manager, msg m
 		update, err := unb64(updateB64)
 		if err != nil {
 			return
+		}
+		if debug {
+			log.Printf("debug: recv doc.update doc=%s origin=%s len=%d", documentID, c.originID, len(update))
 		}
 		if err := mgr.ApplyLocal(ctx, documentID, ygoroom.Origin{
 			OriginID: c.originID,

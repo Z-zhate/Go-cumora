@@ -49,6 +49,10 @@ type Room struct {
 	DocumentID string
 
 	doc *ygo.Doc
+	// loaded is closed once cold-load (hydrate) completes and room.doc is
+	// usable. Concurrent GetOrCreate callers wait on it instead of
+	// touching the room mid-hydration (rooms.ts coalesces on room.loaded).
+	loaded chan struct{}
 
 	mu      sync.Mutex
 	subs    map[*Subscriber]struct{}
@@ -60,6 +64,9 @@ type Room struct {
 // Manager owns all rooms plus the persistence backend.
 type Manager struct {
 	pool *pgxpool.Pool
+
+	// Debug enables verbose per-apply logging (PoC diagnostics).
+	Debug bool
 
 	mu          sync.Mutex
 	rooms       map[string]*Room
@@ -111,11 +118,13 @@ func (m *Manager) GetOrCreate(ctx context.Context, documentID string) (*Room, er
 			delete(m.evictions, documentID)
 		}
 		m.mu.Unlock()
+		<-r.loaded // wait for an in-flight cold load (if any)
 		return r, nil
 	}
 	room := &Room{
 		DocumentID: documentID,
 		subs:       make(map[*Subscriber]struct{}),
+		loaded:     make(chan struct{}),
 	}
 	m.rooms[documentID] = room
 	m.mu.Unlock()
@@ -133,6 +142,7 @@ func (m *Manager) GetOrCreate(ctx context.Context, documentID string) (*Room, er
 	room.lastSV = ygo.EncodeStateVector(doc)
 	room.mu.Unlock()
 	room.doc = doc
+	close(room.loaded)
 	return room, nil
 }
 
@@ -202,6 +212,9 @@ func (m *Manager) ApplyLocal(ctx context.Context, documentID string, origin Orig
 	update, err = room.apply(update, origin)
 	if err != nil {
 		return err
+	}
+	if m.Debug {
+		fmt.Printf("debug[room %s]: applied len=%d origin=%s\n", documentID, len(update), origin.OriginID)
 	}
 	// Persist + compaction off the apply path (rooms.ts does the same via
 	// fire-and-forget void persistUpdate / maybeCompact). A Manager with a

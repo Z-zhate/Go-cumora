@@ -21,6 +21,17 @@ func newTestManager() *Manager {
 	}
 }
 
+// testRoom builds a fully-loaded room (loaded channel closed) and
+// registers it in the manager, mirroring the post-hydration state.
+func testRoom(m *Manager, docID string) *Room {
+	loaded := make(chan struct{})
+	close(loaded)
+	r := &Room{DocumentID: docID, doc: newRoomDoc(), subs: make(map[*Subscriber]struct{}), loaded: loaded}
+	r.lastSV = ygo.EncodeStateVector(r.doc)
+	m.rooms[docID] = r
+	return r
+}
+
 // TestEchoSuppressionAndFanout verifies that an update applied with
 // origin A is delivered to subscriber B but NOT echoed back to A.
 func TestEchoSuppressionAndFanout(t *testing.T) {
@@ -28,14 +39,13 @@ func TestEchoSuppressionAndFanout(t *testing.T) {
 	ctx := context.Background()
 
 	docID := "doc-1"
-	m.rooms[docID] = &Room{DocumentID: docID, doc: newRoomDoc(), subs: make(map[*Subscriber]struct{})}
+	room := testRoom(m, docID)
 
 	var mu sync.Mutex
 	var updatesA, updatesB []string
 	subA := &Subscriber{OriginID: "A", OnUpdate: func(u []byte, o string) { mu.Lock(); updatesA = append(updatesA, string(u)); mu.Unlock() }}
 	subB := &Subscriber{OriginID: "B", OnUpdate: func(u []byte, o string) { mu.Lock(); updatesB = append(updatesB, string(u)); mu.Unlock() }}
 
-	room := m.rooms[docID]
 	room.mu.Lock()
 	room.subs[subA] = struct{}{}
 	room.subs[subB] = struct{}{}
@@ -67,9 +77,7 @@ func TestConvergenceAcrossSubscribers(t *testing.T) {
 	ctx := context.Background()
 
 	docID := "doc-conv"
-	room := &Room{DocumentID: docID, doc: newRoomDoc(), subs: make(map[*Subscriber]struct{})}
-	m.rooms[docID] = room
-	room.lastSV = ygo.EncodeStateVector(room.doc)
+	room := testRoom(m, docID)
 
 	// A and B edit concurrently.
 	updA := localTextUpdate(t, room.doc, "AAAA")
@@ -95,8 +103,7 @@ func TestConvergenceAcrossSubscribers(t *testing.T) {
 func TestGraceEviction(t *testing.T) {
 	m := newTestManager()
 	docID := "doc-grace"
-	room := &Room{DocumentID: docID, doc: newRoomDoc(), subs: make(map[*Subscriber]struct{})}
-	m.rooms[docID] = room
+	room := testRoom(m, docID)
 
 	sub := &Subscriber{OriginID: "X"}
 	m.Unsubscribe(docID, sub) // no-op when not subscribed, but arms nothing

@@ -1,0 +1,6 @@
+# Build artifacts (rebuilt on demand)
+bin/
+fixtures/node_modules/
+fixtures/gen/
+fixtures/gen-go/
+fixtures/package-lock.json

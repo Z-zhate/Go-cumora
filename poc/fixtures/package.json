@@ -1,0 +1,10 @@
+{
+  "name": "cumora-poc-fixtures",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.20.0",
+    "y-protocols": "^1.0.6",
+    "yjs": "13.6.30"
+  }
+}

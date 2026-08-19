@@ -29,6 +29,8 @@ type Server struct {
 	Agent   *agent.Store
 	Convos  *ConversationStore
 	Messages *MessageStore
+	Participants *ParticipantStore
+	EmailDomain string
 	Redis   agent.RedisAccess
 }
 
@@ -36,6 +38,7 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/me", s.withAuth(s.handleMe))
+	mux.HandleFunc("/participants", s.withAuth(s.handleParticipants))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))
 	return mux
@@ -66,6 +69,34 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, u)
+}
+
+// handleParticipants is GET /participants — the roster with lease sweep.
+func (s *Server) handleParticipants(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, 405, "method not allowed")
+		return
+	}
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Participants == nil {
+		writeErr(w, 500, "participants not configured")
+		return
+	}
+	rows, err := s.Participants.List(r.Context(), companyID, s.EmailDomain)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, rows)
 }
 
 // handleConversations is GET /conversations — the sidebar list.

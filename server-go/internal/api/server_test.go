@@ -79,6 +79,12 @@ func seedRestFixture(t *testing.T, pool *pgxpool.Pool, ctx context.Context) (use
 		VALUES ($1,$2,'human','Human','H','#00f','avail') ON CONFLICT DO NOTHING`, human, companyID); err != nil {
 		t.Fatal(err)
 	}
+	// The caller's own human participant row (roster needs it).
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		VALUES ($1,$2,'human','Me','M','#00c','avail') ON CONFLICT DO NOTHING`, userID, companyID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','poc',$2::jsonb,$3)`,
 		convoID, fmt.Sprintf(`["%s","%s"]`, userID, human), companyID); err != nil {

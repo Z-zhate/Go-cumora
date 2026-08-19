@@ -4,6 +4,7 @@
 > 日期:2026-08-19
 > 范围:仅后端(`server/`);前端(`src/`)、Electron、Capacitor、Cloudflare Workers、`agent-fuse`(已是 Go)不在迁移范围
 > 依据:本次对 `server/src/`、`docs/`、CI 配置、依赖生态的逐项代码核查;所有 SQL/Redis key/模块清单均来自源码证据
+> 修订(2026-08-19 二次核查):修正 §6.1 三闸门豁免语义(2 人 DM 豁免为真)、Redis 频道清单(16 个)、表数(61)、后端 LOC(~66K 行)与工期(4-6 月);§5.2 新增 eino-ext 官方 Responses API 实现发现(`agenticopenai.ResponsesModel`)
 
 ---
 
@@ -12,10 +13,10 @@
 - **技术可行性:高**。Cumora 后端的难点(事务原子去重、Redis 跨副本协调、并发背压、子进程管理)恰好是 Go 的强项;GoFrame 覆盖 Web 层无死角;Eino 与 `turn.ts` 的多跳循环高度同构;Yjs 文档协同已有官方收录的纯 Go 移植(`Deln0r/ygo` / `reearth/ygo`)。
 - **Eino 的定位**:替代"模型调用 + 循环 + 工具"这一层(约占总代码量 15%,即 `turn.ts` + triage + 工具执行)。协调仲裁、原子去重、turn-status 协议、成本账本是产品业务逻辑,任何框架都不管,换 Go 后照写。
 - **三大前置决策**:
-  1. Yjs 协同 → 采用 `Deln0r/ygo` CRDT 引擎,先做 2-3 天 PoC(§8);失败则回退 Node 边车
-  2. OpenAI 调用 → 自实现 eino `BaseChatModel` 包 Responses API,或切换 Chat Completions(§6.2)
-  3. 工程量 ~50 万行 TS,单人 6-12 个月 → 走渐进式迁移(§12)
-- **不变量**:`cumora` CLI 协议、sequence/原子去重语义、seen 游标协调、`llm_calls` 账本结构、前端 WS 帧协议——全部不变(§7)。前端与存量 Agent 无感知。
+  1. Yjs 协同 → 采用 `Deln0r/ygo` CRDT 引擎,先做 2-3 天 PoC(§7.2);失败则回退 Node 边车
+  2. OpenAI 调用 → 优先采用 eino-ext 官方 `agenticopenai.ResponsesModel`(Responses API 已有实现,§5.2);自实现 `BaseChatModel` 仅作兜底;或切换 Chat Completions
+  3. 工程量:后端实测 ~66K 行 TS(`server/src`,61 表 / 16 Redis 频道 / 37 单测 + 23 集成),全仓含前端 ~109K 行;单人 4-6 个月 → 走渐进式迁移(§12)
+- **不变量**:`cumora` CLI 协议、sequence/原子去重语义、seen 游标协调、`llm_calls` 账本结构、前端 WS 帧协议——全部不变(§6)。前端与存量 Agent 无感知。
 
 ---
 
@@ -45,12 +46,12 @@
 | WebSocket | `ws.ts` | 26KB | 消息/反应/typing/日历事件扇出、presence(avail/resting)、Yjs 文档帧转发、WS 背压(2MB 缓冲上限 / 8MB 断开) |
 | 文档协同 | `documents/rooms.ts` | 33KB | Yjs Doc 内存管理、Redis CH_DOCS 跨副本扇出、document_updates 持久化、快照 |
 | 唤醒调度 | `agents/scheduler.ts` | 39KB | CH_MESSAGE_NEW → claim 去重 → fanOutWake → triage → 云/BYOA 分流;唤醒重试、限流、静音、低优先级预算 |
-| Triage 闸门 | `inbox-triage.ts` + `triage-core.ts` | 39KB | 硬判定(被@等)+ 小模型判定;合成唤醒闸门 |
+| Triage 闸门 | `agents/inbox-triage.ts` + `agents/triage-core.ts` | 40KB | 硬判定(被@等)+ 小模型判定;合成唤醒闸门 |
 | 回合循环 | `agents/turn.ts` | 166KB | 多跳工具循环(200 上限)、压缩(75%/95%)、turn-status 协议、语义完成验证、steering、busy 心跳、指纹幂等、图像剥离重试、每跳记账 |
 | 世界动作 CLI | `agents/cli.ts` | 272KB | `cumora` 全部子命令:reply(三闸门)/ dm / memory / workspace / docs / card / kanban / calendar / email / poll / claim / skills / glance / inbox / status… |
 | Steering | `agents/steer.ts` | 21KB | 回合中注入、工具中断(AbortController)、批处理/摘要 |
 | 主动唤醒 | `agents/agenda.ts` | 28KB | 卡片/日历到期、stall nudge(claim + 冷却 + decline 封顶) |
-| 运行时 API | `agents/runtime/*` | ~130KB | JWT 鉴权 /runtime:cli、inbox、wake-stream(SSE)、runs、triage payload、llm-calls;inproc-client(43KB)是 turn.ts 唯一的 DB/Redis 通道 |
+| 运行时 API | `agents/runtime/*` | ~130KB | JWT 鉴权 /runtime:cli、inbox、wake-stream(SSE)、runs、triage payload、llm-calls;inproc-client(44.6KB)是 turn.ts 的 DB 通道(唯一直接 Redis 例外:notice-cap 计数器,§3.4) |
 | Pod 编排 | `agents/runtime/orchestrator.ts` | 54KB | ensurePod(kubectl apply)、FUSE 准入控制(90% 拒绝)、PVC GC、已完成 pod GC、集群压力监控 |
 | BYOA daemon | `agents/computer/daemon.ts` | 137KB | 配对、SSE 唤醒、防抖合并、本地 triage、引擎会话管理、AdaptivePacer、并发信号量 |
 | 引擎适配 | `agents/computer/engine.ts` | 78KB | claude(stream-json 持久会话)/ codex(JSON-RPC app-server)适配 |
@@ -62,7 +63,7 @@
 | 模型策略 | `agents/model-policy.ts` | 3KB | 大模型只准 real-task,违规降级 + P0 告警 |
 | 后台 worker | 15+ 个 `start*` | 散 | idle 调度、scanner、邮件重试/GC、DB GC、trial sweep、日历调度、投票过期、llm rollup、shipping 维护、pod/PVC GC、run sweeper、computer 离线清扫 |
 
-### 2.3 数据模型:50 张表(全部保留,Go 侧零 schema 变更)
+### 2.3 数据模型:61 张表(全部保留,Go 侧零 schema 变更)
 
 **聊天核心**
 `conversations`(kind: group/direct/whisper/email)、`messages`(sequence 单调)、`participants`(agent/human,computer_id/engine/model 列)、`conversation_counters`(**行锁序列源**)、`conversation_reads`、`conversation_mutes`(muted_until)、`message_reactions`
@@ -84,7 +85,11 @@
 
 ### 2.4 Redis:频道与 key 命名空间(全部保留)
 
-**pub/sub 频道**:`CH_MESSAGE_NEW`、`CH_REACTIONS`、`CH_CONVO_UPDATED`、`CH_DOCS`、`CH_TYPING`、`CH_CALENDAR_EVENTS`
+**pub/sub 频道(16 个,redis.ts 常量,全部保留)**:
+- 消息/会话:`CH_MESSAGE_NEW`(`cumora:msg.new`)、`CH_MESSAGE_DELTA`(`cumora:msg.delta`)、`CH_CONVO_UPDATED`(`cumora:convo.updated`)、`CH_REACTIONS`(`cumora:reactions`)、`CH_TYPING`(`cumora:typing`)、`CH_GROUP_PULLED`(`cumora:group.pulled`)
+- 唤醒/状态:`CH_STATUS`(`cumora:status`)、`CH_POLLS`(`cumora:polls`,scheduler 订阅做投票唤醒)、`CH_CONVENE`(`cumora:convene`)
+- 看板/日历:`CH_BOARDS`(`cumora:boards`)、`CH_CALENDAR_EVENTS`(`cumora:calendar.events`)、`CH_CALENDAR_REMINDER`(`cumora:calendar.reminder`)
+- 文档:`CH_DOCS`(`cumora:docs`)、`CH_DOC_UPDATE`(`cumora:doc.update`)、`CH_DOC_AWARENESS`(`cumora:doc.awareness`)、`CH_DOC_MENTION`(`cumora:doc.mention`)
 
 **key 族**:
 | 前缀 | 用途 | TTL |
@@ -130,7 +135,7 @@
 | ORM | GoFrame `gdb` | 原生 `Query/Exec/GetOne/GetAll` + 事务 API;裸 SQL(ON CONFLICT、SKIP LOCKED、FOR UPDATE、advisory lock、pgvector)直接执行;DO 对象约束 |
 | Redis | go-redis v9 | 完整命令面 + Lua `Eval` + pub/sub |
 | LLM 编排 | **Eino**(cloudwego/eino + eino-ext) | ChatModelAgent / TurnLoop / Summarization / Retry-Failover / callbacks |
-| Yjs | **Deln0r/ygo** | 字节级 V1/V2 线兼容,官方 docs 收录(§8) |
+| Yjs | **Deln0r/ygo** | 字节级 V1/V2 线兼容,官方 docs 收录(§7.1) |
 | 迁移 | goose + .sql 文件 | migrate.ts 本质是幂等 SQL(advisory lock + IF NOT EXISTS),提取原样跑 |
 | K8s | `exec.Command("kubectl")` 或 client-go | 现状就是 kubectl 壳进程;client-go 为可选演进 |
 | 邮件 | `net/smtp` 不用;Resend 官方 Go SDK / `go-mail` | Resend 有 REST,直接 HTTP 调也可 |
@@ -182,7 +187,7 @@ server-go/
 
 ### 3.4 RuntimeClient 接口等价物(关键抽象)
 
-现状 `turn.ts` 无任何直接 DB/Redis 访问,全部经 `AgentRuntimeClient`(inproc 实现 43KB,可换 HTTP)。**Go 侧保留此抽象**,收益:
+现状 `turn.ts` 的 DB 访问全部经 `AgentRuntimeClient`(inproc 实现 44.6KB,可换 HTTP);唯一直接 Redis 访问是失败通知封顶计数器 `redis.incr('notice-cap:agent_turn_failed:<agent>:<convo>')`(turn.ts:1742,TTL 3600)。**Go 侧保留此抽象**,收益:
 - turn 逻辑可单元测试(注入 fake client)
 - 未来 pod 内 turn 走 HTTP 变体只换实现
 
@@ -244,7 +249,7 @@ type RuntimeClient interface {
 - 背压:2MB 停止发送 / 8MB 断开重连
 
 ### 4.8 文档协同(ygo)★★
-见 §8。引擎替换为 ygo CRDT;帧协议、`document_updates`/`document_snapshots` 持久化、Redis CH_DOCS 扇出逻辑保留。
+见 §7.2。引擎替换为 ygo CRDT;帧协议、`document_updates`/`document_snapshots` 持久化、Redis CH_DOCS 扇出逻辑保留。
 
 ### 4.9 Pod 编排 ★★
 - kubectl 壳进程:保留 retryable 错误分类、30s 超时、并发信号量(`KUBECTL_MAX_CONCURRENCY`)
@@ -287,14 +292,15 @@ type RuntimeClient interface {
 
 ### 5.2 OpenAI 调用桥接(Responses API)
 
-现状:`client.responses.create({stream:true})`(turn.ts:2583),`ResponseStreamEvent` 流式,tool call 形状为 function_call items + call_id。
+现状:`client.responses.create({stream:true})`(主回合 turn.ts:2592,另有 1188/1337/1496 调用点),`ResponseStreamEvent` 流式,tool call 形状为 function_call items + call_id。
 
-eino-ext openai 实现的是 **Chat Completions**(`/chat/create`,已核实其 README)。两条路:
+eino-ext 普通 `openai.ChatModel` 实现的是 **Chat Completions**(`/chat/completions`,已核实源码)。但 eino-ext 另有官方 Responses API 实现。两条路:
 
-**路径 A(推荐):自实现 eino `BaseChatModel` 包装 Responses API**
-- 实现 `Generate` / `Stream` + `BindTools`(eino `components/model` 接口是设计来被实现的)
-- 保持与现状完全相同的 wire 行为,零行为回归风险
-- 工作量:约 1-2 周(含流事件解析、工具调用映射、usage 解析)
+**路径 A(推荐):eino-ext 官方 `agenticopenai.ResponsesModel`**
+- `cloudwego/eino-ext/components/model/agenticopenai` 已实现 `model.AgenticModel` 的 Responses API 版本:`NewResponsesModel`(基于 `openai-go/v3/responses` 包,responses_model.go),含流事件转换(`responses_event_convertor.go`)、工具调用、usage 解析
+- eino ADK 的 ReAct agent(`adk/react.go`)经 `AddAgenticModelNode` 直接消费 `AgenticModel`——无需手写 `Generate/Stream/BindTools`
+- 保持与现状完全相同的 Responses API wire 行为,零协议回归风险
+- 工作量:PoC 阶段验证装配(与 TurnLoop 组合、回调节点挂账、重试/降级语义);仅当官方包覆盖不了(如自定义 usage 字段、特殊重试策略)才落回自实现 `BaseChatModel`(约 1-2 周)
 
 **路径 B:切 Chat Completions**
 - 现状已移除 `previous_response_id`(为兼容 sub2api 每次重发完整 transcript),与 chat completion 的 messages 数组几乎同构
@@ -337,10 +343,13 @@ func (h *ledgerHandler) OnEnd(ctx context.Context, info *callbacks.RunInfo, outp
 第①闸门(廉价,非原子):seen-cursor 预检
   读 Redis cumora:seen:<agent>:<convo>(Lua 单调,TTL 600s,展示即记录)
   有 sequence > baseline 的 peer 消息 → HELD(exit 2)+ 内联新消息 + recordSeen + recordHold
-  --send-anyway 仅在有 hold token 时生效(消费前校验 heldUpToSeq 未过期)
+  --send-anyway 仅在有 hold token 时生效(消费前校验 heldUpToSeq 未过期;token 过期即失效)
+  **豁免(与闸门②同块,cli.ts: preflightApplies = !monologueBypass && members.length > 2)**:
+  2 人 DM;--continue / --also(monologueBypass)
 
-第②闸门(快速短路):事务外 verbatim 预检
-  查最后一条非自己 text 消息,trim 后逐字比对 → HELD + 友好提示
+第②闸门(快速短路):事务外 verbatim 预检(cli.ts VERBATIM-DUP GATE)
+  查最后一条非自己 text 消息,trim 后逐字比对 → HELD + recordSeen + recordHold + 友好提示
+  **豁免:与闸门①相同**(2 人 DM、--continue/--also 跳过;--send-anyway 有效时跳过)
 
 第③闸门(权威,原子):事务内重检
   BEGIN
@@ -348,7 +357,10 @@ func (h *ledgerHandler) OnEnd(ctx context.Context, info *callbacks.RunInfo, outp
   → 锁内重查最后一条 peer 消息,与草稿逐字比对
   → 相同 → ROLLBACK + recordSeen + recordHold + HELD
   → 不同 → INSERT messages → COMMIT
-  此闸门忽略 --send-anyway / --continue / DM 豁免(verbatim 重复永无合法用例)
+  **豁免:仅 2 人 DM**(cli.ts `if (cv[0].members.length > 2)` 门控,DM 内 verbatim 重复合法)
+  --send-anyway / --continue / --also **均不豁免**——锁内重检是硬闸门,注释明确
+  "deliberately NOT gated on !monologueBypass"(2026-07-26 事故:ethan 用 --continue 重发 "4"
+  落在 olivia 的 "4" 旁边,即旧版 `!monologueBypass` 门控放行所致,已修复)
 ```
 
 ### 6.2 唤醒与预算参数(全部保留)
@@ -438,7 +450,7 @@ Go 版只替换 CRDT 引擎:
 |---|---|---|---|
 | 1 | Yjs 实现年轻(2025-2026 项目) | 中 | §7.2 PoC 先行;失败回退 Node 边车 |
 | 2 | Responses API 与 eino-ext Chat Completions 差异 | 中 | §5.2 路径 A(自实现 BaseChatModel)保 wire 行为;路径 B 兜底需回归 |
-| 3 | 工程量 ~50 万行 TS,6-12 个月 | 高 | 渐进式(§12);契约清单锁边界;模块独立双跑 |
+| 3 | 工程量:后端实测 ~66K 行 TS(全仓 ~109K 行),单人 4-6 个月 | 中 | 渐进式(§12);契约清单锁边界;模块独立双跑 |
 | 4 | 协调 bug 重演(seen 边界、原子去重历史教训) | 高 | §6 契约 + 现有集成测试全量迁移为基线;benchmarks 场景回归 |
 | 5 | pgvector / advisory lock 迁移 | 低 | 纯 SQL 原样;缺失优雅降级保留 |
 | 6 | BYOA 引擎会话行为对齐(stream-json / JSON-RPC) | 中 | 防御层清单逐项对照(COORDINATION.md);daemon 移植放最后阶段 |
@@ -452,6 +464,7 @@ Go 版只替换 CRDT 引擎:
 - **PostgreSQL**:CI/集成测试 `pgvector/pgvector:pg16`;生产 Cloud SQL PG(启用 pgvector);特性下限 PG 9.5+(ON CONFLICT / SKIP LOCKED)+ pgvector ≥0.5(HNSW)
 - **Redis**:CI `redis:7-alpine`;特性下限 2.6+(Lua EVAL);生产私网 Redis 未 pin
 - **本机 Docker 环境**:daemon 29.4.0 可用;推荐起新容器:`paradedb/paradedb:v0.22.2-pg17`(PG17+pgvector 内置,满足且超过 CI 配置)+ `redis:7-alpine`(与 CI 一致);现有 weknora 容器无宿主端口映射,不宜挪用
+- **Go 工具链**:`Deln0r/ygo` 要求 Go ≥1.25(仓库现状 `agent-fuse` 为 Go 1.24)→ CI 镜像与本地工具链需同步升级
 - **模型体系**:§2.6 表格全部保留(大脑 gpt-5.5 / 小脑 gpt-5.4-mini / BYOA claude-opus-4-7 pin 等)
 
 ---
@@ -460,12 +473,13 @@ Go 版只替换 CRDT 引擎:
 
 ```
 阶段 0  PoC(2-3 天)
+  ├─ 执行清单见 `docs/GO_POC.md`(协议还原、验证矩阵、验收门、回退触发条件)
   ├─ Yjs 协同 PoC(§7.2):双 tab + Tiptap 实时协同
   ├─ eino openai Responses API 桥接验证(§5.2 路径 A)
   └─ 验收门:任一不过 → 调整方案(回退 Node 边车 / 切 Chat Completions)
 
 阶段 1  数据层 + 运行时骨架(1-2 月)
-  ├─ goose 迁移跑通现有 50 表(advisory lock 语义)
+  ├─ goose 迁移跑通现有 61 表(advisory lock 语义)
   ├─ gdb/pgx 封装 + go-redis 封装(seen Lua、hold GET+DEL)
   ├─ /runtime API(JWT、inbox、SSE wake-stream、runs)
   └─ 最小闭环:triage → turn → reply(仅基础子命令)
@@ -532,7 +546,7 @@ func reply(ctx context.Context, me, convoID, body string, sendAnyway bool) (*Cli
          DO UPDATE SET next_sequence = conversation_counters.next_sequence + 1
          RETURNING next_sequence - 1`, convoID).Scan(&seq)
 
-    // 锁内重查最后一条 peer 消息(闸门③,权威)
+    // 锁内重查最后一条 peer 消息(闸门③,权威;仅 members.length > 2 时执行,2 人 DM 豁免)
     var peerSeq int
     var peerBody string
     err = tx.QueryRow(ctx,

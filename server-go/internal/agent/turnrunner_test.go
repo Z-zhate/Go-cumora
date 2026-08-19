@@ -58,6 +58,8 @@ func TestTurnRunnerToolLoopAndLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM llm_calls WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM agent_runs WHERE company_id=$1`, companyID)
 		_, _ = s.Pool.Exec(ctx, `DELETE FROM messages WHERE conversation_id=$1`, convoID)
 		_, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE company_id=$1`, companyID)
 		_, _ = s.Pool.Exec(ctx, `DELETE FROM participants WHERE company_id=$1`, companyID)

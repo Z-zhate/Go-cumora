@@ -31,6 +31,7 @@ type Server struct {
 	Messages *MessageStore
 	Participants *ParticipantStore
 	Documents   *DocumentStore
+	Boards      *BoardStore
 	EmailDomain string
 	Redis       agent.RedisAccess
 }
@@ -41,6 +42,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/me", s.withAuth(s.handleMe))
 	mux.HandleFunc("/participants", s.withAuth(s.handleParticipants))
 	mux.HandleFunc("/documents", s.withAuth(s.handleDocuments))
+	mux.HandleFunc("/boards", s.withAuth(s.handleBoards))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))
 	return mux
@@ -116,6 +118,54 @@ func (s *Server) handleDocuments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 201, doc)
+	default:
+		writeErr(w, 405, "method not allowed")
+	}
+}
+
+// handleBoards is GET (list) + POST (create with default columns).
+func (s *Server) handleBoards(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Boards == nil {
+		writeErr(w, 500, "boards not configured")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		rows, err := s.Boards.List(r.Context(), companyID)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, rows)
+	case http.MethodPost:
+		var body struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		id, err := s.Boards.Create(r.Context(), companyID, userID, body.Title, body.Description)
+		if err != nil {
+			if err.Error() == "title required" {
+				writeErr(w, 400, "title required")
+				return
+			}
+			writeErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"id": id})
 	default:
 		writeErr(w, 405, "method not allowed")
 	}

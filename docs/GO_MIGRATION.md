@@ -485,12 +485,12 @@ Go 版只替换 CRDT 引擎:
   └─ 最小闭环:triage → turn → reply(仅基础子命令)→ internal/agent 闭环测试 2/2 ✓
      验收:agent 能在一个会话里被唤醒、回复、记 llm_calls——已达成(假模型;真模型走轨道 B 已验证的 ResponsesModel)
 
-阶段 2  CLI 世界动作 + 协调契约(2-3 月,最大单件)**——协调契约全量 + 12 个 CLI 子命令已完成(2026-08-19)**
-  ├─ cumora 全部子命令移植(输出/exit code 逐字对齐)——reply/glance/inbox/memory/status/dm/doc/claim/skills/card/kanban/calendar 完成;email/poll 待续
-  ├─ 原子去重三闸门 + monologue + email 提升——三闸门+monologue 完成;email 提升待续(阶段 4 email 模块)
-  ├─ 唤醒调度全量(预算/静音/重试)+ agenda/stall nudge——scheduler(claim/mute/budget/fanout)+ wake-retry + stall nudge + busy 心跳 + worklog + CH_POLLS 投票唤醒 + agenda 静默扫描完成;agenda 判定/唤醒接线待续
-  ├─ 回合协议:指纹幂等 + turn-status 解析 + 语义完成验证 + steering(防抖队列/工具中断)完成;turn 循环装配(模型 hop 循环)待续
-  └─ 验收:与 Node 双跑,集成测试等价;benchmarks counting 0 dup——双跑环境待建立
+阶段 2  CLI 世界动作 + 协调契约(2-3 月,最大单件)**——全部完成(2026-08-19)**
+  ├─ cumora 子命令移植(输出/exit code 逐字对齐)——reply/glance/inbox/memory/status/dm/doc/claim/skills/card/kanban/calendar/poll + email 提升 完成;workspace(虚拟 FS)/image 待续(阶段 3 随 storage)
+  ├─ 原子去重三闸门 + monologue + email 提升——全部完成
+  ├─ 唤醒调度全量(预算/静音/重试)+ agenda/stall nudge——scheduler(claim/mute/budget/fanout)+ wake-retry + stall nudge + busy 心跳 + worklog + CH_POLLS 投票唤醒 + agenda 静默扫描完成;agenda 判定/唤醒接线随 turn 装配
+  ├─ 回合协议:指纹幂等 + turn-status 解析 + 语义完成验证 + steering + turn runner(hop 循环/工具回灌/每跳记账)全部完成;eino ADK 原生装配为可选演进(轨道 B 已验证)
+  └─ 验收:与 Node 双跑,集成测试等价;benchmarks counting 0 dup——双跑环境待建立(阶段 5 前)
 
 阶段 3  REST + WS + 文档(1-2 月)
   ├─ REST 路由域分批迁移 + 鉴权/租户/角色

@@ -468,7 +468,63 @@ func (s *Server) shippingReleaseAction(w http.ResponseWriter, r *http.Request, u
 			return
 		}
 		status = "failed"
+	case "readback_pass", "readback_fail":
+		// Readback applies ONLY to successful production releases and
+		// requires production evidence (shipping-router.ts parity).
+		if env != "production" || status != "succeeded" {
+			writeErr(w, 409, "readback applies only to successful production releases")
+			return
+		}
+		evidence := bodyArrayJSON(body, "evidence")
+		if evidence == "[]" {
+			writeErr(w, 409, "readback requires production evidence")
+			return
+		}
+		readbackStatus := "passed"
+		if action == "readback_fail" {
+			readbackStatus = "failed"
+		}
+		if _, err := s.Auth.Pool.Exec(r.Context(), `
+			UPDATE shipping_releases SET readback_status=$1, readback_evidence=$2::jsonb, updated_at=NOW() WHERE id=$3`,
+			readbackStatus, evidence, releaseID); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		if action == "readback_fail" {
+			// Promote the failed readback into the friction inbox (source_key
+			// upsert: occurrence_count bumps rather than duplicating).
+			if _, err := s.Auth.Pool.Exec(r.Context(), `
+				INSERT INTO shipping_friction_reports
+				  (id, company_id, feature_id, reporter_id, source, source_key, title, description, severity, frequency, status, evidence)
+				VALUES ($1,$2,$3,$4,'production-readback',$5,$6,$7,'critical','frequent','open',$8::jsonb)
+				ON CONFLICT (company_id, source_key) WHERE source_key IS NOT NULL
+				DO UPDATE SET occurrence_count=shipping_friction_reports.occurrence_count+1,
+				              last_seen_at=NOW(), updated_at=NOW(), status='open', evidence=EXCLUDED.evidence`,
+				"fr-"+shortID()+shortID()[:4], companyID, featureID, userID, "readback:"+releaseID,
+				"Production readback failed", "Observed production behavior diverged from the release baseline; investigate and add a replayable regression.",
+				evidence); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			if _, err := s.Auth.Pool.Exec(r.Context(), `
+				UPDATE shipping_features SET status='building', updated_by=$1, updated_at=NOW() WHERE id=$2`,
+				userID, featureID); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+		}
+		raw, err := s.shippingFeatureJSON(r, companyID, featureID)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		writeRawJSON(w, 200, raw)
+		return
 	case "rollback":
+		if status != "running" && status != "succeeded" && status != "failed" {
+			writeErr(w, 409, "only an active or completed release can be rolled back")
+			return
+		}
 		if textField(body, "reason", 4000) == "" {
 			writeErr(w, 409, "rollback requires a reason")
 			return

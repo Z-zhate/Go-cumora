@@ -1,7 +1,7 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `d774cf0`（已推送至 `origin/dev_go`）
-> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；统一 cumora CLI、steering 合并、orchestrator GC/FUSE 已落地）
+> 基准：`dev_go` @ `b71208b`（已推送至 `origin/dev_go`）
+> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；P0 全部主项已落地：runtime 全量 surface、eino turn、BYOA daemon+engine（Claude+Codex）+orchestrator、CLI 统一协议+附件、steering、GC/FUSE、agent home/shim）
 
 ## 当前状态
 
@@ -28,6 +28,7 @@
   - **Orchestrator FUSE 压力监控 + stuck-pending 判定（`79fce5c`，P0 第 3 项 orchestrator 层）**：`EvaluateFusePressureSample` 滚动采样 —— pending pod ≥ 20 或 fuse ratio ≥ 0.95，持续 5min 触发告警、30min 冷却（orchestrator-cluster.test.ts 矩阵全移植）；`StuckPendingReason` Pending 分流 —— ContainerCreating/PodInitializing 合法，Unschedulable/ImagePullBackOff/ErrImagePull/CrashLoopBackOff 等 stuck 触发 reap 决策
   - **Codex JSON-RPC app-server 引擎（`c88dd4c`，P0 第 3 项 engine 层完成）**：`codex_engine.go` 移植 engine.ts CodexSession —— `codex app-server --listen stdio://` JSON-RPC：initialize → initialized → thread/start|resume（developerInstructions 站立 prompt + model 参数），每 wake 一个 turn/start，`send()` 在 turn/completed resolve；thread/resume 失败回退 thread/start（stale-id/引擎切换恢复）；`thread/tokenUsage/updated` 累计 token → 每 turn delta usage（每 turn 一行 hop，Codex 无 per-message usage）；item 事件上抛原生 compaction + agent 命令 + 最终答案；turn status failed → exit 1 + 错误文本。测试：fake app-server 驱动 JSON-RPC 往返（两 turn 共享 thread + token delta）、resume→fresh 回退、failed turn 上抛
   - **统一 cumora CLI + steering 合并 + orchestrator GC/FUSE（`d774cf0`，P0 CLI 协议核心 + steering 接入 + GC/FUSE 接线）**：`climain.go` RunCLI 统一分发 reply/inbox/status/glance/memory/docs/doc/kanban/card/calendar/dm/skills/**workspace**/poll（CLI 文本 + exit-code 契约 1=error/2=HELD）；workspace 为 agent 虚拟 FS（ls/cat/write/rm over agent_workspace，memory/ 路径带 meta）；`reply --file` 从 workspace 读 body；`/runtime/cli` 委托 RunCLI（--as strip，JWT pinned），`inbox-triage/payload` 推进 seen baseline（loadInbox parity，daemon reply 不再误 HELD）。`TurnRunner` 每 hop 前 drain `SteerHub` 队列进下一模型输入（steer.ts parity，同一回合内回答直接 ping）。`ParseClusterFuse`（nodes capacity→cap、Running+Pending→used）+ `FuseSampler`（10s TTL 缓存、spawn 后 BumpUsed、0.90 准入阈值、fetch 失败 fail-open）+ `RunPodGC`（终态 pod >5min / 任意 pod >24h）+ `RunPVCGC`（30d 闲置 Chrome PVC），经 `KubectlRunner.Delete` 落 kubectl。`TestCLIUnifiedDispatch` / `TestRunTurnDrainsSteerIntoHistory` / `TestParseClusterFuse`+`TestFuseSampler`+`TestRunPodGCAndPVCGC` 覆盖
+  - **P0 收尾（`b71208b`）：CLI 附件 + agent home/shim + FUSE bump 实装**：reply `--attach <url>`/`--attach-text`/`--attach-bytes` 落 attachment JSONB（`SendMessageWithAttachment` 穿 gate③），`--generate-image` 明错 503，`stripReplyFlags` 保证 flags 不进 body（parseArgs parity）；`PrepareAgentHome`（CLAUDE.md persona 头 + `.claude/settings.json` Bash 免提示 + `memory/MEMORY.md` 索引骨架 + workspace/，幂等不改用户编辑）+ `EnsureGitRepoForCodex`（throwaway repo 单空提交）+ `ShellShim`/`WriteRuntimeToken`（per-agent `cumora` shim 带 JWT 转发 `/runtime/cli`）；`Orchestrator.Fuse` 在 Apply 前做准入门（≥0.90 拒绝,防 FailedScheduling 风暴）+ 成功后 `BumpUsed`
 
 ## 未完成迁移计划（按优先级）
 
@@ -37,8 +38,12 @@
 
 1. ~~**Runtime API 全量 parity**~~ → 已完成（`7451c23`，见「已完成」段 Runtime surface 条目）。仍可跟进：`/runtime/cli` 的完整 CLI 子命令面（当前仅 reply/inbox/status/glance，见第 4 项）、`inbox-triage/payload` 的完整 triage prompt 构建（当前返回 persona+inbox+context 原语）、`agenda` 端点的 cerebellum 分类（当前为 actionable:false 占位）。
 2. ~~**Agent turn + Eino 生产集成**~~ → 核心闭环已完成（`333b26f`：ResponsesModel 接入 TurnRunner + 原生工具调用 + 多跳 + 每跳记账）。仍可跟进：eino ADK `TurnLoop` 装配（当前自写 hop 循环）、75%/95% 压缩中间件、steering 抢占接入 TurnRunner（`SteerHub` 已有队列/预算，未在 RunTurn 循环内 drain）、真实模型流量验证（当前 mock API）。
-3. **BYOA daemon / engine / orchestrator 全量移植**：engine（Claude+Codex）、daemon 主循环、orchestrator 压力监控/stuck 判定/GC（pod+pvc）/FUSE 采样准入已落地。剩余：per-agent 目录/JWT/shim 装配（registry 已有 pairing + runtime token）、FUSE bump 进 ensurePod 实装。
-4. **`cumora` CLI 全量协议**：统一分发已落地（`d774cf0`：reply/inbox/status/glance/memory/docs/doc/kanban/card/calendar/dm/skills/workspace/poll + exit-code 契约）。剩余：image/attachment 参数、kanban/card 全子命令逐字对齐、Node/Go 输出对比双跑。
+3. **BYOA daemon / engine / orchestrator 全量移植**：engine（Claude+Codex）、daemon 主循环、orchestrator 压力监控/stuck 判定/GC（pod+pvc）/FUSE 采样准入+bump、agent home/shim 装配已全部落地。剩余：FUSE 采样进真实 kubectl 命令（当前 Fetch 接口留待生产 wrap）。
+4. **`cumora` CLI 全量协议**：统一分发 + 附件已落地（`d774cf0`/`b71208b`）。剩余：kanban/card 全子命令逐字对齐与 Node/Go 输出对比双跑（P2 阶段执行）。
+
+### P0 收尾状态
+- ~~Runtime 全量 API~~（`7451c23`）~~、真实 Eino turn 核心闭环~~（`333b26f`）~~、BYOA engine（Claude+Codex）+daemon 闭环 + orchestrator 压力监控/GC/FUSE~~（`e4f8c84`/`a45fce2`/`79fce5c`/`d774cf0`）~~、CLI 统一协议+附件~~（`d774cf0`/`b71208b`）~~、steering 合并~~（`d774cf0`）~~、agent home/shim 装配~~（`b71208b`）
+- **P0 剩余（仅收尾）**：Node/Go CLI 输出逐字对比双跑（并入 P2）、真实模型流量验证（当前 mock API / fake engine）
 
 ### P1：生产能力与后台运维
 
@@ -58,10 +63,10 @@
 
 ## 已知缺口摘要
 
-- **P0**：~~Runtime 全量 API~~（已完成）~~、真实 Eino turn~~（核心闭环已完成）~~、BYOA engine+daemon+orchestrator~~（已完成）~~、CLI 统一协议~~（核心已落地）~~、steering 合并~~（已完成）→ CLI image/附件与逐字对比、per-agent 目录/shim 装配、FUSE bump 实装
+- **P0**：全部主项已完成（runtime / eino turn / BYOA engine+daemon+orchestrator / CLI 协议+附件 / steering / GC+FUSE / agent home+shim）。仅剩收尾：Node/Go CLI 输出对比双跑、真实模型流量验证（并入 P2）
 - **P1**：worker 真正发送与启动 wiring、OAuth/R2/OG/avatar/push provider、shipping 深层运维
 - **P2**：Node/Go 双跑、性能基线、灰度切流、测试 parity
-- 严格按“完整迁移并可切流”口径，当前约完成 65%–75%；该比例为工程量估算，不是验收结果。
+- 严格按“完整迁移并可切流”口径，当前约完成 70%–80%；该比例为工程量估算，不是验收结果。
 
 ## 使用
 

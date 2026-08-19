@@ -76,12 +76,21 @@ func (s *Server) handleShipping(w http.ResponseWriter, r *http.Request) {
 					s.shippingCreateVerification(w, r, userID, companyID, featureID)
 					return
 				}
+			case "regressions":
+				if r.Method == http.MethodPost {
+					s.shippingCreateRegression(w, r, userID, companyID, featureID)
+					return
+				}
 			case "releases":
 				if r.Method == http.MethodPost {
 					s.shippingCreateRelease(w, r, userID, companyID, featureID)
 					return
 				}
 			}
+		}
+		if len(parts) == 4 && parts[2] == "regressions" && r.Method == http.MethodPatch {
+			s.shippingPatchRegression(w, r, userID, companyID, featureID, parts[3])
+			return
 		}
 		if len(parts) == 4 {
 			if parts[2] == "invariants" && r.Method == http.MethodPatch {
@@ -101,6 +110,10 @@ func (s *Server) handleShipping(w http.ResponseWriter, r *http.Request) {
 			s.shippingReleaseAction(w, r, userID, companyID, featureID, parts[3])
 			return
 		}
+	}
+	if len(parts) == 2 && parts[0] == "friction" && r.Method == http.MethodPatch {
+		s.shippingPatchFriction(w, r, userID, companyID, parts[1])
+		return
 	}
 	if path == "friction" && r.Method == http.MethodGet {
 		s.shippingFrictionList(w, r, companyID)
@@ -554,4 +567,77 @@ func (s *Server) shippingFrictionCreate(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	writeJSON(w, 201, map[string]any{"id": id, "title": title, "status": "open"})
+}
+func (s *Server) shippingPatchFriction(w http.ResponseWriter, r *http.Request, userID, companyID, frictionID string) {
+	body := decodeShippingBody(r)
+	featureID := bodyStringOrNil(body, "featureId")
+	var occurrence int
+	if body["incrementOccurrence"] == true {
+		occurrence = 1
+	}
+	_, err := s.Auth.Pool.Exec(r.Context(), `UPDATE shipping_friction_reports SET feature_id=CASE WHEN $1 THEN $2 ELSE feature_id END,title=COALESCE($3,title),description=COALESCE($4,description),severity=COALESCE($5,severity),frequency=COALESCE($6,frequency),status=COALESCE($7,status),evidence=COALESCE($8::jsonb,evidence),occurrence_count=occurrence_count+$9,last_seen_at=CASE WHEN $9>0 THEN NOW() ELSE last_seen_at END,updated_at=NOW() WHERE id=$10 AND company_id=$11`, body["featureId"] != nil, featureID, bodyStringOrNil(body, "title"), bodyStringOrNil(body, "description"), bodyStringOrNil(body, "severity"), bodyStringOrNil(body, "frequency"), bodyStringOrNil(body, "status"), nullableJSON(body, "evidence"), occurrence, frictionID, companyID)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	var one int
+	if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT 1 FROM shipping_friction_reports WHERE id=$1 AND company_id=$2`, frictionID, companyID).Scan(&one); err != nil {
+		writeErr(w, 404, "friction report not found")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "actorId": userID})
+}
+
+func (s *Server) shippingCreateRegression(w http.ResponseWriter, r *http.Request, userID, companyID, featureID string) {
+	if !s.shippingFeatureExists(r, companyID, featureID) {
+		writeErr(w, 404, "shipping feature not found")
+		return
+	}
+	body := decodeShippingBody(r)
+	title := textField(body, "title", 300)
+	if title == "" {
+		writeErr(w, 400, "title required")
+		return
+	}
+	id := "rg-" + shortID() + shortID()[:4]
+	_, err := s.Auth.Pool.Exec(r.Context(), `INSERT INTO shipping_regressions(id,feature_id,invariant_id,source_verification_id,title,kind,command,expected,status,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, featureID, bodyStringOrNil(body, "invariantId"), bodyStringOrNil(body, "sourceVerificationId"), title, validShipping(textField(body, "kind", 30), map[string]bool{"automated": true, "benchmark": true, "manual_replay": true, "monitor": true}, "automated"), bodyStringOrNil(body, "command"), textField(body, "expected", 20000), validShipping(textField(body, "status", 20), map[string]bool{"active": true, "passing": true, "failing": true, "disabled": true}, "active"), userID)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	raw, err := s.shippingFeatureJSON(r, companyID, featureID)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeRawJSON(w, 201, raw)
+}
+
+func (s *Server) shippingPatchRegression(w http.ResponseWriter, r *http.Request, userID, companyID, featureID, regressionID string) {
+	if !s.shippingFeatureExists(r, companyID, featureID) {
+		writeErr(w, 404, "shipping feature not found")
+		return
+	}
+	body := decodeShippingBody(r)
+	evidence := nullableJSON(body, "lastEvidence")
+	_, err := s.Auth.Pool.Exec(r.Context(), `UPDATE shipping_regressions SET title=COALESCE($1,title),kind=COALESCE($2,kind),command=COALESCE($3,command),expected=COALESCE($4,expected),status=COALESCE($5,status),last_result=COALESCE($6,last_result),last_evidence=COALESCE($7::jsonb,last_evidence),last_run_at=CASE WHEN $6 IS NOT NULL OR $7 IS NOT NULL THEN NOW() ELSE last_run_at END,updated_at=NOW() WHERE id=$8 AND feature_id=$9`, bodyStringOrNil(body, "title"), bodyStringOrNil(body, "kind"), bodyStringOrNil(body, "command"), bodyStringOrNil(body, "expected"), bodyStringOrNil(body, "status"), bodyStringOrNil(body, "lastResult"), evidence, regressionID, featureID)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	raw, err := s.shippingFeatureJSON(r, companyID, featureID)
+	if err != nil {
+		writeErr(w, 404, "regression not found")
+		return
+	}
+	_ = userID
+	writeRawJSON(w, 200, raw)
+}
+
+func nullableJSON(body map[string]any, key string) any {
+	if v, ok := body[key]; ok {
+		raw, _ := json.Marshal(v)
+		return string(raw)
+	}
+	return nil
 }

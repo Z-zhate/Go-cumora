@@ -88,6 +88,26 @@ func TestShippingFeatureLifecycle(t *testing.T) {
 	if status, _ := post("/shipping/features/"+featureID+"/releases/"+releaseID+"/action", `{"action":"succeed","evidence":[{"note":"smoke"}]}`); status != 200 {
 		t.Fatalf("release succeed: %d", status)
 	}
+	status, regression := post("/shipping/features/"+featureID+"/regressions", `{"title":"Export replay","kind":"manual_replay","expected":"artifact exists"}`)
+	if status != 201 {
+		t.Fatalf("regression create: %d %#v", status, regression)
+	}
+	status, friction := post("/shipping/friction", `{"title":"Missing export evidence","featureId":"`+featureID+`","severity":"high"}`)
+	if status != 201 {
+		t.Fatalf("friction create: %d %#v", status, friction)
+	}
+	frictionID, _ := friction["id"].(string)
+	req, _ = http.NewRequest(http.MethodPatch, ts.URL+"/shipping/friction/"+frictionID, bytes.NewBufferString(`{"incrementOccurrence":true,"status":"triaged"}`))
+	req.Header.Set("Content-Type", "application/json")
+	auth(req)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("friction patch: %d", resp.StatusCode)
+	}
 	status, overview := func() (int, map[string]any) {
 		req, _ := http.NewRequest(http.MethodGet, ts.URL+"/shipping/overview", nil)
 		auth(req)

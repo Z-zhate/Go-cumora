@@ -1,6 +1,6 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `cb40a1a`（已推送至 `origin/dev_go`）
+> 基准：`dev_go` @ `4cc7137`（已推送至 `origin/dev_go`）
 > 生成时间：2026-08-19T08:33+08:00（Go 全量回归 11 包全绿，`go vet` 干净；审计确认无新增可验证小步需立即落地）
 > 对应方案：`docs/GO_MIGRATION.md` §11（阶段 0-5）、`docs/GO_POC.md`
 

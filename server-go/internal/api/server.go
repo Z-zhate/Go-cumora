@@ -108,11 +108,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/uploads/", s.handleUploadFile)
 	mux.HandleFunc("/push/register", s.withAuth(s.handlePush))
 	mux.HandleFunc("/push/unregister", s.withAuth(s.handlePush))
-	mux.HandleFunc("/email/reply/", s.withAuth(s.handleEmailReply))
 	mux.HandleFunc("/ws", s.handleWS)
 	mux.HandleFunc("/messages/", s.withAuth(s.handleMessageItem))
+	mux.HandleFunc("/email/reply/", s.withAuth(s.handleEmailReply))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))
+	mux.HandleFunc("/webhooks/email/inbound", s.handleInboundEmail)
 	return mux
 }
 

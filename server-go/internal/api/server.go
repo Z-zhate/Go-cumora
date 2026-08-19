@@ -88,6 +88,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/devtools/capabilities", s.withAuth(s.handleDevtoolsCapabilities))
 	mux.HandleFunc("/devtools/agent-workspace", s.withAuth(s.handleDevtoolsWorkspace))
 	mux.HandleFunc("/devtools/agent-workspace/file", s.withAuth(s.handleDevtoolsWorkspaceFile))
+	mux.HandleFunc("/convene/", s.withAuth(s.handleConveneTranscript))
 	mux.HandleFunc("/search", s.withAuth(s.handleSearch))
 	mux.HandleFunc("/uploads/capabilities", s.withAuth(s.handleUploadCapabilities))
 	mux.HandleFunc("/uploads/presign", s.withAuth(s.handleUploadPresign))

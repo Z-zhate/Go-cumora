@@ -75,7 +75,7 @@ type UserRow struct {
 func (s *Store) GetUser(ctx context.Context, userID string) (*UserRow, error) {
 	var u UserRow
 	err := s.Pool.QueryRow(ctx,
-		`SELECT id, email, name FROM users WHERE id = $1`, userID).Scan(&u.ID, &u.Email, &u.Name)
+		`SELECT id, email, display_name FROM users WHERE id = $1`, userID).Scan(&u.ID, &u.Email, &u.Name)
 	if err != nil {
 		return nil, err
 	}

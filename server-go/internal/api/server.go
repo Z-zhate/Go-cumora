@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/presence"
 )
 
 type ctxKey int
@@ -34,8 +35,10 @@ type Server struct {
 	Boards       *BoardStore
 	Calendar     *CalendarStore
 	Reactions    *ReactionStore
+	Presence     *presence.Store
 	EmailDomain  string
 	Redis        agent.RedisAccess
+
 }
 
 // Handler builds the mux.
@@ -63,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/push/register", s.withAuth(s.handlePush))
 	mux.HandleFunc("/push/unregister", s.withAuth(s.handlePush))
 	mux.HandleFunc("/email/reply/", s.withAuth(s.handleEmailReply))
+	mux.HandleFunc("/ws", s.handleWS)
 	mux.HandleFunc("/messages/", s.withAuth(s.handleMessageItem))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))

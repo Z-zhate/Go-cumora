@@ -117,8 +117,3 @@ func TestCompanyAndRole(t *testing.T) {
 	}
 }
 
-func shortHex() string {
-	var b [6]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
-}

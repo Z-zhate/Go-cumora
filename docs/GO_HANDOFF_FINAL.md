@@ -17,15 +17,15 @@
 - **阶段 3 本轮增量**：
   - REST：`companies/projects/invitations`（公司创建/slug 重试、项目生命周期）、`me/account`（软删除哨兵 `deleted+<id>@cumora.invalid` + 会话清扫）、`me/quota`（tier echo）、`auth` OAuth 公开入口（`start/callback/apple` 占位 503/302）、`polls`（创建/投票/关闭，经共享核心 `agent.Poll*`）、`documents`（详情/更新/删除 + 事件）、`boards/columns`（CRUD + position）、`calendar`（PATCH/run-now/dispatch 历史 + 隐私门）、会话辅助（title/direct/pin/mute/members/leave/typing）、`search`（四桶 + LIKE 转义）、`uploads`（本地 25MiB + MIME allowlist + nosniff/attachment + presign/refresh-url）、`auth` 扩展（`/me/preferences`、`POST /auth/logout`、`GET /auth/me`、`/auth/ws-ticket` 60s 一次性）、`admin`（me/settings/users/stats，withAuth+requireAdmin）、`cards` 全局（`boardUpdatedAt` 修正 + board/column/card 信封）
   - BYOA / agents 增量：`internal/computer/registry.go` 新增持久 pairing token / repair token / device token 解析 / heartbeat / revoke / agent host assignment / per-agent runtime JWT 链路；REST 暴露 `GET/POST /computers`、`POST /computers/pair`、`POST /computers/heartbeat`、`GET /computers/me/agents`、`POST /computers/:id/repair`、`DELETE /computers/:id`、`POST /agents/:id/computer`、`POST /agents/:id/runtime-token`、`GET|PUT /agents/:id/autonomy`、`GET /agents/autonomy`；公司创建同时补 `EnsureCloudComputer`
-  - WS：`internal/api/ws.go` 主 `/ws` 框架（一次性 `ws_tickets` 消费、hello + instanceId、ping/pong 心跳、16 频道公司级扇出 + 2MiB/8MiB 背压），已修复此前导致 `/participants`、`/boards`、`/documents` 404 的路由表回归
-  - 修复：`api/server.go` Handler 重建为完整路由表；`searchupload.go` group NULL `p.name` 扫描修正；calendar `run-now` 原子去重与真实 message id 回填；公司创建补云主机；BYOA 设备鉴权与 runtime JWT 现已具备可测闭环
+  - Devtools：新增 `GET /devtools/capabilities`、`GET /devtools/agent-workspace`、`GET /devtools/agent-workspace/file`，复刻本地开发直开 / 生产 owner-admin + `x-cumora-dev-mode` 头开关，以及 `agent_workspace` 列表/文件明细视图
+  - WS / 修复：`internal/api/ws.go` 主 `/ws` 框架（一次性 `ws_tickets` 消费、hello + instanceId、ping/pong 心跳、16 频道公司级扇出 + 2MiB/8MiB 背压）；`api/server.go` Handler 重建为完整路由表；`searchupload.go` group NULL `p.name` 扫描修正；calendar `run-now` 原子去重与真实 message id 回填；公司创建补云主机；BYOA 设备鉴权与 runtime JWT 现已具备可测闭环
 
 ## 已知缺口 / 下一步
 
 - **Agents 大域**：`/agents/:id` 更新/删除、`/agents/:id/avatar/generate`、`/agents/:id/rehire` 与 observability（runs / triage / llm-spend）仍未迁移
 - **WS**：当前为框架层（握手 + 心跳 + 通道级扇出 + presence 0→1/1→0），`ws.ts` 的完整消息/typing/presence 状态机与 `documents/rooms.ts` 的 CRDT 房间合流待小步落地
 - **BYOA**：registry/配对/设备 token/agent runtime token 已落地；`internal/computer/daemon.go` 仍主要是包边界，`daemon.ts` (2.6K) 的 debounce / pacer / steering /本地 triage 状态机与 `runtime/orchestrator.ts` 的 FUSE/信号量尚缺
-- **平台**：`shipping` 全生命周期、`devtools`、`convene transcript`、`peek/agent-chats`、公开 invitation accept、邮件 inbound/thread 仍待补齐
+- **平台**：`shipping` 全生命周期、`convene transcript`、`peek/agent-chats`、公开 invitation accept、邮件 inbound/thread 仍待补齐；`devtools` 仅剩 observability 面
 - **验证**：`server/src/__integration__` 20+ 用例的 Go 侧全量回归；benchmarks 双跑与压测基线对照按方案 §8 执行
 
 ## 使用

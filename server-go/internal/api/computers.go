@@ -181,21 +181,37 @@ func (s *Server) handleComputerHeartbeat(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleAgentsMux(w http.ResponseWriter, r *http.Request) {
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/agents/"), "/")
 	parts := strings.Split(path, "/")
-	if len(parts) != 2 || parts[0] == "" {
-		writeErr(w, 404, "not found")
+	if len(parts) == 1 && parts[0] != "" && (r.Method == http.MethodPut || r.Method == http.MethodDelete) {
+		s.withAuth(func(w http.ResponseWriter, r *http.Request) { s.handleAgentMutation(w, r, parts[0]) })(w, r)
 		return
 	}
-	id, action := parts[0], parts[1]
-	switch action {
-	case "computer":
-		s.withAuth(func(w http.ResponseWriter, r *http.Request) { s.handleAgentComputer(w, r, id) })(w, r)
-	case "runtime-token":
-		s.handleAgentRuntimeToken(w, r, id)
-	case "autonomy":
-		s.withAuth(func(w http.ResponseWriter, r *http.Request) { s.handleAgentAutonomy(w, r, id) })(w, r)
-	default:
-		writeErr(w, 404, "not found")
+	if len(parts) == 2 && parts[0] != "" {
+		id, action := parts[0], parts[1]
+		switch action {
+		case "computer":
+			s.withAuth(func(w http.ResponseWriter, r *http.Request) { s.handleAgentComputer(w, r, id) })(w, r)
+		case "runtime-token":
+			s.handleAgentRuntimeToken(w, r, id)
+		case "autonomy":
+			s.withAuth(func(w http.ResponseWriter, r *http.Request) { s.handleAgentAutonomy(w, r, id) })(w, r)
+		case "rehire":
+			s.withAuth(func(w http.ResponseWriter, r *http.Request) { s.handleAgentRehire(w, r, id) })(w, r)
+		default:
+			writeErr(w, 404, "not found")
+		}
+		return
 	}
+	if len(parts) == 3 && parts[1] == "avatar" && parts[2] == "generate" {
+		s.withAuth(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost {
+				writeErr(w, 405, "method not allowed")
+				return
+			}
+			writeErr(w, 503, "avatar generation not configured")
+		})(w, r)
+		return
+	}
+	writeErr(w, 404, "not found")
 }
 
 func (s *Server) handleAgentComputer(w http.ResponseWriter, r *http.Request, agentID string) {

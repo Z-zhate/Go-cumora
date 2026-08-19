@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -183,68 +182,27 @@ func (a *StoreAdapter) AgentStatuses(ctx context.Context, companyID string) ([]S
 	return out, nil
 }
 
-// RunCli executes one cumora subcommand for the pinned agent (the
-// minimal cloud-side action surface: reply / inbox / status / glance).
-// The full 6000-line cli.ts protocol remains a documented P0 gap.
+// RunCli executes one cumora subcommand through the unified CLI
+// dispatcher (climain.go). The full cli.ts protocol remains a
+// documented P0 gap; every dispatched command is a faithful port.
 func (a *StoreAdapter) RunCli(ctx context.Context, agentID string, argv []string) (CliResult, error) {
-	// argv shape: [--as, <agent>, <command>, ...] (buildRuntimeArgv
-	// parity). Resolve the pinned agentId from the flag (defensive: the
-	// handler already injected it; trust the flag over the raw value).
-	pinned := agentID
+	companyID, _ := a.Store.AgentCompany(ctx, agentID)
+	// argv arrives as [--as, <agent>, <command>, ...] (buildRuntimeArgv
+	// parity). Strip the flag — the JWT already pinned the identity.
 	rest := argv
 	if len(rest) >= 2 && rest[0] == "--as" {
-		pinned = rest[1]
 		rest = rest[2:]
 	}
-	if len(rest) == 0 {
-		return CliResult{Text: "usage: cumora --as <agent> <command>", ExitCode: 1}, nil
+	res, err := agent.RunCLI(ctx, &agent.CliEnv{
+		Store:     a.Store,
+		Redis:     a.Redis,
+		AgentID:   agentID,
+		CompanyID: companyID,
+	}, rest)
+	if err != nil {
+		return CliResult{}, err
 	}
-	cmd := rest[0]
-	switch cmd {
-	case "reply":
-		if len(rest) < 3 {
-			return CliResult{Text: "reply <conversationId> <body>", ExitCode: 1}, nil
-		}
-		convoID := rest[1]
-		body := strings.Join(rest[2:], " ")
-		flags := agent.ReplyFlags{}
-		for _, a := range rest {
-			switch a {
-			case "--send-anyway":
-				flags.SendAnyway = true
-			case "--continue", "--also":
-				flags.Continue = true
-			}
-		}
-		res, err := agent.Reply(ctx, a.Store, a.Redis, pinned, convoID, body, flags)
-		if err != nil {
-			return CliResult{Text: err.Error(), ExitCode: 1, Ok: false}, nil
-		}
-		if res.ExitCode != 0 {
-			return CliResult{Text: res.HeldReason, ExitCode: res.ExitCode, Ok: false}, nil
-		}
-		return CliResult{Text: fmt.Sprintf("posted (seq=%d)", res.Seq), ExitCode: 0, Ok: true}, nil
-	case "inbox":
-		text, err := agent.Inbox(ctx, a.Store, pinned, "", false)
-		if err != nil {
-			return CliResult{Text: err.Error(), ExitCode: 1, Ok: false}, nil
-		}
-		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
-	case "status":
-		text, err := agent.Status(ctx, a.Store, pinned, false)
-		if err != nil {
-			return CliResult{Text: err.Error(), ExitCode: 1, Ok: false}, nil
-		}
-		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
-	case "glance":
-		text, err := agent.Glance(ctx, a.Store, a.Redis, pinned, "", false)
-		if err != nil {
-			return CliResult{Text: err.Error(), ExitCode: 1, Ok: false}, nil
-		}
-		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
-	default:
-		return CliResult{Text: fmt.Sprintf("unknown cumora subcommand %q", cmd), ExitCode: 1, Ok: false}, nil
-	}
+	return CliResult{Text: res.Text, ExitCode: res.ExitCode, Ok: res.Ok}, nil
 }
 
 func (a *StoreAdapter) ClaimWork(ctx context.Context, scopeKey, agentID, taskType, subject string, ttl time.Duration) (WorkClaimResult, error) {

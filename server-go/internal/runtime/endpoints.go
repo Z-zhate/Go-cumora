@@ -241,6 +241,23 @@ func (s *Server) handleInboxTriagePayload(w http.ResponseWriter, r *http.Request
 		writeErr(w, 500, err.Error())
 		return
 	}
+	// loadInbox parity: the daemon WILL show these rows to the agent's
+	// brain, so advance the seen baseline per convo to the max seq —
+	// otherwise the follow-up reply preflight HELDs on messages the
+	// agent has provably been shown.
+	if s.Redis != nil {
+		perConvo := map[string]int64{}
+		for _, m := range inbox {
+			if m.Sequence > perConvo[m.ConversationID] {
+				perConvo[m.ConversationID] = m.Sequence
+			}
+		}
+		for cid, seq := range perConvo {
+			if seq > 0 {
+				s.Redis.RecordSeen(r.Context(), c.Sub, cid, seq)
+			}
+		}
+	}
 	writeJSON(w, 200, map[string]any{
 		"agentId": c.Sub,
 		"persona": persona,

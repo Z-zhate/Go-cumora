@@ -18,6 +18,8 @@ type fakeKubectl struct {
 	err       error
 }
 
+func (f *fakeKubectl) Delete(_ context.Context, _, _ string) error { return nil }
+
 func (f *fakeKubectl) Apply(ctx context.Context, _ []byte) error {
 	f.mu.Lock()
 	f.calls++
@@ -171,5 +173,125 @@ func TestStuckPendingReason(t *testing.T) {
 	}
 	if got := StuckPendingReason([]string{"ContainerCreating", "ImagePullBackOff"}); got != "ImagePullBackOff" {
 		t.Fatalf("ImagePullBackOff not stuck: %q", got)
+	}
+}
+
+// fakeRunner implements KubectlRunner with scripted results.
+type fakeRunner struct {
+	applied [][]byte
+	deleted []string
+}
+
+func (f *fakeRunner) Apply(_ context.Context, m []byte) error {
+	f.applied = append(f.applied, m)
+	return nil
+}
+func (f *fakeRunner) Delete(_ context.Context, kind, name string) error {
+	f.deleted = append(f.deleted, kind+"/"+name)
+	return nil
+}
+
+// TestParseClusterFuse pins the pure parser: nodes capacity sums to the
+// cap; Running+Pending pods count as used; Succeeded/Failed don't.
+func TestParseClusterFuse(t *testing.T) {
+	nodes := `{"items":[{"status":{"capacity":{"devic.es/fuse":"400"}}},{"status":{"capacity":{"devic.es/fuse":"400"}}}]}`
+	pods := `{"items":[
+		{"status":{"phase":"Running"}},
+		{"status":{"phase":"Pending"}},
+		{"status":{"phase":"Succeeded"}},
+		{"status":{"phase":"Failed"}},
+		{"status":{"phase":"Running"}}
+	]}`
+	used, cap := ParseClusterFuse(nodes, pods)
+	if cap != 800 {
+		t.Fatalf("cap = %d, want 800", cap)
+	}
+	if used != 3 {
+		t.Fatalf("used = %d, want 3 (Running×2 + Pending×1)", used)
+	}
+	// Malformed → 0/0 (no panic).
+	u, c := ParseClusterFuse("not json", "")
+	if u != 0 || c != 0 {
+		t.Fatalf("malformed: %d/%d", u, c)
+	}
+}
+
+// TestFuseSamplerCacheBumpAdmission covers the 10s TTL cache, spawn
+// bump, and the 0.90 admission threshold.
+func TestFuseSamplerCacheBumpAdmission(t *testing.T) {
+	nodes := `{"items":[{"status":{"capacity":{"devic.es/fuse":"10"}}}]}`
+	pods := `{"items":[{"status":{"phase":"Running"}}]}`
+	calls := 0
+	s := &FuseSampler{Fetch: func(context.Context) (string, string, error) {
+		calls++
+		return nodes, pods, nil
+	}}
+	u := s.Sample(context.Background())
+	if u.Cap != 10 || u.Used != 1 || u.Ratio != 0.1 || u.Cached {
+		t.Fatalf("sample: %+v", u)
+	}
+	if calls != 1 {
+		t.Fatalf("fetch calls = %d", calls)
+	}
+	if !s.AdmissionAllowed(u) {
+		t.Fatal("10% utilization must be admitted")
+	}
+	// Second sample within TTL → cached, no fetch.
+	u2 := s.Sample(context.Background())
+	if !u2.Cached || calls != 1 {
+		t.Fatalf("cached sample: %+v calls=%d", u2, calls)
+	}
+	// Bump after spawn: used 1→9 → ratio 0.9 → still below 0.90
+	// threshold? 9/10 = 0.9 is NOT < 0.9 → refused.
+	for i := 0; i < 8; i++ {
+		s.BumpUsed()
+	}
+	u3 := s.Sample(context.Background())
+	if u3.Used != 9 {
+		t.Fatalf("bumped used = %d", u3.Used)
+	}
+	if s.AdmissionAllowed(u3) {
+		t.Fatal("90% utilization must be refused (threshold < 0.90)")
+	}
+	// Fail open on fetch error.
+	bad := &FuseSampler{Fetch: func(context.Context) (string, string, error) {
+		return "", "", errors.New("kubectl down")
+	}}
+	u4 := bad.Sample(context.Background())
+	if !s.AdmissionAllowed(u4) {
+		t.Fatal("fail-open must admit on fetch error")
+	}
+}
+
+// TestRunPodGCAndPVCGC verifies terminal-pod reap past the age cutoff
+// + idle PVC sweep, with the runner recording deletes.
+func TestRunPodGCAndPVCGC(t *testing.T) {
+	fr := &fakeRunner{}
+	now := time.Now()
+	pods := []PodInfo{
+		{Name: "p-old-failed", Phase: "Failed", CreatedAt: now.Add(-10 * time.Minute)},
+		{Name: "p-fresh-succeeded", Phase: "Succeeded", CreatedAt: now.Add(-1 * time.Minute)},
+		{Name: "p-fresh-running", Phase: "Running", CreatedAt: now.Add(-2 * time.Minute)},
+		{Name: "p-overmax", Phase: "Running", CreatedAt: now.Add(-25 * time.Hour)},
+	}
+	res := RunPodGC(context.Background(), fr, pods, PodGCOptions{Now: func() time.Time { return now }})
+	if res.Deleted != 2 {
+		t.Fatalf("pod gc deleted = %d, want 2 (old-failed + overmax); result %+v", res.Deleted, res)
+	}
+	want := []string{"pod/p-old-failed", "pod/p-overmax"}
+	for i, w := range want {
+		if len(fr.deleted) <= i || fr.deleted[i] != w {
+			t.Fatalf("deleted[%d] = %q, want %q (all: %v)", i, fr.deleted[i], w, fr.deleted)
+		}
+	}
+
+	fr2 := &fakeRunner{}
+	pvcs := []PVCInfo{
+		{Name: "chrome-old", LastUsedAt: now.Add(-31 * 24 * time.Hour)},
+		{Name: "chrome-fresh", LastUsedAt: now.Add(-1 * 24 * time.Hour)},
+	}
+	n := RunPVCGC(context.Background(), fr2, pvcs, 30*24*time.Hour, now)
+	if n != 1 || len(fr2.deleted) != 1 || fr2.deleted[0] != "pvc/chrome-old" {
+		t.Fatalf("pvc gc: n=%d deleted=%v", n, fr2.deleted)
 	}
 }

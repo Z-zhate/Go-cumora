@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -331,6 +332,85 @@ func (s *Store) RecordTriage(ctx context.Context, agentID, companyID, source, mo
 		newID("tg"), agentID, nullable(companyID), source, nullable(model), actionable, nullable(reason))
 	if err != nil {
 		return fmt.Errorf("record triage: %w", err)
+	}
+	return nil
+}
+
+// --- workspace (agent virtual FS) ----------------------------------------
+
+// WorkspaceRow is one agent_workspace entry.
+type WorkspaceRow struct {
+	Path string `json:"path"`
+	Body string `json:"body"`
+}
+
+// WorkspaceList returns the agent's workspace entries, optional path
+// prefix filter, path-ascending.
+func (s *Store) WorkspaceList(ctx context.Context, agentID, prefix string) ([]WorkspaceRow, error) {
+	where := `agent_id = $1`
+	args := []any{agentID}
+	if prefix != "" {
+		args = append(args, prefix+"%")
+		where += ` AND path LIKE $` + fmt.Sprint(len(args))
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT path, body FROM agent_workspace WHERE `+where+` ORDER BY path ASC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []WorkspaceRow{}
+	for rows.Next() {
+		var r WorkspaceRow
+		if err := rows.Scan(&r.Path, &r.Body); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// WorkspaceRead returns one workspace file (err when missing).
+func (s *Store) WorkspaceRead(ctx context.Context, agentID, path string) (string, error) {
+	var body string
+	err := s.Pool.QueryRow(ctx,
+		`SELECT body FROM agent_workspace WHERE agent_id=$1 AND path=$2`, agentID, path).Scan(&body)
+	if err != nil {
+		return "", err
+	}
+	return body, nil
+}
+
+// WorkspaceWrite upserts a workspace file (memory/ docs carry meta for
+// the memory list view; everything else is plain).
+func (s *Store) WorkspaceWrite(ctx context.Context, agentID, path, body, companyID string) error {
+	meta := "{}"
+	if strings.HasPrefix(path, "memory/") {
+		kind := NormalizeMemoryKind(strings.TrimSuffix(strings.TrimPrefix(path, "memory/"), "/"+strings.TrimPrefix(path, "memory/")))
+		if i := strings.Index(path[7:], "/"); i >= 0 {
+			kind = NormalizeMemoryKind(path[7 : 7+i])
+		}
+		about := "general"
+		meta = fmt.Sprintf(`{"kind":%q,"about":%q}`, kind, about)
+	}
+	_, err := s.Pool.Exec(ctx, `
+		INSERT INTO agent_workspace (agent_id, path, body, meta, company_id, updated_at)
+		VALUES ($1,$2,$3,$4::jsonb,$5,NOW())
+		ON CONFLICT (agent_id, path)
+		DO UPDATE SET body=$3, meta=$4::jsonb, company_id=$5, updated_at=NOW()`,
+		agentID, path, body, meta, nullable(companyID))
+	if err != nil {
+		return fmt.Errorf("workspace write: %w", err)
+	}
+	return nil
+}
+
+// WorkspaceDelete removes a workspace file.
+func (s *Store) WorkspaceDelete(ctx context.Context, agentID, path string) error {
+	_, err := s.Pool.Exec(ctx,
+		`DELETE FROM agent_workspace WHERE agent_id=$1 AND path=$2`, agentID, path)
+	if err != nil {
+		return fmt.Errorf("workspace delete: %w", err)
 	}
 	return nil
 }

@@ -251,6 +251,7 @@ func (d *BYOADaemon) handleTurn(ctx context.Context, agentID string, wakes []Wak
 
 	// Post the reply back through /runtime/cli.
 	if err := d.postReply(ctx, payload.ConvoID, res.Result); err != nil {
+		d.logf("[daemon] reply post failed: %v", err)
 		return err
 	}
 	if d.cfg.OnTurn != nil {

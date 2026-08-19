@@ -93,6 +93,21 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 	for hop := 0; hop < MaxHops; hop++ {
 		hops = hop + 1
 		t0 := time.Now()
+
+		// Mid-turn steering drain (steer.ts parity): any queued steer
+		// messages from the bus fold into the NEXT model input so the
+		// agent answers the direct ping without a separate wake. Drained
+		// at hop start (debounce + per-turn budgets inside the queue).
+		if tr.Steer != nil {
+			if q := tr.Steer.Queue(agentID); q.CanDrain(time.Now()) {
+				for _, item := range q.Drain() {
+					history = append(history, fmt.Sprintf("[steer msg:%s] %s", item.MessageID, truncate(item.Body, 400)))
+					sideEffects = append(sideEffects, "steer:"+item.MessageID)
+				}
+				q.ResetTurn()
+			}
+		}
+
 		// ToolAware models (eino ResponsesModel) return native
 		// function_call items; fall back to the text/JSON protocol for
 		// plain TurnModel implementations.

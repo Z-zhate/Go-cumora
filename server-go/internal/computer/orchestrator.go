@@ -2,6 +2,7 @@ package computer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -14,6 +15,8 @@ var ErrOrchestratorClosed = errors.New("computer orchestrator closed")
 // production can wrap exec.Command("kubectl") or client-go later.
 type KubectlRunner interface {
 	Apply(ctx context.Context, manifest []byte) error
+	// Delete removes a resource (kind: pod|pvc; name).
+	Delete(ctx context.Context, kind, name string) error
 }
 
 type orchestrationCall struct {
@@ -196,4 +199,216 @@ func StuckPendingReason(waitingReasons []string) string {
 		}
 	}
 	return ""
+}
+
+// --- FUSE cluster utilization (orchestrator.ts parity) ------------------
+
+// ClusterFuseUtilization is the cluster's cumora-agent fuse usage.
+type ClusterFuseUtilization struct {
+	Used   int
+	Cap    int
+	Ratio  float64
+	Cached bool
+}
+
+// FuseCacheTTL mirrors FUSE_CACHE_TTL_MS (10s).
+const FuseCacheTTL = 10 * time.Second
+
+// ParseClusterFuse extracts used/cap from `kubectl get nodes -o json`
+// + `kubectl get pods -l app=cumora-agent -o json` (pure parser;
+// malformed input → 0).
+func ParseClusterFuse(nodesJSON, podsJSON string) (used, cap int) {
+	var nodes struct {
+		Items []struct {
+			Status struct {
+				Capacity map[string]string `json:"capacity"`
+			} `json:"status"`
+		} `json:"items"`
+	}
+	if jsonUnmarshal([]byte(nodesJSON), &nodes) == nil {
+		for _, n := range nodes.Items {
+			if v := n.Status.Capacity["devic.es/fuse"]; v != "" {
+				if slots := atoiSafe(v); slots > 0 {
+					cap += slots
+				}
+			}
+		}
+	}
+	var pods struct {
+		Items []struct {
+			Status struct {
+				Phase string `json:"phase"`
+			} `json:"status"`
+		} `json:"items"`
+	}
+	if jsonUnmarshal([]byte(podsJSON), &pods) == nil {
+		for _, p := range pods.Items {
+			// Pending pods represent demand the scheduler is trying to
+			// fulfill — count them; Succeeded/Failed released their slot.
+			if p.Status.Phase == "Running" || p.Status.Phase == "Pending" {
+				used++
+			}
+		}
+	}
+	return used, cap
+}
+
+// FuseSampler holds the TTL cache + optional kubectl hooks for tests.
+type FuseSampler struct {
+	mu      sync.Mutex
+	ts      time.Time
+	used    int
+	cap     int
+	// Fetch returns nodes/pods JSON (or error → fail open).
+	Fetch func(ctx context.Context) (nodes, pods string, err error)
+	// AppCap is AGENT_POD_ADMISSION_MAX (0 = cluster cap only).
+	AppCap int
+}
+
+// Sample returns the current utilization; refresh on cache miss, bump
+// on spawn (BumpUsed). Fails open (cap=1, ratio=0) on fetch errors so
+// wakes never block on cluster-state read failures.
+func (s *FuseSampler) Sample(ctx context.Context) ClusterFuseUtilization {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Fetch == nil {
+		return ClusterFuseUtilization{Cached: true, Cap: 1, Ratio: 0, Used: s.used}
+	}
+	now := time.Now()
+	if !s.ts.IsZero() && now.Sub(s.ts) < FuseCacheTTL {
+		ratio := 0.0
+		if s.cap > 0 {
+			ratio = float64(s.used) / float64(s.cap)
+		}
+		return ClusterFuseUtilization{Used: s.used, Cap: s.cap, Ratio: ratio, Cached: true}
+	}
+	nodes, pods, err := s.Fetch(ctx)
+	if err != nil {
+		// Fail open.
+		return ClusterFuseUtilization{Used: 0, Cap: 1, Ratio: 0, Cached: false}
+	}
+	used, cap := ParseClusterFuse(nodes, pods)
+	if s.AppCap > 0 && cap > s.AppCap {
+		cap = s.AppCap
+	}
+	s.ts = now
+	s.used, s.cap = used, cap
+	ratio := 0.0
+	if cap > 0 {
+		ratio = float64(used) / float64(cap)
+	}
+	return ClusterFuseUtilization{Used: used, Cap: cap, Ratio: ratio, Cached: false}
+}
+
+// BumpUsed increments the cached used after a successful spawn so
+// back-to-back ensurePod calls within the TTL see the increment
+// without waiting for the next refresh.
+func (s *FuseSampler) BumpUsed() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.used++
+}
+
+// AdmissionAllowed applies the 0.90 threshold with the in-flight bump.
+func (s *FuseSampler) AdmissionAllowed(u ClusterFuseUtilization) bool {
+	if u.Cap <= 0 {
+		return true // fail open on no data
+	}
+	return float64(u.Used)/float64(u.Cap) < 0.90
+}
+
+// --- Pod / PVC GC (orchestrator.ts + index.ts parity) -------------------
+
+// PodGCOptions mirrors the agent-pod GC cadence: reap pods in terminal
+// phases older than the threshold.
+type PodGCOptions struct {
+	// OlderThan is the terminal-age cutoff (default 5 min).
+	OlderThan time.Duration
+	// MaxAge is the hard cap for any agent pod (default 24h).
+	MaxAge time.Duration
+	// Now is injectable for tests.
+	Now func() time.Time
+}
+
+// DefaultPodGCOptions returns the production values.
+func DefaultPodGCOptions() PodGCOptions {
+	return PodGCOptions{OlderThan: 5 * time.Minute, MaxAge: 24 * time.Hour, Now: time.Now}
+}
+
+// PodGCResult is one GC pass summary.
+type PodGCResult struct {
+	Deleted int
+	Scanned int
+}
+
+// RunPodGC sweeps terminal-phase agent pods (Succeeded/Failed/Unknown)
+// past the age cutoff + any pod past MaxAge, deleting each via the
+// runner. Mirrors startAgentPodGc's per-replica advisory behavior.
+func RunPodGC(ctx context.Context, runner KubectlRunner, pods []PodInfo, opts PodGCOptions) PodGCResult {
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.OlderThan <= 0 {
+		opts.OlderThan = 5 * time.Minute
+	}
+	if opts.MaxAge <= 0 {
+		opts.MaxAge = 24 * time.Hour
+	}
+	res := PodGCResult{Scanned: len(pods)}
+	now := opts.Now()
+	for _, p := range pods {
+		terminal := p.Phase == "Succeeded" || p.Phase == "Failed" || p.Phase == "Unknown"
+		age := now.Sub(p.CreatedAt)
+		if (terminal && age > opts.OlderThan) || age > opts.MaxAge {
+			if err := runner.Delete(ctx, "pod", p.Name); err == nil {
+				res.Deleted++
+			}
+		}
+	}
+	return res
+}
+
+// PodInfo is one agent pod snapshot (from the GC listing query).
+type PodInfo struct {
+	Name      string
+	Phase     string
+	CreatedAt time.Time
+}
+
+// RunPVCGC sweeps Chrome-profile PVCs idle past the threshold (default
+// 30 days; index.ts CHROME_PVC_GC_IDLE_DAYS).
+func RunPVCGC(ctx context.Context, runner KubectlRunner, pvcs []PVCInfo, idleThreshold time.Duration, now time.Time) int {
+	if idleThreshold <= 0 {
+		idleThreshold = 30 * 24 * time.Hour
+	}
+	deleted := 0
+	for _, p := range pvcs {
+		if now.Sub(p.LastUsedAt) > idleThreshold {
+			if err := runner.Delete(ctx, "pvc", p.Name); err == nil {
+				deleted++
+			}
+		}
+	}
+	return deleted
+}
+
+// PVCInfo is one Chrome PVC snapshot.
+type PVCInfo struct {
+	Name       string
+	LastUsedAt time.Time
+}
+
+func jsonUnmarshal(b []byte, v any) error {
+	return json.Unmarshal(b, v)
+}
+
+func atoiSafe(s string) int {
+	n := 0
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return 0
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
 }

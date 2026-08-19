@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 )
 
 // fakeTurnModel scripted replies.
@@ -186,3 +188,88 @@ func TestTurnRunnerFingerprintSkip(t *testing.T) {
 	}
 }
 
+
+// TestRunTurnDrainsSteerIntoHistory verifies mid-turn steering: a steer
+// pushed into the hub folds into the NEXT hop's model input so the
+// agent answers the direct ping within the same turn (steer.ts parity).
+func TestRunTurnDrainsSteerIntoHistory(t *testing.T) {
+	pool, _, ctx := testPoolT(t)
+	ns := fmt.Sprintf("poc-test-%d", time.Now().UnixNano())
+	companyID, agentID, convoID := "c-"+ns, "agent-"+ns, "convo-"+ns
+	seeds := []struct {
+		q    string
+		args []any
+	}{
+		{`INSERT INTO companies (id, name, slug) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, []any{companyID, "Poc", companyID}},
+		{`INSERT INTO participants (id, company_id, kind, name, initial, avatar_bg, status)
+		  VALUES ($1,$2,'agent','Poc Agent','P','#f00','avail') ON CONFLICT DO NOTHING`, []any{agentID, companyID}},
+		{`INSERT INTO conversations (id, kind, title, members, company_id) VALUES ($1,'direct','poc',$2::jsonb,$3)`,
+			[]any{convoID, fmt.Sprintf(`["%s","%s"]`, agentID, "human-"+ns), companyID}},
+		{`INSERT INTO conversation_counters (conversation_id, next_sequence) VALUES ($1, 2)`, []any{convoID}},
+		{`INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id)
+		  VALUES ($1,$2,$3,'text','please work',1,$4)`, []any{"m-" + ns, convoID, "human-" + ns, companyID}},
+	}
+	for _, s := range seeds {
+		if _, err := pool.Exec(ctx, s.q, s.args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, q := range []string{
+			`DELETE FROM agent_runs WHERE company_id=$1`,
+			`DELETE FROM llm_calls WHERE company_id=$1`,
+			`DELETE FROM messages WHERE conversation_id=$1`,
+			`DELETE FROM conversation_counters WHERE conversation_id=$1`,
+			`DELETE FROM conversations WHERE company_id=$1`,
+			`DELETE FROM participants WHERE company_id=$1`,
+			`DELETE FROM companies WHERE id=$1`,
+		} {
+			_, _ = pool.Exec(ctx, q, companyID)
+		}
+	})
+
+	// Echo model: hop 1 returns a JSON tool call (no-op) so the loop
+	// continues; hop 2 the drained steer is visible in history.
+	echo := &echoModel{}
+	hub := NewSteerHub()
+	// Simulate a steer arriving mid-turn: queued with a past ArrivedAt
+	// (debounce elapsed) BEFORE the turn runs.
+	hub.Push(agentID, SteerItem{MessageID: "steer-1", Body: "please focus on X", ArrivedAt: time.Now().Add(-2 * time.Second)})
+	echo.fn = func(history []string) string {
+		joined := strings.Join(history, "\n")
+		if strings.Contains(joined, "[steer") {
+			return "working on it"
+		}
+		return `{"tool":"noop"}`
+	}
+	tr := &TurnRunner{
+		Store:  &Store{Pool: pool},
+		Ledger: &Ledger{Pool: pool},
+		Model:  echo,
+		Steer:  hub,
+	}
+	out, err := tr.RunTurn(ctx, agentID, convoID, companyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != "completed" {
+		t.Fatalf("outcome: %+v", out)
+	}
+	// The steer must have been drained into the model input at hop 2.
+	if !echo.sawSteer {
+		t.Fatal("steer text never reached the model input")
+	}
+	t.Logf("steer drain OK: hops=%d sawSteer=%v", out.Hops, echo.sawSteer)
+}
+
+type echoModel struct {
+	fn       func(history []string) string
+	sawSteer bool
+}
+
+func (e *echoModel) Generate(_ context.Context, history []string) (string, error) {
+	if strings.Contains(strings.Join(history, "\n"), "[steer") {
+		e.sawSteer = true
+	}
+	return e.fn(history), nil
+}

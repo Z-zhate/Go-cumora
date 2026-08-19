@@ -636,8 +636,38 @@ func (s *Server) handleCalendarEventItem(w http.ResponseWriter, r *http.Request)
 		writeErr(w, 500, "calendar not configured")
 		return
 	}
-	eventID := strings.TrimPrefix(r.URL.Path, "/calendar/events/")
-	if eventID == "" || strings.Contains(eventID, "/") {
+	rest := strings.TrimPrefix(r.URL.Path, "/calendar/events/")
+	if rest == "" {
+		writeErr(w, 404, "event not found")
+		return
+	}
+	eventID, suffix := rest, ""
+	if idx := strings.Index(rest, "/"); idx >= 0 {
+		eventID, suffix = rest[:idx], rest[idx+1:]
+	}
+	if eventID == "" {
+		writeErr(w, 404, "event not found")
+		return
+	}
+	if suffix == "dispatches" && r.Method == http.MethodGet {
+		rows, err := s.Calendar.Dispatches(r.Context(), companyID, userID, eventID)
+		if err != nil {
+			writeErr(w, 404, "event not found")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"dispatches": rows})
+		return
+	}
+	if suffix == "run-now" && r.Method == http.MethodPost {
+		out, err := s.Calendar.RunNow(r.Context(), companyID, userID, eventID, s.Agent)
+		if err != nil {
+			writeErr(w, 404, "event not found")
+			return
+		}
+		writeJSON(w, 200, out)
+		return
+	}
+	if suffix != "" {
 		writeErr(w, 404, "event not found")
 		return
 	}
@@ -646,6 +676,22 @@ func (s *Server) handleCalendarEventItem(w http.ResponseWriter, r *http.Request)
 		ev, err := s.Calendar.Get(r.Context(), companyID, userID, eventID)
 		if err != nil {
 			writeErr(w, 404, "event not found")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"event": ev})
+	case http.MethodPatch:
+		raw := map[string]json.RawMessage{}
+		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+			writeErr(w, 400, "body required")
+			return
+		}
+		ev, err := s.Calendar.Update(r.Context(), companyID, userID, eventID, raw)
+		if err != nil {
+			if _, ok := err.(*ErrValidation); ok {
+				writeErr(w, 400, err.Error())
+			} else {
+				writeErr(w, 404, "event not found")
+			}
 			return
 		}
 		writeJSON(w, 200, map[string]any{"event": ev})

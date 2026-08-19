@@ -42,7 +42,10 @@ type Server struct {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/me", s.withAuth(s.handleMe))
-	mux.HandleFunc("/participants", s.withAuth(s.handleParticipants))
+	mux.HandleFunc("/me/preferences", s.withAuth(s.handlePreferences))
+	mux.HandleFunc("/auth/logout", s.handleLogout)
+	mux.HandleFunc("/auth/me", s.withAuth(s.handleAuthMe))
+	mux.HandleFunc("/auth/ws-ticket", s.withAuth(s.handleWSTicket))
 	mux.HandleFunc("/documents", s.withAuth(s.handleDocuments))
 	mux.HandleFunc("/documents/", s.withAuth(s.handleDocumentItem))
 	mux.HandleFunc("/boards", s.withAuth(s.handleBoards))

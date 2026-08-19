@@ -3,6 +3,7 @@ package computer
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -97,5 +98,78 @@ func TestFuseAdmission(t *testing.T) {
 	}
 	if a.Allow(0, 0, 0) {
 		t.Fatal("unknown limit must fail closed")
+	}
+}
+
+// TestEvaluateFusePressureSample covers the orchestrator-cluster
+// pressure monitor: no pressure → no fire; sustained pressure past the
+// window fires once; cooldown suppresses repeat fires; ratio alone
+// (low pending) can still trip.
+func TestEvaluateFusePressureSample(t *testing.T) {
+	th := DefaultFusePressureThresholds()
+	state := &FusePressureState{}
+	t0 := int64(1_000_000)
+
+	// No pressure: never fires, resets the sustain window.
+	fire, reason := EvaluateFusePressureSample(state, 5, 0.5, t0, th)
+	if fire || reason != "no pressure" {
+		t.Fatalf("no pressure: fire=%v reason=%q", fire, reason)
+	}
+	fire, _ = EvaluateFusePressureSample(state, 5, 0.5, t0+6*60_000, th)
+	if fire {
+		t.Fatal("no pressure should not fire")
+	}
+	if state.PressureSince != 0 {
+		t.Fatal("pressureSince must reset on no-pressure sample")
+	}
+
+	// Sustained 5 min past threshold → fire exactly once, cooldown blocks.
+	state = &FusePressureState{}
+	fire, reason = EvaluateFusePressureSample(state, 30, 0.5, t0, th)
+	if fire {
+		t.Fatalf("first sample must not fire: %q", reason)
+	}
+	fire, reason = EvaluateFusePressureSample(state, 30, 0.5, t0+3*60_000, th)
+	if fire {
+		t.Fatalf("3min not sustained: %q", reason)
+	}
+	fire, reason = EvaluateFusePressureSample(state, 30, 0.5, t0+6*60_000, th)
+	if !fire {
+		t.Fatalf("sustained pressure must fire: %q", reason)
+	}
+	// Immediately after: cooldown.
+	fire, _ = EvaluateFusePressureSample(state, 31, 0.5, t0+6*60_000+1, th)
+	if fire {
+		t.Fatal("cooldown must suppress repeat fire")
+	}
+	// After cooldown with continued pressure: fires again.
+	fire, _ = EvaluateFusePressureSample(state, 31, 0.5, t0+6*60_000+th.AlertCooldownMs+1, th)
+	if !fire {
+		t.Fatal("post-cooldown pressure must fire again")
+	}
+
+	// Ratio alone (pending low, cluster 98% saturated) trips.
+	state = &FusePressureState{}
+	EvaluateFusePressureSample(state, 0, 0.98, t0, th)
+	_, reason = EvaluateFusePressureSample(state, 0, 0.98, t0+6*60_000, th)
+	if !strings.Contains(reason, "fuseRatio") {
+		t.Fatalf("ratio trip reason: %q", reason)
+	}
+}
+
+// TestStuckPendingReason mirrors agents-orchestrator.test.ts:
+// ContainerCreating is NOT stuck; Unschedulable/ImagePullBackOff are.
+func TestStuckPendingReason(t *testing.T) {
+	if got := StuckPendingReason([]string{"ContainerCreating"}); got != "" {
+		t.Fatalf("ContainerCreating reported stuck: %q", got)
+	}
+	if got := StuckPendingReason([]string{"ContainerCreating", "PodInitializing"}); got != "" {
+		t.Fatalf("legit pending reported stuck: %q", got)
+	}
+	if got := StuckPendingReason([]string{"Unschedulable"}); got != "Unschedulable" {
+		t.Fatalf("Unschedulable not stuck: %q", got)
+	}
+	if got := StuckPendingReason([]string{"ContainerCreating", "ImagePullBackOff"}); got != "ImagePullBackOff" {
+		t.Fatalf("ImagePullBackOff not stuck: %q", got)
 	}
 }

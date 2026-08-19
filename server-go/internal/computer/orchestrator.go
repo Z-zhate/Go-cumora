@@ -3,6 +3,7 @@ package computer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -119,4 +120,80 @@ func (a FuseAdmission) Allow(usedBytes, limitBytes, bumpBytes uint64) bool {
 		return false
 	}
 	return float64(usedBytes+bumpBytes)/float64(limitBytes) < threshold
+}
+
+// --- FUSE cluster-pressure monitor (orchestrator.ts parity) ------------
+
+// FusePressureThresholds mirrors orchestrator-cluster.test.ts:
+// pending ≥ 20 OR fuse ratio ≥ 0.95 sustained 5 min → alert, with a
+// 30 min cooldown between fires.
+type FusePressureThresholds struct {
+	PendingMin     int
+	RatioMin       float64
+	SustainedMs    int64
+	AlertCooldownMs int64
+}
+
+// DefaultFusePressureThresholds returns the production values.
+func DefaultFusePressureThresholds() FusePressureThresholds {
+	return FusePressureThresholds{
+		PendingMin: 20, RatioMin: 0.95,
+		SustainedMs: 5 * 60_000, AlertCooldownMs: 30 * 60_000,
+	}
+}
+
+// FusePressureState is the sampler's rolling state.
+type FusePressureState struct {
+	LastSampleAt  int64
+	PressureSince int64
+	LastAlertAt   int64
+}
+
+// EvaluateFusePressureSample runs one decision: pressed when pending
+// ≥ pendingMin OR ratio ≥ ratioMin; fires the alert once the pressure
+// has been sustained ≥ sustainedMs and the cooldown has elapsed.
+// Returns fire=true + reason on alert, false otherwise. Mirrors
+// orchestrator.ts evaluateFusePressureSample.
+func EvaluateFusePressureSample(state *FusePressureState, pending int, fuseRatio float64, now int64, t FusePressureThresholds) (fire bool, reason string) {
+	state.LastSampleAt = now
+	pressed := pending >= t.PendingMin || fuseRatio >= t.RatioMin
+	if !pressed {
+		state.PressureSince = 0
+		return false, "no pressure"
+	}
+	if state.PressureSince == 0 {
+		state.PressureSince = now
+		return false, "pressure started"
+	}
+	if now-state.PressureSince < t.SustainedMs {
+		return false, "pressure building"
+	}
+	if state.LastAlertAt != 0 && now-state.LastAlertAt < t.AlertCooldownMs {
+		return false, "cooldown"
+	}
+	state.LastAlertAt = now
+	return true, fmt.Sprintf("pending=%d fuseRatio=%.0f%%", pending, fuseRatio*100)
+}
+
+// StuckWaitingReasons is the set of K8s waiting reasons that indicate a
+// Pod stuck in Pending (orchestrator.ts STUCK_WAITING_REASONS).
+var StuckWaitingReasons = map[string]bool{
+	"Unschedulable": true,
+	"ImagePullBackOff": true,
+	"ErrImagePull": true,
+	"CreateContainerConfigError": true,
+	"CrashLoopBackOff": true,
+	"CreateContainerError": true,
+}
+
+// StuckPendingReason returns a diagnostic string when the Pending pod
+// is stuck (one of the bad waiting reasons), or "" when it is still
+// legitimately pending (e.g. ContainerCreating).
+func StuckPendingReason(waitingReasons []string) string {
+	for _, r := range waitingReasons {
+		if StuckWaitingReasons[r] {
+			return r
+		}
+	}
+	return ""
 }

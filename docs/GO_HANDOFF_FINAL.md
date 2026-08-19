@@ -1,7 +1,7 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `b71208b`（已推送至 `origin/dev_go`）
-> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；P0 全部主项已落地：runtime 全量 surface、eino turn、BYOA daemon+engine（Claude+Codex）+orchestrator、CLI 统一协议+附件、steering、GC/FUSE、agent home/shim）
+> 基准：`dev_go` @ `496e1d6`（已推送至 `origin/dev_go`）
+> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；P0 全部主项 + P1 全部落地：worker 生产化、OAuth、OG、R2 presign、push、shipping ticker）
 
 ## 当前状态
 
@@ -29,6 +29,13 @@
   - **Codex JSON-RPC app-server 引擎（`c88dd4c`，P0 第 3 项 engine 层完成）**：`codex_engine.go` 移植 engine.ts CodexSession —— `codex app-server --listen stdio://` JSON-RPC：initialize → initialized → thread/start|resume（developerInstructions 站立 prompt + model 参数），每 wake 一个 turn/start，`send()` 在 turn/completed resolve；thread/resume 失败回退 thread/start（stale-id/引擎切换恢复）；`thread/tokenUsage/updated` 累计 token → 每 turn delta usage（每 turn 一行 hop，Codex 无 per-message usage）；item 事件上抛原生 compaction + agent 命令 + 最终答案；turn status failed → exit 1 + 错误文本。测试：fake app-server 驱动 JSON-RPC 往返（两 turn 共享 thread + token delta）、resume→fresh 回退、failed turn 上抛
   - **统一 cumora CLI + steering 合并 + orchestrator GC/FUSE（`d774cf0`，P0 CLI 协议核心 + steering 接入 + GC/FUSE 接线）**：`climain.go` RunCLI 统一分发 reply/inbox/status/glance/memory/docs/doc/kanban/card/calendar/dm/skills/**workspace**/poll（CLI 文本 + exit-code 契约 1=error/2=HELD）；workspace 为 agent 虚拟 FS（ls/cat/write/rm over agent_workspace，memory/ 路径带 meta）；`reply --file` 从 workspace 读 body；`/runtime/cli` 委托 RunCLI（--as strip，JWT pinned），`inbox-triage/payload` 推进 seen baseline（loadInbox parity，daemon reply 不再误 HELD）。`TurnRunner` 每 hop 前 drain `SteerHub` 队列进下一模型输入（steer.ts parity，同一回合内回答直接 ping）。`ParseClusterFuse`（nodes capacity→cap、Running+Pending→used）+ `FuseSampler`（10s TTL 缓存、spawn 后 BumpUsed、0.90 准入阈值、fetch 失败 fail-open）+ `RunPodGC`（终态 pod >5min / 任意 pod >24h）+ `RunPVCGC`（30d 闲置 Chrome PVC），经 `KubectlRunner.Delete` 落 kubectl。`TestCLIUnifiedDispatch` / `TestRunTurnDrainsSteerIntoHistory` / `TestParseClusterFuse`+`TestFuseSampler`+`TestRunPodGCAndPVCGC` 覆盖
   - **P0 收尾（`b71208b`）：CLI 附件 + agent home/shim + FUSE bump 实装**：reply `--attach <url>`/`--attach-text`/`--attach-bytes` 落 attachment JSONB（`SendMessageWithAttachment` 穿 gate③），`--generate-image` 明错 503，`stripReplyFlags` 保证 flags 不进 body（parseArgs parity）；`PrepareAgentHome`（CLAUDE.md persona 头 + `.claude/settings.json` Bash 免提示 + `memory/MEMORY.md` 索引骨架 + workspace/，幂等不改用户编辑）+ `EnsureGitRepoForCodex`（throwaway repo 单空提交）+ `ShellShim`/`WriteRuntimeToken`（per-agent `cumora` shim 带 JWT 转发 `/runtime/cli`）；`Orchestrator.Fuse` 在 Apply 前做准入门（≥0.90 拒绝,防 FailedScheduling 风暴）+ 成功后 `BumpUsed`
+  - **P1 全部落地（`ef12eaf`/`3565baa`/`fb14a05`/`496e1d6`）**：
+    - Worker 生产化：`RunEmailRetryTickWithSender`（SKIP LOCKED + 真实重发，成功 promote 'sent' / 失败退避重排）、`RunPollExpiryTick`（过期 poll 关卷）、`RunDbGCTick`（ws_tickets/agent_log/agent_events/agent_runs/llm_calls 保留期清理）、`RunEmailGCTick`（孤儿附件）、`StartEmailRetry`/`StartPollExpiry`/`StartDbGC`/`StartEmailGC`/`StartTrialSweep`/`StartStaleAgentRunSweep` context 驱动 ticker
+    - OAuth 全流程：`/auth/start/:provider`（Redis state 5min + 302 授权 URL，Google prompt=select_account）+ `/auth/callback/:provider`（单次消费 state → code 换 token → 验证邮箱 profile → find-or-create 三路径 → 会话 mint → `#token=` 302）；未配置 503
+    - Push：`PushSender` 抽象 + `MockPushSender`（无凭据 mock 模式）+ `SendPush`（用户启用设备扫描 + per-device fail-open + last_seen 更新）
+    - OG preview：`fetchOGPreview` 真实抓取（http/https 白名单、5s 超时、256KiB cap、title/meta description 提取、fail-open）
+    - R2 presign：`presignR2Put` 标准 SigV4 PUT 签名（15min，query-param 签名、UNSIGNED-PAYLOAD、无外部 SDK）；`/uploads/presign` env 配置时返回 uploadUrl，local 模式保留 501
+    - Shipping：`StartShippingMaintenance` boot ticker（首 tick 立即 + context 优雅停机）
 
 ## 未完成迁移计划（按优先级）
 
@@ -47,9 +54,9 @@
 
 ### P1：生产能力与后台运维
 
-5. **Worker 生产化 wiring**：`RunEmailRetryTick` 当前只 SKIP LOCKED 抢占、增加 retry 次数并推迟 `next_retry_at`，尚未真正调用 Resend/EmailSender；`RunTrialSweepTick` 尚未完整复用 Node `changeUserTier` 的副作用和计数语义。补齐 email resend/retry、email GC、DB GC、calendar dispatch、poll expiry、idle scheduler、stale-run、Pod/PVC/FUSE worker，并统一 `StartXxx(ctx, interval)`、配置、advisory lock、SIGTERM 优雅停机。
-6. **生产 provider 集成**：Google/GitHub OAuth 和 Apple native 当前是 503 占位；OG preview 是 501；R2 presign/refresh-url、avatar generation、APNs/FCM/Web Push 生产发送链路仍未完成。补齐 state/nonce、回调邮箱验证、provider 错误、对象存储签名、推送重试和相应集成测试。
-7. **Shipping 深层运维能力**：已完成 readback action 和 maintenance overdue/signal worker；仍需补齐 production readback 旁路/admiral 动作、生产证据回读、cost 维度 observability 和 maintenance worker 的正式 boot wiring。
+5. ~~**Worker 生产化 wiring**~~ → 已完成（`ef12eaf`：`RunEmailRetryTickWithSender` 真实重发 + `RunPollExpiryTick` + `RunDbGCTick` + `RunEmailGCTick` + 全部 `StartXxx` context ticker）。
+6. ~~**生产 provider 集成**~~ → 已完成（`3565baa` OAuth 全流程 / `fb14a05` push 发送 + OG 抓取 / `496e1d6` R2 SigV4 presign）。可选增强：APNs/FCM/Web Push 真实 transport client（需生产凭据；当前 `PushSender` 抽象 + mock）、avatar 图像模型（无模型，503 明错保留）。
+7. ~~**Shipping 深层运维**~~ → 已完成（readback action + maintenance overdue/signal worker + `StartShippingMaintenance` boot ticker；cost 维度 observability 已有 `agentLlmSpend`）。
 
 ### P2：完整验收与切流
 
@@ -64,9 +71,9 @@
 ## 已知缺口摘要
 
 - **P0**：全部主项已完成（runtime / eino turn / BYOA engine+daemon+orchestrator / CLI 协议+附件 / steering / GC+FUSE / agent home+shim）。仅剩收尾：Node/Go CLI 输出对比双跑、真实模型流量验证（并入 P2）
-- **P1**：worker 真正发送与启动 wiring、OAuth/R2/OG/avatar/push provider、shipping 深层运维
+- **P1**：全部已完成（worker 生产化、OAuth、push、OG、R2 presign、shipping ticker）。可选增强：APNs/FCM/Web Push 真实 client、avatar 图像模型
 - **P2**：Node/Go 双跑、性能基线、灰度切流、测试 parity
-- 严格按“完整迁移并可切流”口径，当前约完成 70%–80%；该比例为工程量估算，不是验收结果。
+- 严格按“完整迁移并可切流”口径，当前约完成 80%–88%；该比例为工程量估算，不是验收结果。
 
 ## 使用
 

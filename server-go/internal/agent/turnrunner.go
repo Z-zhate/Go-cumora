@@ -93,7 +93,19 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 	for hop := 0; hop < MaxHops; hop++ {
 		hops = hop + 1
 		t0 := time.Now()
-		reply, err := tr.Model.Generate(ctx, history)
+		// ToolAware models (eino ResponsesModel) return native
+		// function_call items; fall back to the text/JSON protocol for
+		// plain TurnModel implementations.
+		var reply string
+		var nativeCalls []ToolCall
+		var err error
+		if ta, ok := tr.Model.(interface {
+			GenerateWithTools(ctx context.Context, history []string) (string, []ToolCall, error)
+		}); ok {
+			reply, nativeCalls, err = ta.GenerateWithTools(ctx, history)
+		} else {
+			reply, err = tr.Model.Generate(ctx, history)
+		}
 		status := "ok"
 		msgErr := ""
 		if err != nil {
@@ -105,7 +117,33 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 			return &TurnOutcome{Status: "failed", Summary: err.Error(), RunID: runID, Hops: hops}, nil
 		}
 
-		// Tool call? The reply may be a JSON tool invocation.
+		// Native tool call round-trip (call_id → execution → feedback).
+		if len(nativeCalls) > 0 && tr.Tools != nil {
+			for _, tc := range nativeCalls {
+				fn, found := tr.Tools[tc.Name]
+				var out string
+				if !found {
+					out = "error: unknown tool " + tc.Name
+				} else if out, err = fn(ctx, tc.Arguments); err != nil {
+					out = "error: " + err.Error()
+				}
+				sideEffects = append(sideEffects, tc.Name+" → "+truncate(out, 200))
+				// function_call_output feedback (turn.ts round-trip).
+				history = append(history, fmt.Sprintf("[tool %s] %s", tc.Name, out))
+				if tc.Name == "set_turn_status" {
+					if st, ok := ParseTurnStatusOutput([]byte(out)); ok {
+						declared = &st
+					}
+					break
+				}
+			}
+			if declared != nil {
+				break
+			}
+			continue
+		}
+
+		// JSON tool-call protocol (legacy text models).
 		if name, argsJSON, ok := parseToolCall(reply); ok && tr.Tools != nil {
 			fn, found := tr.Tools[name]
 			if !found {

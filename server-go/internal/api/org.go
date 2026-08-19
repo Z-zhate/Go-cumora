@@ -232,9 +232,32 @@ func (s *Server) handleProjectItem(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleInvitations(w http.ResponseWriter, r *http.Request) {
 	uid := r.Context().Value(userKey).(string)
+	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/companies/"), "/")
+	pathParts := strings.Split(path, "/")
 	companyID := r.Header.Get("x-company-id")
+	if len(pathParts) >= 2 && pathParts[1] == "invitations" {
+		companyID = pathParts[0]
+	}
 	if companyID == "" {
 		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	role, _ := s.Auth.MemberRole(r.Context(), companyID, uid)
+	if err := RequirePrivileged(role); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if r.Method == http.MethodDelete && len(pathParts) == 3 && pathParts[2] != "" {
+		ct, err := s.Auth.Pool.Exec(r.Context(), `UPDATE company_invitations SET revoked_at=NOW() WHERE token_hash=$1 AND company_id=$2 AND revoked_at IS NULL`, pathParts[2], companyID)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "revoked": ct.RowsAffected() > 0})
 		return
 	}
 	switch r.Method {

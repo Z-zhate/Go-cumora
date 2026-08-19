@@ -492,26 +492,17 @@ Go 版只替换 CRDT 引擎:
   ├─ 回合协议:指纹幂等 + turn-status 解析 + 语义完成验证 + steering + turn runner(hop 循环/工具回灌/每跳记账)全部完成;eino ADK 原生装配为可选演进(轨道 B 已验证)
   └─ 验收:与 Node 双跑,集成测试等价;benchmarks counting 0 dup——双跑环境待建立(阶段 5 前)
 
-阶段 3  REST + WS + 文档(1-2 月)**——文档协同 + WS 帧协议 + presence + REST 骨架已完成(2026-08-19)**
-  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(me + preferences + ws-ticket + logout/auth/me)、conversations(列表/创建/direct/pin/mute/members/leave/typing/topic/title + 侧栏预览/未读/静音/成员作用域)、消息历史(游标分页/poll 汇总/email 载荷)、消息发送(原子 sequence)、reactions(BumpClimate)、participants(lease 清扫/email 安全解析)、documents(列表/创建/详情/更新/删除+会话钉)、boards(列表/创建+默认列+事件)、board 详情(列+卡片+评论数)、卡片创建(mention 解析/位置排序/事件)、卡片变更+评论(PATCH/DELETE/author 门/级联)、columns(创建/更新/删除+position)、calendar(列表/创建/获取/更新/删除+隐私可见性子句+recurrence/reminder 校验+run-now/dispatches)、polls(创建/投票/关闭)、search(四桶+转义+JWT 作用域)、uploads(本地 25MB+MIME 禁 html + nosniff/attachment + capabilities)、admin(me/settings/users/stats)完成;OAuth/shipping/邀请/tier 待续
-  ├─ WS 帧协议 + presence + 背压——doc 帧协议(ygo)+ 2MB/8MB 背压 + presence(多端合并/启动降级)完成;主 WS(`/ws` 握手 + `ws_tickets` 60s + 心跳 + hello + 16 频道扇出+订阅缓存+跨副本去重)待与文档 WS 合流
-  └─ 文档协同切 ygo——internal/document(ygo 房间/持久化)+ cmd/documents WS 服务完成,经 poc 双 tab 集成 12/12 验证
-     验收:前端全功能可用(Web 端)——待 REST 路由域补全
+阶段 3  REST + WS + 文档(1-2 月)**——消息/会话/参与人/文档/看板/日历/投票/搜索/上传/推送/鉴权闭环 + shipping/邀请/devtools/peek/convene 合流 + 主 WS 文档 CRDT 帧合流已完成(2026-08-19)**
+  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(me + preferences + ws-ticket + logout/auth/me + start/callback/apple 占位)、companies/projects/invitations（含公开 `GET/POST /invitations/:token` 哈希+`FOR UPDATE`+邮箱约束+幂等撤销）、me/account(软删除哨兵)+me/quota、participants/documents/boards/columns/cards/calendar/polls/search/uploads/push/admin 完成；computers/agents/observability 同步补齐（registry pairing + runtime JWT + host assignment、autonomy、agents CRUD/rehire）
+  ├─ WS 帧协议 + presence + 背压——主 WS 一次性 ws_tickets + hello + ping/pong 30/90s + 16 频道公司级扇出 + 2MiB/8MiB 背压完成；文档 CRDT 帧已合流主 `/ws`（`doc.subscribe/sync/update/awareness/error`、`document.Manager`、ygo 房间、snapshot+tail、origin 抑制、60s grace、Redis doc.update/awareness remote relay），之前独立的 `cmd/documents` 维持为对照路径
+  ├─ shipping 证据驱动发布生命周期——overview + feature contract/invariant/verification/release/friction/regression 六类证据 + transition 门禁完成，核心 workflow 已有 API smoke
+  └─ 文档协同切 ygo——internal/document(ygo 房间/持久化)+ 主 WS 合流完成，经 poc 双 tab 集成 12/12 验证
+     验收:前端全功能可用(Web 端)——核心域已可用；maintenance worker / 更细 typing/presence 状态机仍待小步收尾
 
-阶段 4  BYOA daemon + worker + 运维面(2-3 月)
-  ├─ daemon 状态机移植(信号量/pacer/防抖/steering)
-  ├─ 15+ worker 统一
-  └─ 镜像/k8s 清单/健康检查
-     验收:真机 BYOA 配对 → 本地引擎跑通回合
-
-阶段 5  切流(1 月)
-  ├─ 影子流量(Go 版只读监听)→ 灰度(内部公司)→ 全量
-  └─ Node 版退役;CLI 协议冻结文档存档
-```
-
-**并行策略**:阶段 2-4 模块边界由 §6 契约解耦(REST / runtime / daemon / worker 互不依赖),可 2-3 人并行;每个模块完成即双跑对比。
-
----
+阶段 4  BYOA daemon + worker + 运维面(2-3 月)**——部分完成(2026-08-19)**
+  ├─ daemon 状态机移植——`internal/computer/coordinator.go` 落地 2.5s debounce/coalescing、busy rerun、6/8 大小脑 semaphore、500ms→8s AdaptivePacer、60s engine cooldown；`orchestrator.go` 落地 in-flight ensurePod 去重 + 30s 超时 + 90% FuseAdmission
+  ├─ registry/配对/runtime 链路——`internal/computer/registry.go` + `internal/computer/daemon.go` 辅助
+  ├─ 15+ worker 统一——仍待体系化收敛（当前已有 `internal/workers` + `internal/presence` 体系，需与原 `start*` 集合逐项对齐）
 
 ## 12. 验收标准
 

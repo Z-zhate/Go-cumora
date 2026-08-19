@@ -90,6 +90,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/devtools/capabilities", s.withAuth(s.handleDevtoolsCapabilities))
 	mux.HandleFunc("/devtools/agent-workspace", s.withAuth(s.handleDevtoolsWorkspace))
 	mux.HandleFunc("/devtools/agent-workspace/file", s.withAuth(s.handleDevtoolsWorkspaceFile))
+	mux.HandleFunc("/peek/agent-chats", s.withAuth(s.handlePeekAgentChats))
+	mux.HandleFunc("/peek/agent-chats/", s.withAuth(s.handlePeekAgentChats))
 	mux.HandleFunc("/convene/", s.withAuth(s.handleConveneTranscript))
 	mux.HandleFunc("/invitations/", s.handlePublicInvitation)
 	mux.HandleFunc("/search", s.withAuth(s.handleSearch))
@@ -958,6 +960,10 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(rest, "/")
 	if rest == "direct" && r.Method == http.MethodPost {
 		s.handleDirectConversation(w, r)
+		return
+	}
+	if len(parts) == 2 && parts[1] == "convene" && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
+		s.handleConversationConvene(w, r, parts[0])
 		return
 	}
 	if len(parts) == 2 && (parts[1] == "title" || parts[1] == "pin" || parts[1] == "mute" || parts[1] == "members" || parts[1] == "leave" || parts[1] == "typing") && r.Method == http.MethodPost {

@@ -1,7 +1,7 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `e4f8c84`（已推送至 `origin/dev_go`）
-> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；/runtime 全量 surface、eino ResponsesModel turn 集成、Claude stream-json 引擎适配已完成）
+> 基准：`dev_go` @ `a45fce2`（已推送至 `origin/dev_go`）
+> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；/runtime 全量 surface、eino ResponsesModel turn 集成、Claude stream-json 引擎 + BYOA daemon 主循环闭环已完成）
 
 ## 当前状态
 
@@ -24,6 +24,7 @@
   - **Runtime API 全量 surface（`7451c23`，P0 第 1 项完成）**：`/runtime/wake-stream` SSE（`cumora:wake:<agent>` pub/sub 转发 + event/id/data 帧）、`/runtime/cli`（JWT-pinned `--as` 注入 + strip；reply/inbox/status/glance 子命令）、`/runtime/inbox-triage/payload`（persona+inbox+context 组合 + turn-rate floor，本地小脑不花云额度）、`/runtime/persona|conversation/company-id|memory/query|context|climate|skills|faces|roster` 读取、`/runtime/status|status/heartbeat`（participants 翻转 + CH_STATUS）、`/runtime/typing`（CH_TYPING）、`/runtime/events` + `runs/:runId/heartbeat|finish`、`/runtime/triage`（agent_triages 判定行 + llm_calls 镜像）、`/runtime/busy/heartbeat|clear`、`/runtime/thinking/mark|unmark|peek`（ZADD NX 集合 + compose-anchor 首帧盖章）、`/runtime/worklog/claim|release|peek`（HSETNX + HGetAll）、`/runtime/conversation/mark-read`（conversation_reads upsert）、`/runtime/notices`（成员门禁 + Redis NX/EX 去重 + CH_MESSAGE_NEW）。infra 新增 ZAddNX/ZRangeWithScores/HGetAll/BLPop 原语；`TestRuntimeFullSurface` 集成测试逐端点覆盖（真实 PG/Redis）
   - **Agent turn + Eino ResponsesModel 集成（`333b26f`，P0 第 2 项完成）**：`internal/agent/einomodel.go` 把 `agenticopenai.ResponsesModel`（eino v0.9.15 + eino-ext v0.2.2，track-B PoC pin）适配为 `TurnModel`（文本）+ `ToolAware`（原生 function_call：call_id/name/arguments，turn.ts `ResponseStreamEvent` 形状）surface；`turnrunner.go` RunTurn 优先 ToolAware —— 原生工具调用 call_id → 执行 → `function_call_output` 回灌 → 下一跳，每跳记 `llm_calls` 行，`set_turn_status` 声明仍终止循环；文本/JSON 工具协议作为 plain TurnModel 回退。`TestEinoResponsesModelGenerate` / `TestEinoResponsesModelToolCallShape` / `TestEinoTurnRunnerMultiHop`（mock Responses API 无 key：hop1 bash 工具 → echo 42 → hop2 收敛，2 跳 + 2 行 ledger）验证
   - **BYOA Claude stream-json 引擎（`e4f8c84`，P0 第 3 项 engine 层）**：`internal/computer/engine.go` 移植 engine.ts 的 ClaudeSession —— `claude -p --input-format stream-json --output-format stream-json [--resume <sid>]` 持久 stdin/stdout 管道，`send()` 写一行 `type:user` 帧并在该回合 `result` 事件 resolve（wakes 2..N 免冷启动）；从 result 事件学习 `session_id`（daemon 用 `--resume` 续会话）、跟踪真实 model id、assistant usage 事件触发每 hop `EngineHopReport`（toolUses/textChars 计数）、`is_error` result → exit 1、stdin EOF settle 挂起 send。`EngineUsage`/`EngineHopReport`/`EngineRunResult` wire 形状对齐 engine.ts（cache-aware tokens）。测试用脚本化 fake claude：持久会话两回合同 sid + usage、`--resume` 参数透传、is_error 事件、result 形状
+  - **BYOA daemon 主循环（`a45fce2`，P0 第 3 项 daemon 层）**：`BYOADaemon.Run` 用 per-agent JWT 连 `/runtime/wake-stream` SSE，wake 进 `WakeCoordinator`（debounce + coalesce + busy rerun）；SSE 掉线后回退 INBOX_POLL（20s）triage-payload 轮询防漏唤醒。`handleTurn` 一个 debounce 批次 = 一次本地回合 —— 拉 `/runtime/inbox-triage/payload` → 渲染未读 inbox 为 prompt → 跑本地 Claude 引擎（持久会话）→ 最终文本经 `/runtime/cli reply` 落库（HELD 结果记日志）。`TestBYOADaemonClosedLoop` 全链路集成：真实 PG/Redis + runtime server + fake claude 二进制，publish `cumora:wake:<agent>` → 断言 daemon 回复以 agent 身份落库且 OnTurn 触发
 
 ## 未完成迁移计划（按优先级）
 
@@ -33,7 +34,7 @@
 
 1. ~~**Runtime API 全量 parity**~~ → 已完成（`7451c23`，见「已完成」段 Runtime surface 条目）。仍可跟进：`/runtime/cli` 的完整 CLI 子命令面（当前仅 reply/inbox/status/glance，见第 4 项）、`inbox-triage/payload` 的完整 triage prompt 构建（当前返回 persona+inbox+context 原语）、`agenda` 端点的 cerebellum 分类（当前为 actionable:false 占位）。
 2. ~~**Agent turn + Eino 生产集成**~~ → 核心闭环已完成（`333b26f`：ResponsesModel 接入 TurnRunner + 原生工具调用 + 多跳 + 每跳记账）。仍可跟进：eino ADK `TurnLoop` 装配（当前自写 hop 循环）、75%/95% 压缩中间件、steering 抢占接入 TurnRunner（`SteerHub` 已有队列/预算，未在 RunTurn 循环内 drain）、真实模型流量验证（当前 mock API）。
-3. **BYOA daemon / engine / orchestrator 全量移植**：engine 层已落地 ClaudeSession（`e4f8c84`）。剩余：Codex JSON-RPC app-server 适配、daemon 主循环（SSE wake 接收 + INBOX_POLL_MS 兜底 + 本地 triage + 会话管理 + steering 合并）、orchestrator 全量（PVC/已完成 pod GC、集群压力监控、stuck-pending reap）、FUSE 内存采样/bump。
+3. **BYOA daemon / engine / orchestrator 全量移植**：engine（ClaudeSession）+ daemon 主循环（SSE wake + INBOX_POLL + 本地 triage + 回合落库）已闭环（`e4f8c84` + `a45fce2`）。剩余：Codex JSON-RPC app-server 适配、同回合 steering 合并、orchestrator 全量（PVC/已完成 pod GC、集群压力监控、stuck-pending reap）、FUSE 内存采样/bump、per-agent 目录/JWT/shim 装配（registry 已有 pairing + runtime token）。
 4. **`cumora` CLI 全量协议**：当前 Go 已覆盖 reply 三闸门及若干命令包，`/runtime/cli` 已接通 reply/inbox/status/glance；尚未完成 `cli.ts` 的完整输出、argv、exit code 和附件语义。补齐 workspace/image/attachment、memory/docs/card/kanban/calendar/email/poll/claim/skills 等全部子命令，并做 Node/Go 逐字输出对比。
 
 ### P1：生产能力与后台运维
@@ -54,10 +55,10 @@
 
 ## 已知缺口摘要
 
-- **P0**：~~Runtime 全量 API~~（已完成）~~、真实 Eino turn~~（核心闭环已完成）→ BYOA daemon/engine/orchestrator、CLI 全量协议、eino ADK TurnLoop 装配与 steering 接入
+- **P0**：~~Runtime 全量 API~~（已完成）~~、真实 Eino turn~~（核心闭环已完成）~~、BYOA engine+daemon 闭环~~（ClaudeSession + SSE wake + INBOX_POLL 已通）→ CLI 全量协议、Codex JSON-RPC、orchestrator GC/压力监控、steering 合并
 - **P1**：worker 真正发送与启动 wiring、OAuth/R2/OG/avatar/push provider、shipping 深层运维
 - **P2**：Node/Go 双跑、性能基线、灰度切流、测试 parity
-- 严格按“完整迁移并可切流”口径，当前约完成 50%–60%；该比例为工程量估算，不是验收结果。
+- 严格按“完整迁移并可切流”口径，当前约完成 55%–65%；该比例为工程量估算，不是验收结果。
 
 ## 使用
 

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/computer"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/presence"
 )
 
@@ -26,19 +27,20 @@ const userKey ctxKey = 0
 
 // Server is the REST server.
 type Server struct {
-	Auth         *Store
-	Agent        *agent.Store
-	Convos       *ConversationStore
-	Messages     *MessageStore
-	Participants *ParticipantStore
-	Documents    *DocumentStore
-	Boards       *BoardStore
-	Calendar     *CalendarStore
-	Reactions    *ReactionStore
-	Presence     *presence.Store
-	EmailDomain  string
-	Redis        agent.RedisAccess
-
+	Auth             *Store
+	Agent            *agent.Store
+	Convos           *ConversationStore
+	Messages         *MessageStore
+	Participants     *ParticipantStore
+	Documents        *DocumentStore
+	Boards           *BoardStore
+	Calendar         *CalendarStore
+	Reactions        *ReactionStore
+	Presence         *presence.Store
+	Computers        *computer.Registry
+	EmailDomain      string
+	Redis            agent.RedisAccess
+	RuntimeJWTSecret string
 }
 
 // Handler builds the mux.
@@ -63,6 +65,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/auth/callback/", s.handleAuthCallback)
 	mux.HandleFunc("/auth/apple/native", s.handleAppleNative)
 	mux.HandleFunc("/auth/ws-ticket", s.withAuth(s.handleWSTicket))
+	mux.HandleFunc("/computers", s.withAuth(s.handleComputers))
+	mux.HandleFunc("/computers/pair", s.handleComputerPair)
+	mux.HandleFunc("/computers/heartbeat", s.handleComputerHeartbeat)
+	mux.HandleFunc("/computers/me/agents", s.handleComputerAgents)
+	mux.HandleFunc("/computers/", s.withAuth(s.handleComputerItem))
+	mux.HandleFunc("/agents/autonomy", s.withAuth(s.handleAgentsAutonomy))
+	mux.HandleFunc("/agents/", s.handleAgentsMux)
 	mux.HandleFunc("/participants", s.withAuth(s.handleParticipants))
 	mux.HandleFunc("/documents", s.withAuth(s.handleDocuments))
 	mux.HandleFunc("/documents/", s.withAuth(s.handleDocumentItem))

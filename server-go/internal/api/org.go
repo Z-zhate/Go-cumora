@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/computer"
 )
 
 func (s *Server) handleCompanies(w http.ResponseWriter, r *http.Request) {
@@ -21,7 +22,10 @@ func (s *Server) handleCompanies(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		rows, err := s.Auth.Pool.Query(r.Context(), `SELECT c.id,c.name,c.slug,c.created_at,cm.role FROM companies c JOIN company_members cm ON cm.company_id=c.id AND cm.user_id=$1 ORDER BY cm.joined_at ASC`, uid)
-		if err != nil { writeErr(w, 500, err.Error()); return }
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 		defer rows.Close()
 		out := []map[string]any{}
 		for rows.Next() {
@@ -32,11 +36,21 @@ func (s *Server) handleCompanies(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, out)
 	case http.MethodPost:
-		var b struct{ Name string `json:"name"` }
-		if json.NewDecoder(r.Body).Decode(&b) != nil { writeErr(w, 400, "invalid body"); return }
+		var b struct {
+			Name string `json:"name"`
+		}
+		if json.NewDecoder(r.Body).Decode(&b) != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
 		name := strings.TrimSpace(b.Name)
-		if len(name) > 80 { name = name[:80] }
-		if name == "" { writeErr(w, 400, "name required"); return }
+		if len(name) > 80 {
+			name = name[:80]
+		}
+		if name == "" {
+			writeErr(w, 400, "name required")
+			return
+		}
 		base := slugify(name)
 		slug, id := base, "co-"+shortID()
 		for attempt := 0; attempt < 3; attempt++ {
@@ -46,13 +60,23 @@ func (s *Server) handleCompanies(w http.ResponseWriter, r *http.Request) {
 				// Mirror human-as-participant (idempotent on second company).
 				var displayName, email string
 				_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT display_name,email FROM users WHERE id=$1`, uid).Scan(&displayName, &email)
-				if displayName == "" { displayName = uid }
+				if displayName == "" {
+					displayName = uid
+				}
 				initial := strings.ToUpper(displayName[:1])
 				_, _ = s.Auth.Pool.Exec(r.Context(), `INSERT INTO participants(id,kind,name,role,initial,avatar_bg,status,company_id) VALUES($1,'human',$2,NULL,$3,'#FF8870',NULL,'avail',$4) ON CONFLICT(id,company_id) DO NOTHING`, uid, displayName, initial, id)
+				if s.Computers != nil {
+					_ = s.Computers.EnsureCloudComputer(r.Context(), id)
+				} else {
+					_ = (&computer.Registry{Store: &agent.Store{Pool: s.Auth.Pool}}).EnsureCloudComputer(r.Context(), id)
+				}
 				writeJSON(w, 201, map[string]any{"id": id, "name": name, "slug": slug, "role": "owner"})
 				return
 			}
-			if !strings.Contains(err.Error(), "duplicate key") { writeErr(w, 500, err.Error()); return }
+			if !strings.Contains(err.Error(), "duplicate key") {
+				writeErr(w, 500, err.Error())
+				return
+			}
 			slug = base + "-" + shortID()[:4]
 			id = "co-" + shortID()
 		}
@@ -65,12 +89,21 @@ func (s *Server) handleCompanies(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 	uid := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
-	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
-	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		rows, err := s.Auth.Pool.Query(r.Context(), `SELECT id,name,description,color,status,created_at,archived_at,(SELECT COUNT(*)::int FROM conversations WHERE project_id=projects.id) FROM projects WHERE company_id=$1 ORDER BY status ASC,created_at DESC`, companyID)
-		if err != nil { writeErr(w, 500, err.Error()); return }
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 		defer rows.Close()
 		out := []map[string]any{}
 		for rows.Next() {
@@ -89,14 +122,27 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 			Description string  `json:"description"`
 			Color       *string `json:"color"`
 		}
-		if json.NewDecoder(r.Body).Decode(&b) != nil { writeErr(w, 400, "invalid body"); return }
+		if json.NewDecoder(r.Body).Decode(&b) != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
 		b.Name = strings.TrimSpace(b.Name)
-		if len(b.Name) > 80 { b.Name = b.Name[:80] }
-		if b.Name == "" { writeErr(w, 400, "name required"); return }
+		if len(b.Name) > 80 {
+			b.Name = b.Name[:80]
+		}
+		if b.Name == "" {
+			writeErr(w, 400, "name required")
+			return
+		}
 		b.Description = strings.TrimSpace(b.Description)
-		if len(b.Description) > 1000 { b.Description = b.Description[:1000] }
+		if len(b.Description) > 1000 {
+			b.Description = b.Description[:1000]
+		}
 		id := "p-" + shortID()[:10]
-		if _, err := s.Auth.Pool.Exec(r.Context(), `INSERT INTO projects(id,company_id,name,description,color) VALUES($1,$2,$3,$4,$5)`, id, companyID, b.Name, b.Description, b.Color); err != nil { writeErr(w, 500, err.Error()); return }
+		if _, err := s.Auth.Pool.Exec(r.Context(), `INSERT INTO projects(id,company_id,name,description,color) VALUES($1,$2,$3,$4,$5)`, id, companyID, b.Name, b.Description, b.Color); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 		writeJSON(w, 201, map[string]any{"id": id, "name": b.Name, "description": b.Description, "color": b.Color, "status": "active"})
 	default:
 		writeErr(w, 405, "method not allowed")
@@ -106,32 +152,71 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleProjectItem(w http.ResponseWriter, r *http.Request) {
 	uid := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
-	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
 	id := strings.TrimPrefix(r.URL.Path, "/projects/")
 	id = strings.TrimSuffix(id, "/")
-	if id == "" { writeErr(w, 404, "not found"); return }
+	if id == "" {
+		writeErr(w, 404, "not found")
+		return
+	}
 	// PUT — update name/description/color (owner/admin).
 	if r.Method == http.MethodPut {
-		if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+		if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+			writeErr(w, 403, err.Error())
+			return
+		}
 		var role string
 		_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT role FROM company_members WHERE company_id=$1 AND user_id=$2`, companyID, uid).Scan(&role)
-		if role != "owner" && role != "admin" { writeErr(w, 403, "owner or admin required"); return }
+		if role != "owner" && role != "admin" {
+			writeErr(w, 403, "owner or admin required")
+			return
+		}
 		var body map[string]any
-		if json.NewDecoder(r.Body).Decode(&body) != nil { writeErr(w, 400, "invalid body"); return }
+		if json.NewDecoder(r.Body).Decode(&body) != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
 		sets, args := []string{}, []any{}
-		if v, ok := body["name"]; ok { s := strings.TrimSpace(fmt.Sprint(v)); if len(s) > 80 { s = s[:80] }; args = append(args, s); sets = append(sets, fmt.Sprintf("name=$%d", len(args))) }
-		if v, ok := body["description"]; ok { args = append(args, fmt.Sprint(v)); sets = append(sets, fmt.Sprintf("description=$%d", len(args))) }
-		if _, ok := body["color"]; ok { args = append(args, body["color"]); sets = append(sets, fmt.Sprintf("color=$%d", len(args))) }
-		if len(sets) == 0 { writeErr(w, 400, "nothing to update"); return }
+		if v, ok := body["name"]; ok {
+			s := strings.TrimSpace(fmt.Sprint(v))
+			if len(s) > 80 {
+				s = s[:80]
+			}
+			args = append(args, s)
+			sets = append(sets, fmt.Sprintf("name=$%d", len(args)))
+		}
+		if v, ok := body["description"]; ok {
+			args = append(args, fmt.Sprint(v))
+			sets = append(sets, fmt.Sprintf("description=$%d", len(args)))
+		}
+		if _, ok := body["color"]; ok {
+			args = append(args, body["color"])
+			sets = append(sets, fmt.Sprintf("color=$%d", len(args)))
+		}
+		if len(sets) == 0 {
+			writeErr(w, 400, "nothing to update")
+			return
+		}
 		args = append(args, id, companyID)
-		if _, err := s.Auth.Pool.Exec(r.Context(), fmt.Sprintf("UPDATE projects SET %s WHERE id=$%d AND company_id=$%d", joinCSV(sets), len(args)-1, len(args)), args...); err != nil { writeErr(w, 500, err.Error()); return }
+		if _, err := s.Auth.Pool.Exec(r.Context(), fmt.Sprintf("UPDATE projects SET %s WHERE id=$%d AND company_id=$%d", joinCSV(sets), len(args)-1, len(args)), args...); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}
 	// POST /archive
 	if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/archive") {
-		if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil { writeErr(w, 403, err.Error()); return }
-		var body struct{ Archive *bool `json:"archive"` }
+		if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+			writeErr(w, 403, err.Error())
+			return
+		}
+		var body struct {
+			Archive *bool `json:"archive"`
+		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		archive := body.Archive == nil || *body.Archive
 		if archive {
@@ -148,12 +233,21 @@ func (s *Server) handleProjectItem(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleInvitations(w http.ResponseWriter, r *http.Request) {
 	uid := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
-	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
-		if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+		if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+			writeErr(w, 403, err.Error())
+			return
+		}
 		rows, err := s.Auth.Pool.Query(r.Context(), `SELECT token,email,role,created_at,expires_at FROM company_invitations WHERE company_id=$1 ORDER BY created_at DESC`, companyID)
-		if err != nil { writeErr(w, 500, err.Error()); return }
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 		defer rows.Close()
 		out := []map[string]any{}
 		for rows.Next() {
@@ -164,16 +258,27 @@ func (s *Server) handleInvitations(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, out)
 	case http.MethodPost:
-		if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+		if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+			writeErr(w, 403, err.Error())
+			return
+		}
 		var b struct {
 			Email string `json:"email"`
 			Role  string `json:"role"`
 		}
-		if json.NewDecoder(r.Body).Decode(&b) != nil { writeErr(w, 400, "invalid body"); return }
+		if json.NewDecoder(r.Body).Decode(&b) != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
 		b.Email = strings.TrimSpace(b.Email)
-		if b.Role == "" { b.Role = "member" }
+		if b.Role == "" {
+			b.Role = "member"
+		}
 		tok := "inv-" + shortID() + shortID()[:6]
-		if _, err := s.Auth.Pool.Exec(r.Context(), `INSERT INTO company_invitations(token,company_id,email,role,invited_by,created_at,expires_at) VALUES($1,$2,$3,$4,$5,NOW(),NOW()+INTERVAL '7 days')`, tok, companyID, b.Email, b.Role, uid); err != nil { writeErr(w, 500, err.Error()); return }
+		if _, err := s.Auth.Pool.Exec(r.Context(), `INSERT INTO company_invitations(token,company_id,email,role,invited_by,created_at,expires_at) VALUES($1,$2,$3,$4,$5,NOW(),NOW()+INTERVAL '7 days')`, tok, companyID, b.Email, b.Role, uid); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 		writeJSON(w, 201, map[string]any{"token": tok, "email": b.Email, "role": b.Role})
 	default:
 		writeErr(w, 405, "method not allowed")
@@ -184,11 +289,19 @@ func slugify(s string) string {
 	re := regexp.MustCompile(`[^a-z0-9]+`)
 	slug := re.ReplaceAllString(strings.ToLower(s), "-")
 	slug = strings.Trim(slug, "-")
-	if len(slug) > 40 { slug = slug[:40] }
-	if slug == "" { return "company" }
+	if len(slug) > 40 {
+		slug = slug[:40]
+	}
+	if slug == "" {
+		return "company"
+	}
 	return slug
 }
 func joinCSV(ss []string) string { return strings.Join(ss, ", ") }
-func shortToken(n int) string { b := make([]byte, n); _, _ = rand.Read(b); return hex.EncodeToString(b)[:n] }
+func shortToken(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)[:n]
+}
 
 var _ = agent.Store{}

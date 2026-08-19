@@ -11,7 +11,6 @@ package computer
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 )
@@ -36,8 +35,10 @@ type PairingRequest struct {
 	OwnerID   string
 }
 
-// Computer is the durable row at registry.computers.
-type Computer struct {
+// ComputerPayloadRow is the daemon-side placeholder for richer per-host
+// state that still lives in daemon.ts; the REST registry surface uses the
+// Computer type in registry.go.
+type ComputerPayloadRow struct {
 	ID        string          `json:"id"`
 	CompanyID string          `json:"companyId"`
 	Kind      string          `json:"kind"`
@@ -50,12 +51,5 @@ type Computer struct {
 // store so tests can inject the same pool the API tests already use.
 type Registry struct {
 	Store *agent.Store
-}
-
-func (r *Registry) ListComputers(_ context.Context, _ string) ([]Computer, error) {
-	return nil, fmt.Errorf("not implemented: wire to registry.ts listComputers")
-}
-
-func (r *Registry) IssuePairingCode(_ context.Context, _ PairingRequest) (string, error) {
-	return "", fmt.Errorf("not implemented: wire to registry.ts issuePairingCode")
+	Redis agent.RedisAccess
 }

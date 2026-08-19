@@ -493,7 +493,7 @@ Go 版只替换 CRDT 引擎:
   └─ 验收:与 Node 双跑,集成测试等价;benchmarks counting 0 dup——双跑环境待建立(阶段 5 前)
 
 阶段 3  REST + WS + 文档(1-2 月)**——文档协同 + WS 帧协议 + presence + REST 骨架已完成(2026-08-19)**
-  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(会话/租户/角色门)+ 消息发送端点完成;conversations/participants/board/calendar/doc/poll 路由待续
+  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(会话/租户/角色门)、conversations 列表(侧栏预览/未读/静音/成员作用域)、消息历史(游标分页/poll 汇总/email 载荷)、消息发送、participants(lease 清扫/email 安全解析)、documents(列表/创建/会话钉)、boards(列表/创建+默认列+事件)完成;board 详情/卡片/calendar/poll/email/admin/shipping/upload/OAuth 路由待续
   ├─ WS 帧协议 + presence + 背压——doc 帧协议(ygo)+ 2MB/8MB 背压 + presence(多端合并/启动降级)完成;主 WS 消息扇出待续
   └─ 文档协同切 ygo——internal/document(ygo 房间/持久化)+ cmd/documents WS 服务完成,经 poc 双 tab 集成 12/12 验证
      验收:前端全功能可用(Web 端)——待 REST 路由域补全

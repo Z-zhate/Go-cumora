@@ -104,6 +104,12 @@ func (r *Redis) HSet(ctx context.Context, key, field, value string) error {
 	return r.rdb.HSet(ctx, key, field, value).Err()
 }
 
+// HSetNX sets field=value only if absent; returns true when written
+// (the worklog claim's atomic acceptance gate).
+func (r *Redis) HSetNX(ctx context.Context, key, field, value string) (bool, error) {
+	return r.rdb.HSetNX(ctx, key, field, value).Result()
+}
+
 func (r *Redis) HGet(ctx context.Context, key, field string) (string, error) {
 	return r.rdb.HGet(ctx, key, field).Result()
 }

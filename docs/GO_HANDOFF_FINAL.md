@@ -1,6 +1,6 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `b829e7d` (已推送至 `origin/dev_go`)
+> 基准：`dev_go` @ `53402ac` (已推送至 `origin/dev_go`)
 > 生成时间：当前会话
 > 对应方案：`docs/GO_MIGRATION.md` §11（阶段 0-5）、`docs/GO_POC.md`
 
@@ -15,9 +15,11 @@
 
 - **阶段 0-2**：PoC 双轨（ygo v1.16 12/12、Responses 5/5）、数据层（61 表/174 索引）、Redis 封装（seen/hold/claim/rate）、最小闭环与回合契约（三闸门、scheduler、agenda/stall-nudge、指纹幂等/turn-status/steering 等）已在历史 handoff 中归档
 - **阶段 3 本轮增量**：
-  - REST：`polls`（创建/投票/关闭，经共享核心 `agent.Poll*`）、`documents`（详情/更新/删除 + 事件）、`boards/columns`（CRUD + position）、`calendar`（PATCH/run-now/dispatch 历史 + 隐私门）、会话辅助（title/direct/pin/mute/members/leave/typing）、`search`（四桶 + LIKE 转义）、`uploads`（本地 25MiB + MIME allowlist + nosniff/attachment）、`auth` 扩展（`/me/preferences`、`POST /auth/logout`、`GET /auth/me`、`/auth/ws-ticket` 60s 一次性）、`admin`（me/settings/users/stats，withAuth+requireAdmin）
+  - REST：`companies/projects/invitations`（公司创建/slug 重试、项目生命周期）、`me/account`（软删除哨兵 `deleted+<id>@cumora.invalid` + 会话清扫）、`me/quota`（tier echo）、`auth` OAuth 公开入口（`start/callback/apple` 占位 503/302）、`polls`（创建/投票/关闭，经共享核心 `agent.Poll*`）、`documents`（详情/更新/删除 + 事件）、`boards/columns`（CRUD + position）、`calendar`（PATCH/run-now/dispatch 历史 + 隐私门）、会话辅助（title/direct/pin/mute/members/leave/typing）、`search`（四桶 + LIKE 转义）、`uploads`（本地 25MiB + MIME allowlist + nosniff/attachment + presign/refresh-url）、`auth` 扩展（`/me/preferences`、`POST /auth/logout`、`GET /auth/me`、`/auth/ws-ticket` 60s 一次性）、`admin`（me/settings/users/stats，withAuth+requireAdmin）、`cards` 全局（`boardUpdatedAt` 修正 + board/column/card 信封）
   - WS：`internal/api/ws.go` 主 `/ws` 框架（一次性 `ws_tickets` 消费、hello + instanceId、ping/pong 心跳、16 频道公司级扇出 + 2MiB/8MiB 背压），已修复此前导致 `/participants`、`/boards`、`/documents` 404 的路由表回归
-  - 修复：`api/server.go` Handler 重建为完整路由表；`searchupload.go` group NULL `p.name` 扫描修正；calendar `run-now` 原子去重与真实 message id 回填
+  - 修复：`api/server.go` Handler 重建为完整路由表；`searchupload.go` group NULL `p.name` 扫描修正；calendar `run-now` 原子去重与真实 message id 回填；本轮新增 `companies/projects/invitations` 小步增量
+
+## 已知缺口 / 下一步
 
 ## 已知缺口 / 下一步
 

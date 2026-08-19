@@ -116,6 +116,12 @@ func (r *Redis) Get(ctx context.Context, key string) (string, error) {
 	return r.rdb.Get(ctx, key).Result()
 }
 
+// Set writes key=value with a TTL (overwrite semantics; the busy lease
+// and compose-anchor paths use this).
+func (r *Redis) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	return r.rdb.Set(ctx, key, value, ttl).Err()
+}
+
 func (r *Redis) Incr(ctx context.Context, key string) (int64, error) {
 	return r.rdb.Incr(ctx, key).Result()
 }

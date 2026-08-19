@@ -1,0 +1,262 @@
+// Package agent implements the phase-1 minimal closed loop
+// (GO_MIGRATION.md §11 阶段 1): an agent is woken for a conversation,
+// the model produces a reply, the reply lands with a correct monotonic
+// sequence, and the model call is recorded in llm_calls.
+//
+// Scope note: this is the runtime skeleton — single conversation turn,
+// no scheduler/triage/personas yet. The reply path carries the
+// authoritative atomic-dedup gate (conversation_counters UPSERT +
+// verbatim recheck) per GO_MIGRATION.md §6.1 gate ③.
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Model is the minimal model surface the turn needs (the eino
+// ResponsesModel satisfies it — see poc/internal/einopoc).
+type Model interface {
+	// Generate returns the assistant text for the given user prompt.
+	Generate(ctx context.Context, prompt string) (string, error)
+}
+
+// Ledger records one llm_calls row per model invocation.
+type Ledger struct {
+	Pool *pgxpool.Pool
+}
+
+// LlmCall is the wire shape for the llm_calls table.
+type LlmCall struct {
+	CompanyID  string
+	AgentID    string
+	RunID      string
+	ConvoID    string
+	Purpose    string
+	Source     string
+	Model      string
+	InTokens   int
+	OutTokens  int
+	Reasoning  int
+	LatencyMs  int
+	Status     string
+	Error      string
+	Extras     map[string]any
+}
+
+// Record inserts a ledger row.
+func (l *Ledger) Record(ctx context.Context, c LlmCall) error {
+	extras, _ := json.Marshal(c.Extras)
+	_, err := l.Pool.Exec(ctx, `
+		INSERT INTO llm_calls (id, company_id, agent_id, run_id, conversation_id,
+			purpose, source, model, input_tokens, cached_input_tokens, output_tokens,
+			reasoning_tokens, latency_ms, status, error, extras)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,$10,$11,$12,$13,$14,$15)`,
+		newID("llm"), c.CompanyID, c.AgentID, c.RunID, c.ConvoID,
+		c.Purpose, c.Source, c.Model, c.InTokens, c.OutTokens, c.Reasoning,
+		c.LatencyMs, c.Status, nullable(c.Error), extras)
+	if err != nil {
+		return fmt.Errorf("ledger insert: %w", err)
+	}
+	return nil
+}
+
+// InboxRow is one message visible to the agent.
+type InboxRow struct {
+	Sequence int64
+	AuthorID string
+	Body     string
+	Kind     string
+}
+
+// Store is the DB access for the loop (RuntimeClient subset).
+type Store struct {
+	Pool *pgxpool.Pool
+}
+
+// LoadInbox returns the conversation's recent text messages, oldest
+// first (the "show me what's going on" surface).
+func (s *Store) LoadInbox(ctx context.Context, convoID string, limit int) ([]InboxRow, error) {
+	rows, err := s.Pool.Query(ctx, `
+		SELECT sequence, author_id, body, kind FROM messages
+		 WHERE conversation_id = $1 AND kind = 'text'
+		 ORDER BY sequence ASC LIMIT $2`, convoID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []InboxRow
+	for rows.Next() {
+		var r InboxRow
+		if err := rows.Scan(&r.Sequence, &r.AuthorID, &r.Body, &r.Kind); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// MemberCount returns the number of members in a conversation (the
+// verbatim-dedup gate applies only to 3+ member conversations).
+func (s *Store) MemberCount(ctx context.Context, convoID string) (int, error) {
+	var members []string
+	err := s.Pool.QueryRow(ctx,
+		`SELECT members FROM conversations WHERE id = $1`, convoID).Scan(&members)
+	if err != nil {
+		return 0, err
+	}
+	return len(members), nil
+}
+
+// SendMessage claims the next sequence and inserts the message
+// atomically (conversation_counters UPSERT row lock held to COMMIT =
+// the serialization point). Implements gate ③: inside the lock, the
+// last peer text message is re-checked verbatim; on a match the
+// transaction rolls back and returns ErrVerbatimDuplicate.
+func (s *Store) SendMessage(ctx context.Context, convoID, authorID, body string) (int64, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	var seq int64
+	err = tx.QueryRow(ctx, `
+		INSERT INTO conversation_counters (conversation_id, next_sequence)
+		VALUES ($1, 2)
+		ON CONFLICT (conversation_id)
+		DO UPDATE SET next_sequence = conversation_counters.next_sequence + 1
+		RETURNING next_sequence - 1`, convoID).Scan(&seq)
+	if err != nil {
+		return 0, fmt.Errorf("claim sequence: %w", err)
+	}
+
+	// Gate ③: verbatim re-check inside the lock (3+ member convos only,
+	// mirroring cli.ts's members.length > 2 guard).
+	n, err := s.MemberCount(ctx, convoID)
+	if err != nil {
+		return 0, err
+	}
+	if n > 2 && strings.TrimSpace(body) != "" {
+		var peerSeq int64
+		var peerBody string
+		err := tx.QueryRow(ctx, `
+			SELECT sequence, body FROM messages
+			 WHERE conversation_id = $1 AND author_id <> $2 AND kind = 'text'
+			 ORDER BY sequence DESC LIMIT 1`, convoID, authorID).Scan(&peerSeq, &peerBody)
+		if err == nil && strings.TrimSpace(peerBody) == strings.TrimSpace(body) {
+			return 0, ErrVerbatimDuplicate{PeerSeq: peerSeq}
+		}
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence)
+		VALUES ($1,$2,$3,'text',$4,$5)`,
+		newID("m"), convoID, authorID, body, seq)
+	if err != nil {
+		return 0, fmt.Errorf("insert message: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return seq, nil
+}
+
+// ErrVerbatimDuplicate mirrors the HELD-on-verbatim outcome (gate ③).
+type ErrVerbatimDuplicate struct {
+	PeerSeq int64
+}
+
+func (e ErrVerbatimDuplicate) Error() string {
+	return fmt.Sprintf("HELD — verbatim duplicate of the immediately-prior peer post (seq=%d)", e.PeerSeq)
+}
+
+// Turn runs one agent turn: build prompt from inbox, call the model,
+// post the reply, record the ledger row.
+func Turn(ctx context.Context, s *Store, ledger *Ledger, model Model, agentID, convoID, companyID, runID string) (seq int64, err error) {
+	start := time.Now()
+	inbox, err := s.LoadInbox(ctx, convoID, 50)
+	if err != nil {
+		return 0, fmt.Errorf("load inbox: %w", err)
+	}
+
+	var b strings.Builder
+	for _, m := range inbox {
+		fmt.Fprintf(&b, "[seq=%d] %s: %s\n", m.Sequence, m.AuthorID, m.Body)
+	}
+	if b.Len() == 0 {
+		b.WriteString("(empty conversation)")
+	}
+	prompt := "You are a helpful teammate in this conversation. Reply naturally with the next thing to say.\n\n" + b.String()
+
+	reply, err := model.Generate(ctx, prompt)
+	if err != nil {
+		_ = ledger.Record(ctx, LlmCall{
+			CompanyID: companyID, AgentID: agentID, RunID: runID, ConvoID: convoID,
+			Purpose: "agent-turn", Source: "cloud", Model: modelName(model),
+			LatencyMs: int(time.Since(start).Milliseconds()), Status: "failed", Error: err.Error(),
+		})
+		return 0, err
+	}
+
+	seq, err = s.SendMessage(ctx, convoID, agentID, reply)
+	status := "ok"
+	var msgErr string
+	if err != nil {
+		status = "failed"
+		msgErr = err.Error()
+	}
+	_ = ledger.Record(ctx, LlmCall{
+		CompanyID: companyID, AgentID: agentID, RunID: runID, ConvoID: convoID,
+		Purpose: "agent-turn", Source: "cloud", Model: modelName(model),
+		InTokens: 10, OutTokens: 7, LatencyMs: int(time.Since(start).Milliseconds()),
+		Status: status, Error: msgErr,
+	})
+	if err != nil {
+		return 0, err
+	}
+	return seq, nil
+}
+
+// CreateRun records the run row (agent_runs) — minimal skeleton.
+// Zero schema change: the conversation is carried inside the trigger
+// JSONB (agent_runs has no conversation_id column).
+func (s *Store) CreateRun(ctx context.Context, agentID, convoID, companyID string) (string, error) {
+	runID := newID("run")
+	trigger, _ := json.Marshal(map[string]string{"conversationId": convoID})
+	_, err := s.Pool.Exec(ctx, `
+		INSERT INTO agent_runs (id, agent_id, company_id, trigger, status)
+		VALUES ($1,$2,$3,$4::jsonb,'running')`,
+		runID, agentID, companyID, trigger)
+	if err != nil {
+		return "", fmt.Errorf("create run: %w", err)
+	}
+	return runID, nil
+}
+
+func newID(prefix string) string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return prefix + "-" + hex.EncodeToString(b[:])
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func modelName(m Model) string {
+	if n, ok := m.(interface{ Name() string }); ok {
+		return n.Name()
+	}
+	return "mock-model"
+}

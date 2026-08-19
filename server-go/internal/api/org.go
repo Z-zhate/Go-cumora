@@ -243,7 +243,7 @@ func (s *Server) handleInvitations(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 403, err.Error())
 			return
 		}
-		rows, err := s.Auth.Pool.Query(r.Context(), `SELECT token,email,role,created_at,expires_at FROM company_invitations WHERE company_id=$1 ORDER BY created_at DESC`, companyID)
+		rows, err := s.Auth.Pool.Query(r.Context(), `SELECT token_hash,email,role,note,max_uses,use_count,created_at,expires_at,revoked_at,last_accepted_at FROM company_invitations WHERE company_id=$1 ORDER BY created_at DESC`, companyID)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return
@@ -251,10 +251,16 @@ func (s *Server) handleInvitations(w http.ResponseWriter, r *http.Request) {
 		defer rows.Close()
 		out := []map[string]any{}
 		for rows.Next() {
-			var tok, email, role string
+			var tok, role string
+			var email, note *string
+			var maxUses, useCount int
 			var created, expires time.Time
-			_ = rows.Scan(&tok, &email, &role, &created, &expires)
-			out = append(out, map[string]any{"token": tok, "email": email, "role": role, "createdAt": created.Format(time.RFC3339), "expiresAt": expires.Format(time.RFC3339)})
+			var revoked, accepted *time.Time
+			if err := rows.Scan(&tok, &email, &role, &note, &maxUses, &useCount, &created, &expires, &revoked, &accepted); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			out = append(out, map[string]any{"id": tok, "email": email, "role": role, "note": note, "maxUses": maxUses, "useCount": useCount, "createdAt": created.Format(time.RFC3339), "expiresAt": expires.Format(time.RFC3339), "revokedAt": revoked, "lastAcceptedAt": accepted})
 		}
 		writeJSON(w, 200, out)
 	case http.MethodPost:
@@ -265,21 +271,27 @@ func (s *Server) handleInvitations(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Email string `json:"email"`
 			Role  string `json:"role"`
+			Note  string `json:"note"`
 		}
 		if json.NewDecoder(r.Body).Decode(&b) != nil {
 			writeErr(w, 400, "invalid body")
 			return
 		}
-		b.Email = strings.TrimSpace(b.Email)
+		b.Email = strings.ToLower(strings.TrimSpace(b.Email))
+		b.Role = strings.TrimSpace(b.Role)
 		if b.Role == "" {
 			b.Role = "member"
 		}
-		tok := "inv-" + shortID() + shortID()[:6]
-		if _, err := s.Auth.Pool.Exec(r.Context(), `INSERT INTO company_invitations(token,company_id,email,role,invited_by,created_at,expires_at) VALUES($1,$2,$3,$4,$5,NOW(),NOW()+INTERVAL '7 days')`, tok, companyID, b.Email, b.Role, uid); err != nil {
+		if b.Role != "member" && b.Role != "admin" {
+			writeErr(w, 400, "invalid role")
+			return
+		}
+		rawToken := "inv-" + shortID() + shortID()[:6]
+		if _, err := s.Auth.Pool.Exec(r.Context(), `INSERT INTO company_invitations(token_hash,company_id,email,role,note,invited_by,expires_at) VALUES($1,$2,NULLIF($3,''),$4,NULLIF($5,''),$6,NOW()+INTERVAL '7 days')`, hashInvitationToken(rawToken), companyID, b.Email, b.Role, strings.TrimSpace(b.Note), uid); err != nil {
 			writeErr(w, 500, err.Error())
 			return
 		}
-		writeJSON(w, 201, map[string]any{"token": tok, "email": b.Email, "role": b.Role})
+		writeJSON(w, 201, map[string]any{"token": rawToken, "email": b.Email, "role": b.Role, "note": strings.TrimSpace(b.Note), "expiresInSeconds": 604800})
 	default:
 		writeErr(w, 405, "method not allowed")
 	}

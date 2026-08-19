@@ -15,12 +15,12 @@ import (
 
 // DocumentPayload is one document row in API shape.
 type DocumentPayload struct {
-	ID             string `json:"id"`
-	Title          string `json:"title"`
-	CreatedBy      string `json:"createdBy"`
+	ID             string  `json:"id"`
+	Title          string  `json:"title"`
+	CreatedBy      string  `json:"createdBy"`
 	ConversationID *string `json:"conversationId"`
-	CreatedAt      string `json:"createdAt"`
-	UpdatedAt      string `json:"updatedAt"`
+	CreatedAt      string  `json:"createdAt"`
+	UpdatedAt      string  `json:"updatedAt"`
 }
 
 // DocumentStore is the DB surface.
@@ -98,4 +98,55 @@ func (s *DocumentStore) Create(ctx context.Context, companyID, userID, title str
 		ID: id, Title: title, CreatedBy: userID, ConversationID: convID,
 		CreatedAt: createdAt.Format(time.RFC3339), UpdatedAt: updatedAt.Format(time.RFC3339),
 	}, nil
+}
+
+// ErrDocumentNotFound is intentionally opaque for missing/cross-tenant rows.
+var ErrDocumentNotFound = fmt.Errorf("not found")
+
+// Get returns one tenant-scoped document.
+func (s *DocumentStore) Get(ctx context.Context, companyID, id string) (*DocumentPayload, error) {
+	var p DocumentPayload
+	var createdAt, updatedAt time.Time
+	if err := s.Pool.QueryRow(ctx, `
+		SELECT id, title, created_by, conversation_id, created_at, updated_at
+		  FROM documents WHERE id = $1 AND company_id = $2`, id, companyID).
+		Scan(&p.ID, &p.Title, &p.CreatedBy, &p.ConversationID, &createdAt, &updatedAt); err != nil {
+		return nil, ErrDocumentNotFound
+	}
+	p.CreatedAt = createdAt.Format(time.RFC3339)
+	p.UpdatedAt = updatedAt.Format(time.RFC3339)
+	return &p, nil
+}
+
+// UpdateTitle changes a document title (≤200, non-empty).
+func (s *DocumentStore) UpdateTitle(ctx context.Context, companyID, id, title string) error {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return fmt.Errorf("title required")
+	}
+	if len(title) > 200 {
+		title = title[:200]
+	}
+	ct, err := s.Pool.Exec(ctx, `
+		UPDATE documents SET title = $1, updated_at = NOW()
+		 WHERE id = $2 AND company_id = $3`, title, id, companyID)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrDocumentNotFound
+	}
+	return nil
+}
+
+// Delete removes a document after caller authorization has been checked.
+func (s *DocumentStore) Delete(ctx context.Context, companyID, id string) error {
+	ct, err := s.Pool.Exec(ctx, `DELETE FROM documents WHERE id = $1 AND company_id = $2`, id, companyID)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrDocumentNotFound
+	}
+	return nil
 }

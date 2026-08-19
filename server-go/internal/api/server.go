@@ -44,6 +44,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/me", s.withAuth(s.handleMe))
 	mux.HandleFunc("/participants", s.withAuth(s.handleParticipants))
 	mux.HandleFunc("/documents", s.withAuth(s.handleDocuments))
+	mux.HandleFunc("/documents/", s.withAuth(s.handleDocumentItem))
 	mux.HandleFunc("/boards", s.withAuth(s.handleBoards))
 	mux.HandleFunc("/calendar/events/", s.withAuth(s.handleCalendarEventItem))
 	mux.HandleFunc("/polls", s.withAuth(s.handlePolls))
@@ -123,10 +124,99 @@ func (s *Server) handleDocuments(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, err.Error())
 			return
 		}
+		s.publishDocumentChanged(r.Context(), companyID, doc.ID, "document.created", userID)
 		writeJSON(w, 201, doc)
 	default:
 		writeErr(w, 405, "method not allowed")
 	}
+}
+
+// handleDocumentItem is GET/PUT/DELETE /documents/:id.
+func (s *Server) handleDocumentItem(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Documents == nil {
+		writeErr(w, 500, "documents not configured")
+		return
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/documents/")
+	if id == "" || strings.Contains(id, "/") {
+		writeErr(w, 404, "not found")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		doc, err := s.Documents.Get(r.Context(), companyID, id)
+		if err != nil {
+			writeErr(w, 404, "not found")
+			return
+		}
+		writeJSON(w, 200, doc)
+	case http.MethodPut:
+		var body struct {
+			Title string `json:"title"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		if err := s.Documents.UpdateTitle(r.Context(), companyID, id, body.Title); err != nil {
+			if err.Error() == "title required" {
+				writeErr(w, 400, err.Error())
+			} else {
+				writeErr(w, 404, "not found")
+			}
+			return
+		}
+		title := strings.TrimSpace(body.Title)
+		if len(title) > 200 {
+			title = title[:200]
+		}
+		s.publishDocumentChanged(r.Context(), companyID, id, "document.updated", userID)
+		writeJSON(w, 200, map[string]any{"ok": true, "title": title})
+	case http.MethodDelete:
+		var creator string
+		if err := s.Auth.Pool.QueryRow(r.Context(),
+			`SELECT created_by FROM documents WHERE id = $1 AND company_id = $2`, id, companyID).Scan(&creator); err != nil {
+			writeErr(w, 404, "not found")
+			return
+		}
+		if creator != userID {
+			var role string
+			if err := s.Auth.Pool.QueryRow(r.Context(),
+				`SELECT role FROM company_members WHERE company_id = $1 AND user_id = $2`, companyID, userID).Scan(&role); err != nil || (role != "owner" && role != "admin") {
+				writeErr(w, 403, "only the creator or an owner can delete")
+				return
+			}
+		}
+		if err := s.Documents.Delete(r.Context(), companyID, id); err != nil {
+			writeErr(w, 404, "not found")
+			return
+		}
+		s.publishDocumentChanged(r.Context(), companyID, id, "document.deleted", userID)
+		writeJSON(w, 200, map[string]any{"ok": true})
+	default:
+		writeErr(w, 405, "method not allowed")
+	}
+}
+
+func (s *Server) publishDocumentChanged(ctx context.Context, companyID, id, kind, actorID string) {
+	if s.Redis == nil {
+		return
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"type": "doc.changed", "kind": kind, "companyId": companyID,
+		"documentId": id, "actorId": actorID,
+	})
+	_ = s.Redis.Publish(ctx, "cumora:docs", string(payload))
 }
 
 // handleBoards is GET (list) + POST (create with default columns).

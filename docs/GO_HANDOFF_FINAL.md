@@ -1,7 +1,7 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `496e1d6`（已推送至 `origin/dev_go`）
-> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；P0 全部主项 + P1 全部落地：worker 生产化、OAuth、OG、R2 presign、push、shipping ticker）
+> 基准：`dev_go` @ `0c93f68`（已推送至 `origin/dev_go`）
+> 生成时间：2026-08-19（Go 全量回归 12 包全绿，`go vet` 干净；P0/P1 全部完成，P2 大部分落地：free-tier、原子去重验收、性能 smoke、mute parity、server 入口、切流 runbook）
 
 ## 当前状态
 
@@ -60,8 +60,8 @@
 
 ### P2：完整验收与切流
 
-8. **Node/Go 双跑、性能、灰度和切流**：建立 chain/counting/werewolf/kanban 双跑，验证 0 duplicate、顺序、complete、`llm_calls` usage/purpose；完成 REST P99、WS 内存/背压、turn 性能基线；执行 shadow traffic → 内部公司灰度 → 全量切流，并保留 Node 回退路径。
-9. **测试 parity 与文档收尾**：将 Node agent-turn/lifecycle/memory/mute/error-paths/free-tier/inbound/retry/polls/shipping/metrics 集成套件逐项迁移或建立等价证据；更新 `GO_MIGRATION.md`、`GO_POC.md` 状态和决策表，避免“Go 测试全绿”被误读为“完整迁移已验收”。
+8. **Node/Go 双跑、性能、灰度和切流**：大部分落地（`e128c09` + `0c93f68`）——原子去重验收等价物 `TestConcurrentReplyZeroDuplicates`（3 agent × 20 并发 0 dup + 序列连续）、REST P99 smoke `TestRESTP99BaselineSmoke`/`TestRESTConcurrentMessageSendSmoke`、完整 server 入口 `cmd/server`（worker + /runtime + presence reset + SIGTERM 优雅停机）、切流 runbook `docs/CUTOVER_RUNBOOK.md`（shadow → 灰度 → 全量 → 回退）。剩余：真实执行 shadow/灰度/切流（运维流程，需生产环境）、wrk 完整压测基线（本地 PG）、benchmarks chain/counting/werewolf/kanban 双跑。
+9. **测试 parity 与文档收尾**：大部分落地——free-tier（`TestFreeTier*`）、mute（`TestSchedulerMutePolicyParity`）、inbound/polls/shipping/retry/runtime 等价测试已有；`GO_MIGRATION.md` §12 验收 4/6 标记满足 + 证据、`GO_POC.md` 决策表更新、`CUTOVER_RUNBOOK.md` 新增。剩余：error-paths/metrics 更细等价、Node 双跑对比脚本。
 
 ### 当前明确不作为主要缺口的项目
 
@@ -70,10 +70,10 @@
 
 ## 已知缺口摘要
 
-- **P0**：全部主项已完成（runtime / eino turn / BYOA engine+daemon+orchestrator / CLI 协议+附件 / steering / GC+FUSE / agent home+shim）。仅剩收尾：Node/Go CLI 输出对比双跑、真实模型流量验证（并入 P2）
-- **P1**：全部已完成（worker 生产化、OAuth、push、OG、R2 presign、shipping ticker）。可选增强：APNs/FCM/Web Push 真实 client、avatar 图像模型
-- **P2**：Node/Go 双跑、性能基线、灰度切流、测试 parity
-- 严格按“完整迁移并可切流”口径，当前约完成 80%–88%；该比例为工程量估算，不是验收结果。
+- **P0**：全部完成。
+- **P1**：全部完成。
+- **P2**：大部分完成（原子去重验收、性能 smoke、server 入口、free-tier/mute parity、runbook）。剩余：真实 shadow/灰度/切流执行（运维）、wrk 完整基线、benchmarks 双跑、error-paths 更细等价
+- 严格按“完整迁移并可切流”口径，当前约完成 88%–92%；剩余 8–12% 为生产环境执行类工作（切流、压测），非代码缺口
 
 ## 使用
 

@@ -130,14 +130,58 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 		return CliResult{Text: "reply <conversationId> <body>", ExitCode: 1}, nil
 	}
 	convoID := args[0]
-	// --file <path> reads the body from the agent workspace.
-	body := strings.Join(args[1:], " ")
+	// Body = positional args only; every known flag + its value is
+	// stripped (parseArgs parity — flags never leak into the message).
+	body := strings.Join(stripReplyFlags(args[1:]), " ")
 	if f := flagValue(args, "--file"); f != "" {
 		b, err := env.Store.WorkspaceRead(ctx, env.AgentID, f)
 		if err != nil {
 			return CliResult{Text: "read file: " + err.Error(), ExitCode: 1}, nil
 		}
 		body = b
+	}
+	// Attachment in three local flavors (--generate-image is a
+	// documented 503 — no image model on the Go tier yet):
+	//   --attach <url> [--attach-name <name>]
+	//   --attach-text <filename> <content>
+	//   --attach-bytes <filename> --bytes-b64 <b64> [--bytes-mime <mime>]
+	var attachment map[string]any
+	switch {
+	case flagValue(args, "--generate-image") != "":
+		return CliResult{Text: "image generation not configured on this host", ExitCode: 1}, nil
+	case flagValue(args, "--attach-text") != "":
+		filename := flagValue(args, "--attach-text")
+		content := flagValue(args, "--attach-text-content")
+		if content == "" {
+			content = body
+			body = ""
+		}
+		if filename == "" || content == "" {
+			return CliResult{Text: "--attach-text requires a filename and content", ExitCode: 1}, nil
+		}
+		attachment = map[string]any{"url": "", "name": filename, "kind": "file", "text": content}
+	case flagValue(args, "--attach-bytes") != "":
+		filename := flagValue(args, "--attach-bytes")
+		b64 := flagValue(args, "--bytes-b64")
+		if filename == "" || b64 == "" {
+			return CliResult{Text: `--attach-bytes requires a filename and --bytes-b64 "<base64>"`, ExitCode: 1}, nil
+		}
+		att := map[string]any{"url": "", "name": filename, "kind": "file", "bytesB64": b64}
+		if m := flagValue(args, "--bytes-mime"); m != "" {
+			att["mime"] = strings.ToLower(m)
+		}
+		attachment = att
+	case flagValue(args, "--attach") != "":
+		url := flagValue(args, "--attach")
+		name := flagValue(args, "--attach-name")
+		if name == "" {
+			parts := strings.Split(url, "/")
+			name = parts[len(parts)-1]
+			if name == "" {
+				name = "attachment"
+			}
+		}
+		attachment = map[string]any{"url": url, "name": name, "kind": "img"}
 	}
 	flags := ReplyFlags{}
 	for _, a := range args {
@@ -148,7 +192,7 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 			flags.Continue = true
 		}
 	}
-	res, err := Reply(ctx, env.Store, env.Redis, env.AgentID, convoID, body, flags)
+	res, err := ReplyWithAttachment(ctx, env.Store, env.Redis, env.AgentID, convoID, body, flags, attachment)
 	if err != nil {
 		return CliResult{Text: err.Error(), ExitCode: 1}, nil
 	}
@@ -295,6 +339,38 @@ func cliWorkspace(ctx context.Context, env *CliEnv, args []string) (CliResult, e
 	default:
 		return CliResult{Text: "unknown workspace subcommand " + args[0], ExitCode: 1}, nil
 	}
+}
+
+// replyFlagsWithValue are flags that consume the NEXT arg; standalone
+// flags are dropped alone.
+var replyValueFlags = []string{"--quote", "-q", "--file", "--attach", "--attach-name", "--attach-text", "--attach-text-content", "--attach-bytes", "--bytes-b64", "--bytes-mime", "--generate-image", "--size"}
+var replyStandaloneFlags = []string{"--send-anyway", "--continue", "--also"}
+
+// stripReplyFlags removes known reply flags + their values from the
+// positional args (cli.ts parseArgs parity).
+func stripReplyFlags(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if hasString(replyValueFlags, a) {
+			i++ // skip the flag's value
+			continue
+		}
+		if hasString(replyStandaloneFlags, a) || strings.HasPrefix(a, "--") {
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func hasString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 func first(a []string) string {

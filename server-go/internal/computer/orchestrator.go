@@ -35,6 +35,9 @@ type Orchestrator struct {
 	mu            sync.Mutex
 	inFlight      map[string]*orchestrationCall
 	closed        bool
+	// Fuse gates spawn admission (0.90 threshold + spawn bump). When
+	// nil, admission is skipped (tests / local mode).
+	Fuse *FuseSampler
 }
 
 func NewOrchestrator(runner KubectlRunner, maxConcurrent int, timeout time.Duration) *Orchestrator {
@@ -78,7 +81,28 @@ func (o *Orchestrator) EnsurePod(ctx context.Context, key string, manifest []byt
 	o.inFlight[key] = call
 	o.mu.Unlock()
 
+	// FUSE admission gate (orchestrator.ts parity): REFUSE rather than
+	// apply when the cluster is near saturation — pending wakes survive
+	// in the inbox, blowing past the cap leaves pods stuck in
+	// FailedScheduling for tens of minutes.
+	if o.Fuse != nil {
+		u := o.Fuse.Sample(ctx)
+		if !o.Fuse.AdmissionAllowed(u) {
+			o.mu.Lock()
+			delete(o.inFlight, key)
+			close(call.done)
+			o.mu.Unlock()
+			call.err = fmt.Errorf("fuse admission refused (used=%d cap=%d ratio=%.0f%%)", u.Used, u.Cap, u.Ratio*100)
+			return call.err
+		}
+	}
+
 	call.err = o.apply(ctx, manifest)
+	// Successful spawn bumps the cached used so back-to-back ensures
+	// within the 10s TTL see the increment without a refresh.
+	if call.err == nil && o.Fuse != nil {
+		o.Fuse.BumpUsed()
+	}
 	o.mu.Lock()
 	delete(o.inFlight, key)
 	close(call.done)

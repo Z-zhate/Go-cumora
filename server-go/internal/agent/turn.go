@@ -122,6 +122,13 @@ func (s *Store) MemberCount(ctx context.Context, convoID string) (int, error) {
 // last peer text message is re-checked verbatim; on a match the
 // transaction rolls back and returns ErrVerbatimDuplicate.
 func (s *Store) SendMessage(ctx context.Context, convoID, authorID, body string) (int64, error) {
+	return s.SendMessageWithAttachment(ctx, convoID, authorID, body, nil)
+}
+
+// SendMessageWithAttachment is SendMessage plus an optional attachment
+// JSONB payload (cli.ts reply --attach/--attach-text/--attach-bytes
+// parity).
+func (s *Store) SendMessageWithAttachment(ctx context.Context, convoID, authorID, body string, attachment map[string]any) (int64, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -157,10 +164,14 @@ func (s *Store) SendMessage(ctx context.Context, convoID, authorID, body string)
 		}
 	}
 
+	var attJSON any
+	if attachment != nil {
+		attJSON, _ = json.Marshal(attachment)
+	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence)
-		VALUES ($1,$2,$3,'text',$4,$5)`,
-		newID("m"), convoID, authorID, body, seq)
+		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, attachment)
+		VALUES ($1,$2,$3,'text',$4,$5,$6::jsonb)`,
+		newID("m"), convoID, authorID, body, seq, attJSON)
 	if err != nil {
 		return 0, fmt.Errorf("insert message: %w", err)
 	}

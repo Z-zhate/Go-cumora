@@ -46,6 +46,12 @@ const MonologueWindow = 10 * time.Minute
 // conversations auto-promote to a real outbound email (cli.ts:1536
 // email branch) instead of a plain chat message.
 func Reply(ctx context.Context, s *Store, r RedisAccess, me, convoID, body string, flags ReplyFlags) (*ReplyResult, error) {
+	return ReplyWithAttachment(ctx, s, r, me, convoID, body, flags, nil)
+}
+
+// ReplyWithAttachment is Reply plus an optional attachment payload
+// (cli.ts reply --attach* parity).
+func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convoID, body string, flags ReplyFlags, attachment map[string]any) (*ReplyResult, error) {
 	// Email promotion: reply in a kind='email' conversation goes out as
 	// an actual email (the external recipient never sees a chat bubble).
 	if kind, err := s.ConversationKind(ctx, convoID); err == nil && kind == "email" {
@@ -130,7 +136,7 @@ func Reply(ctx context.Context, s *Store, r RedisAccess, me, convoID, body strin
 
 	// Gate ③ (authoritative, atomic): sequence claim + in-tx verbatim
 	// re-check. --send-anyway / --continue never bypass it.
-	seq, err := s.SendMessage(ctx, convoID, me, body)
+	seq, err := s.SendMessageWithAttachment(ctx, convoID, me, body, attachment)
 	if err != nil {
 		var dup ErrVerbatimDuplicate
 		if errors.As(err, &dup) {

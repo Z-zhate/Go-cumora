@@ -176,3 +176,58 @@ func TestCLIUnifiedDispatch(t *testing.T) {
 	}
 	t.Logf("CLI unified dispatch OK: workspace/doc/memory/dm/reply/poll all passed")
 }
+
+// TestCLIReplyAttachmentFlavors covers the reply attachment surface:
+// --attach URL (img), --attach-text (file + body consumed), and the
+// --generate-image 503. The attachment JSONB lands on the message row.
+func TestCLIReplyAttachmentFlavors(t *testing.T) {
+	env, pool, ctx, convoID, _ := cliTestEnv(t)
+	run := func(argv ...string) CliResult {
+		t.Helper()
+		res, err := RunCLI(ctx, env, argv)
+		if err != nil {
+			t.Fatalf("RunCLI %v: %v", argv, err)
+		}
+		return res
+	}
+	// Advance seen baseline so replies aren't HELD.
+	_, _ = Inbox(ctx, env.Store, env.AgentID, convoID, false)
+
+	// --attach <url> → img attachment JSONB.
+	if res := run("reply", convoID, "see this", "--attach", "https://x.test/pic.png"); res.ExitCode != 0 {
+		t.Fatalf("attach url: %+v", res)
+	}
+	var attRaw []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT attachment FROM messages
+		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'
+		 ORDER BY sequence DESC LIMIT 1`, convoID, env.AgentID).Scan(&attRaw); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(attRaw), `"img"`) || !strings.Contains(string(attRaw), "pic.png") {
+		t.Fatalf("attachment: %s", attRaw)
+	}
+
+	// --attach-text <name> <content> → body consumed, file attachment.
+	res2 := run("reply", convoID, "file body here", "--attach-text", "report.txt")
+	t.Logf("attach-text response: %+v", res2)
+	if res2.ExitCode != 0 {
+		t.Fatalf("attach-text: %+v", res2)
+	}
+	var att2 []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT attachment FROM messages
+		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'
+		 ORDER BY sequence DESC LIMIT 1`, convoID, env.AgentID).Scan(&att2); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(att2), `"file"`) || !strings.Contains(string(att2), "report.txt") {
+		t.Fatalf("attach-text: %s", att2)
+	}
+
+	// --generate-image → 503 (no image model on the Go tier).
+	if res := run("reply", convoID, "gen", "--generate-image", "a cat"); res.ExitCode != 1 || !strings.Contains(res.Text, "not configured") {
+		t.Fatalf("generate-image: %+v", res)
+	}
+	t.Log("CLI attachment flavors OK: --attach/--attach-text/--generate-image")
+}

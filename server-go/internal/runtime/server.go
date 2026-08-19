@@ -17,6 +17,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // Claims is the JWT payload shape (parity with AgentRuntimeClaims).
@@ -110,7 +112,100 @@ func VerifyAgentToken(secret, token string) (*Claims, error) {
 // Store is the DB surface the endpoints need (satisfied by agent.Store).
 type Store interface {
 	LoadInbox(ctx context.Context, convoID string, limit int) ([]any, error)
+	LoadAgentInbox(ctx context.Context, agentID string) ([]InboxWire, error)
 	CreateRun(ctx context.Context, agentID, convoID, companyID string) (string, error)
+	LoadPersona(ctx context.Context, agentID string) (*PersonaWire, error)
+	ConversationCompanyID(ctx context.Context, convoID string) (string, error)
+	IsConversationMember(ctx context.Context, convoID, agentID, companyID string) (bool, error)
+	LoadAgentContext(ctx context.Context, convoIDs []string) ([]ContextWire, error)
+	RecordAgentEvent(ctx context.Context, runID, agentID, companyID, kind, level, title string, data map[string]any, stage string) error
+	TouchAgentRun(ctx context.Context, runID string) error
+	FinishAgentRun(ctx context.Context, runID, status, summary, errorMsg string, toolCallCount, tokenCount int, model string) error
+	SetParticipantStatus(ctx context.Context, agentID, status string) error
+	MarkConversationRead(ctx context.Context, agentID, convoID, upToMessageID string) error
+	PostSystemNotice(ctx context.Context, convoID, companyID, agentID, noticeKind, text, dedupeKey string, dedupeTTL time.Duration) (bool, error)
+	LoadAgentMemory(ctx context.Context, agentID, queryText string, limit int) ([]MemoryWire, error)
+	LoadClimate(ctx context.Context, agentID string) ([]ClimateWire, error)
+	LoadFaces(ctx context.Context, participantIDs []string) ([]FaceWire, error)
+	SkillFiles(ctx context.Context, agentID string) ([]SkillWire, error)
+	AgentCompany(ctx context.Context, agentID string) (string, error)
+	AgentStatuses(ctx context.Context, companyID string) ([]StatusWire, error)
+}
+
+// PersonaWire mirrors agent.PersonaRow.
+type PersonaWire struct {
+	ID        string  `json:"id"`
+	CompanyID string  `json:"companyId"`
+	Name      string  `json:"name"`
+	Role      *string `json:"role"`
+	Status    string  `json:"status"`
+}
+
+// InboxWire is one unread inbox row (triage payload surface).
+type InboxWire struct {
+	ID             string `json:"id"`
+	ConversationID string `json:"conversation_id"`
+	AuthorID       string `json:"author_id"`
+	AuthorName     string `json:"author_name"`
+	Body           string `json:"body"`
+	Kind           string `json:"kind"`
+	Sequence       int64  `json:"sequence"`
+}
+
+// ContextWire mirrors agent.ContextRow.
+type ContextWire struct {
+	ConversationID string         `json:"conversation_id"`
+	Messages       []MessageWire  `json:"messages"`
+}
+
+// MessageWire is the wire message slice used by context.
+type MessageWire struct {
+	ID       string `json:"id"`
+	Sequence int64  `json:"sequence"`
+	AuthorID string `json:"author_id"`
+	Body     string `json:"body"`
+	Kind     string `json:"kind"`
+}
+
+// MemoryWire is one memory row (memory/query).
+type MemoryWire struct {
+	ID        string `json:"id"`
+	About     string `json:"about"`
+	Kind      string `json:"kind"`
+	Body      string `json:"body"`
+	CreatedAt any    `json:"created_at"`
+}
+
+// ClimateWire is one agent_climate row.
+type ClimateWire struct {
+	AboutID   string `json:"about_id"`
+	Affinity  float64 `json:"affinity"`
+	Trust     float64 `json:"trust"`
+	LastNote  string `json:"last_note"`
+	UpdatedAt any    `json:"updated_at"`
+}
+
+// FaceWire is one participant portrait row.
+type FaceWire struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Role      *string `json:"role"`
+	AvatarURL *string `json:"avatar_url"`
+}
+
+// SkillWire is one SKILL.md row.
+type SkillWire struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Path        string `json:"path"`
+}
+
+// StatusWire is one roster row.
+type StatusWire struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Kind   string `json:"kind"`
 }
 
 // Ledger records llm_calls rows (satisfied by agent.Ledger via the
@@ -143,16 +238,106 @@ type Server struct {
 	Secret string
 	Store  Store
 	Ledger Ledger
+	CLI    CliRunner
+	Work   WorkOps
+	Triage TriageOps
+	// Redis powers the wake-stream SSE, thinking claims, worklog, busy
+	// heartbeat, typing, and seen/compose-anchor paths (satisfied by
+	// *infra.Redis). Optional: when nil those endpoints return 503.
+	Redis RedisOps
 	// Now is injectable for token-expiry tests.
 	Now func() time.Time
+}
+
+// RedisOps is the Redis surface the runtime endpoints need (satisfied
+// by *infra.Redis).
+type RedisOps interface {
+	Publish(ctx context.Context, channel, payload string) error
+	Set(ctx context.Context, key, value string, ttl time.Duration) error
+	Get(ctx context.Context, key string) (string, error)
+	Del(ctx context.Context, keys ...string) error
+	Expire(ctx context.Context, key string, ttl time.Duration) error
+	Claim(ctx context.Context, key string, ttl time.Duration) bool
+	ZAddNX(ctx context.Context, key string, score float64, member string) (bool, error)
+	ZRem(ctx context.Context, key, member string) (int64, error)
+	ZRangeWithScores(ctx context.Context, key string) ([]redis.Z, error)
+	HSetNX(ctx context.Context, key, field, value string) (bool, error)
+	HGetAll(ctx context.Context, key string) (map[string]string, error)
+	RecordSeen(ctx context.Context, agentID, convoID string, seq int64)
+	GetSeen(ctx context.Context, agentID, convoID string) int64
+	RecordComposeAnchor(ctx context.Context, agentID, convoID string, tsMs int64)
+	GetComposeAnchor(ctx context.Context, agentID, convoID string) int64
+	ClearComposeAnchor(ctx context.Context, agentID, convoID string)
+	ConsumeTurnToken(ctx context.Context, agentID string, perMin int64) bool
+	Subscribe(ctx context.Context, channels ...string) *redis.PubSub
+}
+
+// CliRunner executes a cumora subcommand for the pinned agent (the
+// cloud-side action surface). Satisfied by the StoreAdapter.
+type CliRunner interface {
+	RunCli(ctx context.Context, agentID string, argv []string) (CliResult, error)
+}
+
+// WorkOps covers the anti-duplicate-work claims (satisfied by the
+// StoreAdapter delegating to agent.ClaimWork/ReleaseWork).
+type WorkOps interface {
+	ClaimWork(ctx context.Context, scopeKey, agentID, taskType, subject string, ttl time.Duration) (WorkClaimResult, error)
+	ReleaseWork(ctx context.Context, scopeKey, agentID, taskType, subject string)
+}
+
+// WorkClaimResult mirrors agent.ClaimWorkResult.
+type WorkClaimResult struct {
+	Accepted bool
+	Existing *WorklogWire
+}
+
+// WorklogWire mirrors agent.WorklogEntry.
+type WorklogWire struct {
+	AgentID   string `json:"agentId"`
+	TaskType  string `json:"taskType"`
+	Subject   string `json:"subject"`
+	StartedAt int64  `json:"startedAt"`
+}
+
+// TriageOps records one BYOA triage (agent_triages parity).
+type TriageOps interface {
+	RecordTriage(ctx context.Context, agentID, companyID, source, model string, actionable bool, reason string) error
 }
 
 // Handler builds the mux.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/runtime/wake-stream", s.withAgent(s.handleWakeStream))
+	mux.HandleFunc("/runtime/cli", s.withAgent(s.handleCli))
+	mux.HandleFunc("/runtime/persona", s.withAgent(s.handlePersona))
+	mux.HandleFunc("/runtime/conversation/company-id", s.withAgent(s.handleConversationCompanyID))
 	mux.HandleFunc("/runtime/inbox", s.withAgent(s.handleInbox))
+	mux.HandleFunc("/runtime/inbox-triage/payload", s.withAgent(s.handleInboxTriagePayload))
+	mux.HandleFunc("/runtime/agenda", s.withAgent(s.handleAgenda))
+	mux.HandleFunc("/runtime/memory/query", s.withAgent(s.handleMemoryQuery))
+	mux.HandleFunc("/runtime/context", s.withAgent(s.handleContext))
+	mux.HandleFunc("/runtime/climate", s.withAgent(s.handleClimate))
+	mux.HandleFunc("/runtime/skills", s.withAgent(s.handleSkills))
+	mux.HandleFunc("/runtime/faces", s.withAgent(s.handleFaces))
+	mux.HandleFunc("/runtime/roster", s.withAgent(s.handleRoster))
+	mux.HandleFunc("/runtime/status/heartbeat", s.withAgent(s.handleStatusHeartbeat))
+	mux.HandleFunc("/runtime/status", s.withAgent(s.handleStatus))
+	mux.HandleFunc("/runtime/typing", s.withAgent(s.handleTyping))
 	mux.HandleFunc("/runtime/runs", s.withAgent(s.handleRuns))
+	mux.HandleFunc("/runtime/events", s.withAgent(s.handleEvents))
+	mux.HandleFunc("/runtime/triage", s.withAgent(s.handleTriage))
 	mux.HandleFunc("/runtime/llm-calls", s.withAgent(s.handleLlmCalls))
+	mux.HandleFunc("/runtime/runs/", s.withAgent(s.handleRunSubroutes))
+	mux.HandleFunc("/runtime/busy/heartbeat", s.withAgent(s.handleBusyHeartbeat))
+	mux.HandleFunc("/runtime/busy/clear", s.withAgent(s.handleBusyClear))
+	mux.HandleFunc("/runtime/thinking/mark", s.withAgent(s.handleThinkingMark))
+	mux.HandleFunc("/runtime/thinking/unmark", s.withAgent(s.handleThinkingUnmark))
+	mux.HandleFunc("/runtime/thinking/peek", s.withAgent(s.handleThinkingPeek))
+	mux.HandleFunc("/runtime/worklog/claim", s.withAgent(s.handleWorklogClaim))
+	mux.HandleFunc("/runtime/worklog/release", s.withAgent(s.handleWorklogRelease))
+	mux.HandleFunc("/runtime/worklog/peek", s.withAgent(s.handleWorklogPeek))
+	mux.HandleFunc("/runtime/conversation/mark-read", s.withAgent(s.handleConversationMarkRead))
+	mux.HandleFunc("/runtime/notices", s.withAgent(s.handleNotices))
 	return mux
 }
 
@@ -182,22 +367,7 @@ func claimsFrom(ctx context.Context) *Claims {
 	return c
 }
 
-// handleInbox returns the conversation inbox and advances the seen
-// cursor ("shown ⇒ seen", same as the Node /runtime/inbox).
-func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
-	convoID := r.URL.Query().Get("conversationId")
-	if convoID == "" {
-		writeErr(w, 400, "conversationId required")
-		return
-	}
-	rows, err := s.Store.LoadInbox(r.Context(), convoID, 50)
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
-	writeJSON(w, 200, map[string]any{"messages": rows, "agentId": claimsFrom(r.Context()).Sub})
-}
-
+// handleRuns creates the run row (createRun parity).
 func (s *Server) handleRuns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeErr(w, 405, "method not allowed")

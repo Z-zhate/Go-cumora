@@ -100,6 +100,43 @@ func (r *Redis) ZRem(ctx context.Context, key, member string) (int64, error) {
 	return r.rdb.ZRem(ctx, key, member).Result()
 }
 
+// ZAddNX adds member with score only if absent (the thinking-claim's
+// atomic acceptance gate — ZADD ... NX). Returns true when added.
+func (r *Redis) ZAddNX(ctx context.Context, key string, score float64, member string) (bool, error) {
+	added, err := r.rdb.ZAddNX(ctx, key, redis.Z{Score: score, Member: member}).Result()
+	if err != nil {
+		return false, err
+	}
+	return added == 1, nil
+}
+
+// ZRangeWithScores returns members with their scores (ascending by
+// score); used by thinking/peek (ZRANGE 0 -1 WITHSCORES).
+func (r *Redis) ZRangeWithScores(ctx context.Context, key string) ([]redis.Z, error) {
+	return r.rdb.ZRangeWithScores(ctx, key, 0, -1).Result()
+}
+
+// HGetAll returns every field/value of a hash (worklog peek).
+func (r *Redis) HGetAll(ctx context.Context, key string) (map[string]string, error) {
+	return r.rdb.HGetAll(ctx, key).Result()
+}
+
+// BLPop blocks up to timeout for a value on the first non-empty list;
+// returns (key, value) or ("", nil) when the context is cancelled.
+func (r *Redis) BLPop(ctx context.Context, key string, timeout time.Duration) (string, string, error) {
+	res, err := r.rdb.BLPop(ctx, timeout, key).Result()
+	if err != nil {
+		if errors.Is(err, redis.Nil) || errors.Is(err, context.Canceled) {
+			return "", "", nil
+		}
+		return "", "", err
+	}
+	if len(res) != 2 {
+		return "", "", nil
+	}
+	return res[0], res[1], nil
+}
+
 func (r *Redis) HSet(ctx context.Context, key, field, value string) error {
 	return r.rdb.HSet(ctx, key, field, value).Err()
 }

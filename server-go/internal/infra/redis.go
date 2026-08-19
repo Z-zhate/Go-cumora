@@ -62,6 +62,11 @@ func New(opts *redis.Options) *Redis {
 	return &Redis{rdb: redis.NewClient(opts)}
 }
 
+// Close releases the underlying client.
+func (r *Redis) Close() error {
+	return r.rdb.Close()
+}
+
 // --- seen cursor (cumora:seen:<agent>:<convo>) ---------------------------
 
 func seenKey(agentID, convoID string) string {

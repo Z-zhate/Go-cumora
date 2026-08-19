@@ -169,6 +169,46 @@ func (s *Store) SendMessage(ctx context.Context, convoID, authorID, body string)
 	return seq, nil
 }
 
+// PeerMessagesAfter returns peer text messages with seq > baseline,
+// ascending — gate ①'s "what haven't I been shown" query.
+func (s *Store) PeerMessagesAfter(ctx context.Context, convoID, me string, baseline int64, limit int) ([]InboxRow, error) {
+	rows, err := s.Pool.Query(ctx, `
+		SELECT sequence, author_id, body, kind FROM messages
+		 WHERE conversation_id = $1 AND author_id <> $2 AND kind = 'text'
+		   AND sequence > $3
+		 ORDER BY sequence ASC LIMIT $4`, convoID, me, baseline, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []InboxRow
+	for rows.Next() {
+		var r InboxRow
+		if err := rows.Scan(&r.Sequence, &r.AuthorID, &r.Body, &r.Kind); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// LastPeerText returns the most recent peer text message (nil when the
+// peer has never posted text) — gates ② and ③.
+func (s *Store) LastPeerText(ctx context.Context, convoID, me string) (*InboxRow, error) {
+	var r InboxRow
+	err := s.Pool.QueryRow(ctx, `
+		SELECT sequence, author_id, body, kind FROM messages
+		 WHERE conversation_id = $1 AND author_id <> $2 AND kind = 'text'
+		 ORDER BY sequence DESC LIMIT 1`, convoID, me).Scan(&r.Sequence, &r.AuthorID, &r.Body, &r.Kind)
+	if err != nil {
+		if err.Error() == "no rows in result set" {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &r, nil
+}
+
 // ErrVerbatimDuplicate mirrors the HELD-on-verbatim outcome (gate ③).
 type ErrVerbatimDuplicate struct {
 	PeerSeq int64

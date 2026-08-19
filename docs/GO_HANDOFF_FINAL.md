@@ -1,7 +1,7 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `b95c554`（已推送至 `origin/dev_go`）
-> 生成时间：2026-08-19T08:33+08:00（Go 全量回归 11 包全绿，`go vet` 干净；`server.go` 路由回归已修复，`POST /webhooks/email/inbound` HMAC 门禁已落地）
+> 基准：`dev_go` @ `9ca6ed8`（已推送至 `origin/dev_go`）
+> 生成时间：2026-08-19T08:33+08:00（Go 全量回归 11 包全绿，`go vet` 干净；`server.go` 路由回归已修复，`POST /webhooks/email/inbound` HMAC 门禁已落地，基线已同步至 `9ca6ed8`）
 
 ## 当前状态
 

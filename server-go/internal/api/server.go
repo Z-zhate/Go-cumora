@@ -25,17 +25,17 @@ const userKey ctxKey = 0
 
 // Server is the REST server.
 type Server struct {
-	Auth    *Store
-	Agent   *agent.Store
-	Convos  *ConversationStore
-	Messages *MessageStore
+	Auth         *Store
+	Agent        *agent.Store
+	Convos       *ConversationStore
+	Messages     *MessageStore
 	Participants *ParticipantStore
-	Documents   *DocumentStore
-	Boards      *BoardStore
-	Calendar    *CalendarStore
-	Reactions   *ReactionStore
-	EmailDomain string
-	Redis       agent.RedisAccess
+	Documents    *DocumentStore
+	Boards       *BoardStore
+	Calendar     *CalendarStore
+	Reactions    *ReactionStore
+	EmailDomain  string
+	Redis        agent.RedisAccess
 }
 
 // Handler builds the mux.
@@ -45,9 +45,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/participants", s.withAuth(s.handleParticipants))
 	mux.HandleFunc("/documents", s.withAuth(s.handleDocuments))
 	mux.HandleFunc("/boards", s.withAuth(s.handleBoards))
-	mux.HandleFunc("/boards/", s.withAuth(s.handleBoardItem))
-	mux.HandleFunc("/calendar/events", s.withAuth(s.handleCalendarEvents))
 	mux.HandleFunc("/calendar/events/", s.withAuth(s.handleCalendarEventItem))
+	mux.HandleFunc("/polls", s.withAuth(s.handlePolls))
+	mux.HandleFunc("/polls/", s.withAuth(s.handlePolls))
 	mux.HandleFunc("/messages/", s.withAuth(s.handleMessageItem))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))

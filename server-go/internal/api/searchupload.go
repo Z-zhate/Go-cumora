@@ -239,6 +239,42 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"url": "/uploads/" + key, "key": key, "name": b.Name, "mime": b.Mime, "size": len(data), "kind": rule.kind})
 }
+func (s *Server) handleUploadPresign(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+	// Local mode advertises presignSupported=false via capabilities — the
+	// client already knows to use base64. Stay explicit so a stale client
+	// doesn't spin on a 500.
+	writeErr(w, 501, "presign not available in local mode \u2014 POST /uploads instead")
+}
+
+func (s *Server) handleUploadRefreshURL(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+	var b struct {
+		URL string `json:"url"`
+		Key string `json:"key"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil { writeErr(w, 400, "invalid body"); return }
+	b.URL = strings.TrimSpace(b.URL)
+	b.Key = strings.TrimSpace(b.Key)
+	key := strings.TrimSpace(b.Key)
+	if key == "" && b.URL != "" {
+		// Best-effort extract /uploads/<key> from the public URL.
+		if idx := strings.Index(b.URL, "/uploads/"); idx >= 0 {
+			key = strings.TrimSpace(b.URL[idx+len("/uploads/"):])
+		}
+	}
+	if key == "" || strings.Contains(key, "/") || strings.Contains(key, "..") {
+		writeErr(w, 400, "not a Cumora storage URL")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"key": key, "url": "/uploads/" + key})
+}
 func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimPrefix(r.URL.Path, "/uploads/")
 	if key == "" || strings.Contains(key, "/") || strings.Contains(key, "..") || strings.ContainsAny(key, "\\\x00") {

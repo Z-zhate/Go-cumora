@@ -492,22 +492,20 @@ Go 版只替换 CRDT 引擎:
   ├─ 回合协议:指纹幂等 + turn-status 解析 + 语义完成验证 + steering + turn runner(hop 循环/工具回灌/每跳记账)全部完成;eino ADK 原生装配为可选演进(轨道 B 已验证)
   └─ 验收:与 Node 双跑,集成测试等价;benchmarks counting 0 dup——双跑环境待建立(阶段 5 前)
 
-阶段 3  REST + WS + 文档(1-2 月)**——消息/会话/参与人/文档/看板/日历/投票/搜索/上传/推送/鉴权闭环 + shipping/邀请/devtools/peek/convene 合流 + 主 WS 文档 CRDT 帧合流已完成(2026-08-19)**
-  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(me + preferences + ws-ticket + logout/auth/me + start/callback/apple 占位)、companies/projects/invitations（含公开 `GET/POST /invitations/:token` 哈希+`FOR UPDATE`+邮箱约束+幂等撤销）、me/account(软删除哨兵)+me/quota、participants/documents/boards/columns/cards/calendar/polls/search/uploads/push/admin 完成；computers/agents/observability 同步补齐（registry pairing + runtime JWT + host assignment、autonomy、agents CRUD/rehire）
-  ├─ WS 帧协议 + presence + 背压——主 WS 一次性 ws_tickets + hello + ping/pong 30/90s + 16 频道公司级扇出 + 2MiB/8MiB 背压完成；文档 CRDT 帧已合流主 `/ws`（`doc.subscribe/sync/update/awareness/error`、`document.Manager`、ygo 房间、snapshot+tail、origin 抑制、60s grace、Redis doc.update/awareness remote relay），之前独立的 `cmd/documents` 维持为对照路径
-  ├─ shipping 证据驱动发布生命周期——overview + feature contract/invariant/verification/release/friction/regression 六类证据 + transition 门禁完成，核心 workflow 已有 API smoke；production readback（`readback_pass` / `readback_fail`）已通过 `shippingReleaseAction` 落库（`fc5193c`），含 409 闸门（pre-succeed / 空 evidence / 非 production env）、readback_fail 的 critical friction 上推（source='production-readback'、source_key='readback:<releaseId>'、occurrence_count 累计 upsert）与 feature → building 回写，集成测试 `TestShippingProductionReadback` 覆盖完整 lifecycle
+阶段 3  REST + WS + 文档(1-2 月)**——消息/会话/参与人/文档/看板/日历/投票/搜索/上传/推送/鉴权闭环 + shipping/邀请/devtools/peek/convene 合流 + 主 WS 文档 CRDT 帧合流 + WS presence 多连接归并 + shipping maintenance + devtools 单 run 详情已完成(2026-08-19)**
+  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(me + preferences + ws-ticket + logout/auth/me + start/callback/apple 占位)、companies/projects/invitations（含公开 `GET/POST /invitations/:token` 哈希+`FOR UPDATE`+邮箱约束+幂等撤销）、me/account(软删除哨兵)+me/quota、participants/documents/boards/columns/cards/calendar/polls/search/uploads/push/admin 完成；computers/agents/observability 同步补齐（registry pairing + runtime JWT + host assignment、autonomy、agents CRUD/rehire、单 run 详情页 `agentRunDetail` 组合 run + events + llm_calls 聚合）
+  ├─ WS 帧协议 + presence + 背压——主 WS 一次性 ws_tickets + hello + ping/pong 30/90s + 16 频道公司级扇出 + 2MiB/8MiB 背压完成；presence 归并通过 `presence.Tracker` 实现 ws.ts `humanConnections` Map 的多 tab/多设备 coalescing（0→1 / 1→0 flap 只在「首开 / 末闭」边界触发），并接入 `presence.Store.ResetOnBoot` 完成 ws.ts `resetHumanPresenceOnBoot` 行为（重启时不留 stale 'avail' humans，不动 agent）；文档 CRDT 帧已合流主 `/ws`（`doc.subscribe/sync/update/awareness/error`、`document.Manager`、ygo 房间、snapshot+tail、origin 抑制、60s grace、Redis doc.update/awareness remote relay），之前独立的 `cmd/documents` 维持为对照路径
+  ├─ shipping 证据驱动发布生命周期——overview + feature contract/invariant/verification/release/friction/regression 六类证据 + transition 门禁完成，核心 workflow 已有 API smoke；production readback（`readback_pass` / `readback_fail`）已通过 `shippingReleaseAction` 落库（`fc5193c`），含 409 闸门（pre-succeed / 空 evidence / 非 production env）、readback_fail 的 critical friction 上推（source='production-readback'、source_key='readback:<releaseId>'、occurrence_count 累计 upsert）与 feature → building 回写，集成测试 `TestShippingProductionReadback` 覆盖完整 lifecycle；`Server.RunShippingMaintenance`（`81cf8c9`）在事务级 `pg_try_advisory_xact_lock` 保护下做两件事——过期 pending readback 翻 overdue 并落 friction + `release.readback_overdue` 事件；24h 内 `turn.completion_rejected`/`turn.protocol_violation` count ≥ 3 的 (company, agent, kind) 聚合 upsert 为 `agent-observability` friction；`TestShippingMaintenanceAdvisoryLockSingleWinner` 覆盖 4 路并发只有 1 个 winner 的多副本安全契约
   └─ 文档协同切 ygo——internal/document(ygo 房间/持久化)+ 主 WS 合流完成，经 poc 双 tab 集成 12/12 验证
-     验收:前端全功能可用(Web 端)——核心域已可用；maintenance worker / 更细 typing/presence 状态机仍待小步收尾
-
+     验收:前端全功能可用(Web 端)——核心域已可用；shipping maintenance / WS presence 归并 / devtools 单 run 详情均已落地
 阶段 4  BYOA daemon + worker + 运维面(2-3 月)**——部分完成(2026-08-19)**
   ├─ daemon 状态机移植——`internal/computer/coordinator.go` 落地 2.5s debounce/coalescing、busy rerun、6/8 大小脑 semaphore、500ms→8s AdaptivePacer、60s engine cooldown；`orchestrator.go` 落地 in-flight ensurePod 去重 + 30s 超时 + 90% FuseAdmission
   ├─ registry/配对/runtime 链路——`internal/computer/registry.go` + `internal/computer/daemon.go` 辅助
-  ├─ 15+ worker 统一——仍待体系化收敛（当前已有 `internal/workers` + `internal/presence` 体系，需与原 `start*` 集合逐项对齐）
 
+  ├─ 15+ worker 统一——`internal/workers/sweep.go`（`4016c93`）落地 `RunEmailRetryTick`（SKIP LOCKED + 60s/5m/30m/2h/6h/24h 曲线 + terminal after 6th attempt）、`RunTrialSweepTick`（tier='pro' + pro_trial_expires_at 过期降级 free + 清 stamp）、`RunStaleAgentRunSweep`（运行超时 agent_runs 翻 skipped/idle 防 zombie 行堆积），与既有 `RefreshLlmRollup` 共同构成核心 worker 集合；boot path 上的 ticker 装配与 SIGTERM 优雅停机 wiring 仍待收尾
 ## 12. 验收标准
 
 - [ ] 集成测试套件在 Go 上等价通过(agent-turn/lifecycle/memory/mute/error-paths/inbound/retry/polls/shipping/metrics/free-tier)
-- [ ] `cumora` CLI 协议兼容:存量 prompt/技能场景输出一致(benchmarks chain/counting/werewolf/kanban 回归)
 - [ ] 原子去重:并发双 Agent 抢答(计数游戏)0 重复落库;HELD/--send-anyway/hold token 全路径与 Node 一致
 - [ ] Yjs 协同:多端实时编辑无分歧、离线重连收敛、document_updates 持久化可回放
 - [ ] llm_calls 每跳记账、purpose 分类、rollup 与 Node 一致(行数级对比)

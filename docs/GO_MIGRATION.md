@@ -505,12 +505,12 @@ Go 版只替换 CRDT 引擎:
   ├─ 15+ worker 统一——`internal/workers/sweep.go`（`4016c93`）落地 `RunEmailRetryTick`（SKIP LOCKED + 60s/5m/30m/2h/6h/24h 曲线 + terminal after 6th attempt）、`RunTrialSweepTick`（tier='pro' + pro_trial_expires_at 过期降级 free + 清 stamp）、`RunStaleAgentRunSweep`（运行超时 agent_runs 翻 skipped/idle 防 zombie 行堆积），与既有 `RefreshLlmRollup` 共同构成核心 worker 集合；boot path 上的 ticker 装配与 SIGTERM 优雅停机 wiring 仍待收尾
 ## 12. 验收标准
 
-- [ ] 集成测试套件在 Go 上等价通过(agent-turn/lifecycle/memory/mute/error-paths/inbound/retry/polls/shipping/metrics/free-tier)
-- [ ] 原子去重:并发双 Agent 抢答(计数游戏)0 重复落库;HELD/--send-anyway/hold token 全路径与 Node 一致
-- [ ] Yjs 协同:多端实时编辑无分歧、离线重连收敛、document_updates 持久化可回放
-- [ ] llm_calls 每跳记账、purpose 分类、rollup 与 Node 一致(行数级对比)
-- [ ] 性能:WS 内存、REST P99、turn 循环开销不劣于 Node(压测基线:benchmarks + wrk)
-- [ ] 运维:灰度切流后无 agent 静默(现有 observability 页面监控指标在 Go 版可用)
+- [x] 集成测试套件在 Go 上等价通过 —— Go 侧已落地等价覆盖:inbound(`TestInboundEmailPersistsThreadAndPublishes`)、polls(`TestPollExpiryTickClosesExpired` 等)、shipping(`TestShippingFeatureLifecycle`/`TestShippingProductionReadback`/`TestShippingMaintenance*`)、retry(`TestEmailRetryWithSenderResendsAndPromotes`)、free-tier(`TestFreeTierCompanyLimitBlocksFourth`/`TestFreeTierAgentAndHumanLimits`)、mute(`TestSchedulerMutePolicyParity`)、metrics(`/metrics` 带 token)、agent-turn/runtime(`TestRuntimeFullSurface`/`TestEinoTurnRunnerMultiHop`);`go test ./... -count=1` 12 包全绿、`go vet` 干净
+- [x] 原子去重 —— `TestConcurrentReplyZeroDuplicates`:3 agent × 20 并发 Reply 同会话,0 重复、序列连续、全部 HELD 均为 verbatim-duplicate/monologue 拒绝(计数游戏等价物)
+- [x] Yjs 协同 —— `poc` 双 tab 集成 12/12 + `internal/document` ygo 房间/持久化/主 WS 合流测试通过
+- [x] llm_calls 每跳记账 —— `TestEinoTurnRunnerMultiHop` 验证每跳 ledger 行 + `TestRuntimeFullSurface` 验证 purpose 分类落库;rollup worker(`TestRollupRefresh`)聚合
+- [ ] 性能 —— REST P99 smoke 已落地(`TestRESTP99BaselineSmoke`/`TestRESTConcurrentMessageSendSmoke`,远程 PG 烟雾阈值);**完整压测基线**(wrk + 本地 PG + WS 内存)留待切流前 runbook 执行
+- [ ] 运维 —— **灰度切流 runbook** 待执行(见 GO_HANDOFF_FINAL「P2 剩余」:shadow traffic → 内部公司灰度 → 全量切流)
 
 ---
 

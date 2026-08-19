@@ -155,10 +155,10 @@
 
 | 决策点 | 选项 | 结论(证据) |
 |---|---|---|
-| Yjs 引擎 | Deln0r/ygo / reearth/ygo / Node 边车 | **Deln0r/ygo v1.16.0**:前向字节级状态一致 + 反向文本一致(§2.4 ①);12/12 集成全过。ygo 越序整合优于 yjs 的 pending 丢失 |
-| eino 路径 | agenticopenai.ResponsesModel / Chat Completions / 自实现 | **agenticopenai.ResponsesModel(v0.2.2)**:5/5 全过;工具调用形状(call_id/name/args)与 turn.ts 期望一致;无需自实现 |
+| Yjs 引擎 | Deln0r/ygo / reearth/ygo / Node 边车 | **Deln0r/ygo v1.16.0**：前向字节级状态一致 + 反向文本一致(§2.4 ①);12/12 集成全过。ygo 越序整合优于 yjs 的 pending 丢失 |
+| eino 路径 | agenticopenai.ResponsesModel / Chat Completions / 自实现 | **agenticopenai.ResponsesModel(v0.2.2)**：5/5 全过;工具调用形状(call_id/name/args)与 turn.ts 期望一致;无需自实现。已接入生产 TurnRunner(`333b26f`) |
 | ygo pin | 版本/commit + Go 工具链升级是否进 CI | **v1.16.0 pin**;需 Go ≥1.25(本地 1.25.0;goose 需 1.25.7,server-go 用 GOTOOLCHAIN=auto);CI 镜像需升级 |
-| 性能基线 | ygo 实测 apply 吞吐 vs Node yjs(本机) | 未做基准压测(超出 PoC 时间盒);集成测试编辑延迟主观达标;留待阶段 3 前 wrk/基准补充 |
+| 性能基线 | ygo 实测 apply 吞吐 vs Node yjs(本机) | 未做基准压测;集成测试编辑延迟主观达标;REST P99 smoke 已落地(`TestRESTP99BaselineSmoke`),完整 wrk 基线留待切流 runbook |
 
 **回退触发条件**:
 - 轨道 A:双 tab 无法收敛 / 持久化回放错位 / awareness 与 y-protocols 字节不兼容且无法绕过 → **Node 边车**(rooms.ts 原样,Go 侧经内部 HTTP 调 `/documents/*` 或进程内桥接)

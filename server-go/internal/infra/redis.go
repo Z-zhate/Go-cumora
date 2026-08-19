@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -75,6 +76,40 @@ func (r *Redis) Subscribe(ctx context.Context, channels ...string) *redis.PubSub
 // Publish sends a message to a channel (fire-and-forget wrapper).
 func (r *Redis) Publish(ctx context.Context, channel, payload string) error {
 	return r.rdb.Publish(ctx, channel, payload).Err()
+}
+
+// --- sorted-set + hash primitives (wake-retry queue) ---------------------
+
+func (r *Redis) ZAdd(ctx context.Context, key string, score float64, member string) error {
+	return r.rdb.ZAdd(ctx, key, redis.Z{Score: score, Member: member}).Err()
+}
+
+// ZRangeByScore returns members with score in [min, max], ascending,
+// limited to limit entries.
+func (r *Redis) ZRangeByScore(ctx context.Context, key string, min, max float64, limit int) ([]string, error) {
+	return r.rdb.ZRangeByScore(ctx, key, &redis.ZRangeBy{
+		Min: strconv.FormatFloat(min, 'f', -1, 64),
+		Max: strconv.FormatFloat(max, 'f', -1, 64),
+		Count: int64(limit),
+	}).Result()
+}
+
+// ZRem removes a member; returns 1 when it was present (the atomic
+// claim primitive for the retry queue).
+func (r *Redis) ZRem(ctx context.Context, key, member string) (int64, error) {
+	return r.rdb.ZRem(ctx, key, member).Result()
+}
+
+func (r *Redis) HSet(ctx context.Context, key, field, value string) error {
+	return r.rdb.HSet(ctx, key, field, value).Err()
+}
+
+func (r *Redis) HGet(ctx context.Context, key, field string) (string, error) {
+	return r.rdb.HGet(ctx, key, field).Result()
+}
+
+func (r *Redis) HDel(ctx context.Context, key string, fields ...string) error {
+	return r.rdb.HDel(ctx, key, fields...).Err()
 }
 
 // --- seen cursor (cumora:seen:<agent>:<convo>) ---------------------------

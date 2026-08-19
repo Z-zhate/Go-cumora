@@ -495,7 +495,7 @@ Go 版只替换 CRDT 引擎:
 阶段 3  REST + WS + 文档(1-2 月)**——消息/会话/参与人/文档/看板/日历/投票/搜索/上传/推送/鉴权闭环 + shipping/邀请/devtools/peek/convene 合流 + 主 WS 文档 CRDT 帧合流已完成(2026-08-19)**
   ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(me + preferences + ws-ticket + logout/auth/me + start/callback/apple 占位)、companies/projects/invitations（含公开 `GET/POST /invitations/:token` 哈希+`FOR UPDATE`+邮箱约束+幂等撤销）、me/account(软删除哨兵)+me/quota、participants/documents/boards/columns/cards/calendar/polls/search/uploads/push/admin 完成；computers/agents/observability 同步补齐（registry pairing + runtime JWT + host assignment、autonomy、agents CRUD/rehire）
   ├─ WS 帧协议 + presence + 背压——主 WS 一次性 ws_tickets + hello + ping/pong 30/90s + 16 频道公司级扇出 + 2MiB/8MiB 背压完成；文档 CRDT 帧已合流主 `/ws`（`doc.subscribe/sync/update/awareness/error`、`document.Manager`、ygo 房间、snapshot+tail、origin 抑制、60s grace、Redis doc.update/awareness remote relay），之前独立的 `cmd/documents` 维持为对照路径
-  ├─ shipping 证据驱动发布生命周期——overview + feature contract/invariant/verification/release/friction/regression 六类证据 + transition 门禁完成，核心 workflow 已有 API smoke
+  ├─ shipping 证据驱动发布生命周期——overview + feature contract/invariant/verification/release/friction/regression 六类证据 + transition 门禁完成，核心 workflow 已有 API smoke；production readback（`readback_pass` / `readback_fail`）已通过 `shippingReleaseAction` 落库（`fc5193c`），含 409 闸门（pre-succeed / 空 evidence / 非 production env）、readback_fail 的 critical friction 上推（source='production-readback'、source_key='readback:<releaseId>'、occurrence_count 累计 upsert）与 feature → building 回写，集成测试 `TestShippingProductionReadback` 覆盖完整 lifecycle
   └─ 文档协同切 ygo——internal/document(ygo 房间/持久化)+ 主 WS 合流完成，经 poc 双 tab 集成 12/12 验证
      验收:前端全功能可用(Web 端)——核心域已可用；maintenance worker / 更细 typing/presence 状态机仍待小步收尾
 

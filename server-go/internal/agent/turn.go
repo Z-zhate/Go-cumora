@@ -68,8 +68,8 @@ func (l *Ledger) Record(ctx context.Context, c LlmCall) error {
 	return nil
 }
 
-// InboxRow is one message visible to the agent.
-type InboxRow struct {
+// MessageRow is one message visible to the agent.
+type MessageRow struct {
 	Sequence int64
 	AuthorID string
 	Body     string
@@ -83,7 +83,7 @@ type Store struct {
 
 // LoadInbox returns the conversation's recent text messages, oldest
 // first (the "show me what's going on" surface).
-func (s *Store) LoadInbox(ctx context.Context, convoID string, limit int) ([]InboxRow, error) {
+func (s *Store) LoadInbox(ctx context.Context, convoID string, limit int) ([]MessageRow, error) {
 	rows, err := s.Pool.Query(ctx, `
 		SELECT sequence, author_id, body, kind FROM messages
 		 WHERE conversation_id = $1 AND kind = 'text'
@@ -92,9 +92,9 @@ func (s *Store) LoadInbox(ctx context.Context, convoID string, limit int) ([]Inb
 		return nil, err
 	}
 	defer rows.Close()
-	var out []InboxRow
+	var out []MessageRow
 	for rows.Next() {
-		var r InboxRow
+		var r MessageRow
 		if err := rows.Scan(&r.Sequence, &r.AuthorID, &r.Body, &r.Kind); err != nil {
 			return nil, err
 		}
@@ -171,7 +171,7 @@ func (s *Store) SendMessage(ctx context.Context, convoID, authorID, body string)
 
 // PeerMessagesAfter returns peer text messages with seq > baseline,
 // ascending — gate ①'s "what haven't I been shown" query.
-func (s *Store) PeerMessagesAfter(ctx context.Context, convoID, me string, baseline int64, limit int) ([]InboxRow, error) {
+func (s *Store) PeerMessagesAfter(ctx context.Context, convoID, me string, baseline int64, limit int) ([]MessageRow, error) {
 	rows, err := s.Pool.Query(ctx, `
 		SELECT sequence, author_id, body, kind FROM messages
 		 WHERE conversation_id = $1 AND author_id <> $2 AND kind = 'text'
@@ -181,9 +181,9 @@ func (s *Store) PeerMessagesAfter(ctx context.Context, convoID, me string, basel
 		return nil, err
 	}
 	defer rows.Close()
-	var out []InboxRow
+	var out []MessageRow
 	for rows.Next() {
-		var r InboxRow
+		var r MessageRow
 		if err := rows.Scan(&r.Sequence, &r.AuthorID, &r.Body, &r.Kind); err != nil {
 			return nil, err
 		}
@@ -194,8 +194,8 @@ func (s *Store) PeerMessagesAfter(ctx context.Context, convoID, me string, basel
 
 // LastPeerText returns the most recent peer text message (nil when the
 // peer has never posted text) — gates ② and ③.
-func (s *Store) LastPeerText(ctx context.Context, convoID, me string) (*InboxRow, error) {
-	var r InboxRow
+func (s *Store) LastPeerText(ctx context.Context, convoID, me string) (*MessageRow, error) {
+	var r MessageRow
 	err := s.Pool.QueryRow(ctx, `
 		SELECT sequence, author_id, body, kind FROM messages
 		 WHERE conversation_id = $1 AND author_id <> $2 AND kind = 'text'

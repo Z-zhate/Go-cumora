@@ -1,0 +1,136 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
+)
+
+// recordingSender captures sends.
+type recordingSender struct {
+	mu     sync.Mutex
+	sends  []string
+}
+
+func (r *recordingSender) Send(_ context.Context, platform, token string, p PushPayload) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sends = append(r.sends, platform+":"+token+":"+p.Title)
+	return nil
+}
+
+// TestSendPushDeliversToEnabledDevices: a user with two enabled devices
+// gets the payload on both; a disabled device is skipped; last_seen is
+// bumped.
+func TestSendPushDeliversToEnabledDevices(t *testing.T) {
+	pool, _, ctx := testStack(t)
+	ns := fmt.Sprintf("poc-test-%d", time.Now().UnixNano())
+	userID := "u-psh-" + ns
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id,email,display_name) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, userID, userID+"@p.test", "p"); err != nil {
+		t.Fatal(err)
+	}
+	for i, row := range []struct{ platform, token string; disabled any }{
+		{"ios", "tok-1", nil},
+		{"web", "tok-2", nil},
+		{"android", "tok-3", time.Now()},
+	} {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO push_devices (id,user_id,platform,token,disabled_at)
+			 VALUES ($1,$2,$3,$4,$5)`,
+			fmt.Sprintf("pd-%d-%s", i, ns), userID, row.platform, row.token, row.disabled); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM push_devices WHERE user_id=$1`, userID)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, userID)
+	})
+	sender := &recordingSender{}
+	n, err := SendPush(ctx, pool, sender, userID, PushPayload{Title: "New message", Body: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("delivered = %d, want 2", n)
+	}
+	sender.mu.Lock()
+	defer sender.mu.Unlock()
+	if len(sender.sends) != 2 {
+		t.Fatalf("sends = %v", sender.sends)
+	}
+	var lastSeen *time.Time
+	if err := pool.QueryRow(ctx, `SELECT last_seen_at FROM push_devices WHERE token=$1`, "tok-1").Scan(&lastSeen); err != nil {
+		t.Fatal(err)
+	}
+	if lastSeen == nil {
+		t.Fatal("last_seen not bumped")
+	}
+	t.Log("push send OK: 2 devices delivered, disabled skipped")
+}
+
+// TestFetchOGPreviewExtractsTitleAndDescription: a mock HTML page
+// yields title + meta description; a non-http URL is rejected.
+func TestFetchOGPreviewExtractsTitleAndDescription(t *testing.T) {
+	html := `<html><head><title>  Cumora Docs  </title>
+	<meta name="description" content="The best team chat">
+	</head><body>hi</body></html>`
+	mux := http.NewServeMux()
+	mux.HandleFunc("/page", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(html))
+	})
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	ctx := context.Background()
+	p := fetchOGPreview(ctx, ts.URL+"/page")
+	if strings.TrimSpace(p["title"].(string)) != "Cumora Docs" {
+		t.Fatalf("title = %q", p["title"])
+	}
+	if p["description"] != "The best team chat" {
+		t.Fatalf("description = %q", p["description"])
+	}
+	// Non-http URL → fallback.
+	bad := fetchOGPreview(ctx, "file:///etc/passwd")
+	if bad["title"] != "" {
+		t.Fatalf("bad url title = %q", bad["title"])
+	}
+	// Timeout-ish failure → fallback (server closed).
+	closed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	u := closed.URL
+	closed.Close()
+	f := fetchOGPreview(ctx, u)
+	if f["title"] != "" {
+		t.Fatalf("closed url title = %q", f["title"])
+	}
+	t.Log("og preview OK: title/description extraction + fail-open")
+}
+
+// TestShippingMaintenanceTickerRuns: StartShippingMaintenance's first
+// immediate tick runs the maintenance body (advisory lock → no-op when
+// nothing is due) without erroring.
+func TestShippingMaintenanceTickerRuns(t *testing.T) {
+	pool, _, ctx := testStack(t)
+	srv := &Server{Auth: &Store{Pool: pool}, Agent: &agent.Store{Pool: pool}}
+	done := make(chan struct{})
+	go func() {
+		ctx2, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		// Override the interval via the 5-min default? The first tick is
+		// immediate; cancel after it lands.
+		srv.StartShippingMaintenance(ctx2, time.Hour)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("ticker did not exit on cancel")
+	}
+	t.Log("shipping maintenance ticker OK")
+}

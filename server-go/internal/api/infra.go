@@ -34,8 +34,9 @@ func (s *Server) handleSignupConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOG(w http.ResponseWriter, r *http.Request) {
-	_ = r.URL.Query().Get("url")
-	writeErr(w, 501, "og preview not configured on this host")
+	u := r.URL.Query().Get("url")
+	preview := fetchOGPreview(r.Context(), u)
+	writeJSON(w, 200, preview)
 }
 
 func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {

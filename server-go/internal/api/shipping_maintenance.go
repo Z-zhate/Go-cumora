@@ -18,6 +18,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -160,4 +161,34 @@ func runShippingMaintenance(ctx context.Context, pool *pgxpool.Pool) (int, int, 
 		return 0, 0, err
 	}
 	return len(overdueRows), len(signals), nil
+}
+
+// StartShippingMaintenance runs the maintenance ticker with
+// context-driven graceful shutdown (index.ts startShippingMaintenance
+// parity). First tick fires immediately to catch up after boot.
+func (s *Server) StartShippingMaintenance(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		interval = 5 * time.Minute
+	}
+	tick := func() {
+		overdue, signals, err := s.RunShippingMaintenance(ctx)
+		if err != nil {
+			fmt.Printf("[shipping] maintenance failed: %v\n", err)
+			return
+		}
+		if overdue > 0 || signals > 0 {
+			fmt.Printf("[shipping] maintenance: overdue=%d friction-signals=%d\n", overdue, signals)
+		}
+	}
+	tick()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			tick()
+		}
+	}
 }

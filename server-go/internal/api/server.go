@@ -32,6 +32,7 @@ type Server struct {
 	Participants *ParticipantStore
 	Documents   *DocumentStore
 	Boards      *BoardStore
+	Calendar    *CalendarStore
 	EmailDomain string
 	Redis       agent.RedisAccess
 }
@@ -44,6 +45,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/documents", s.withAuth(s.handleDocuments))
 	mux.HandleFunc("/boards", s.withAuth(s.handleBoards))
 	mux.HandleFunc("/boards/", s.withAuth(s.handleBoardItem))
+	mux.HandleFunc("/calendar/events", s.withAuth(s.handleCalendarEvents))
+	mux.HandleFunc("/calendar/events/", s.withAuth(s.handleCalendarEventItem))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))
 	return mux
@@ -358,6 +361,107 @@ func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, 
 
 	default:
 		writeErr(w, 404, "not found")
+	}
+}
+
+// handleCalendarEvents is GET (list) + POST (create) on /calendar/events.
+func (s *Server) handleCalendarEvents(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Calendar == nil {
+		writeErr(w, 500, "calendar not configured")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		var from, to *time.Time
+		if v := r.URL.Query().Get("from"); v != "" {
+			if t, err := time.Parse(time.RFC3339, v); err == nil {
+				from = &t
+			}
+		}
+		if v := r.URL.Query().Get("to"); v != "" {
+			if t, err := time.Parse(time.RFC3339, v); err == nil {
+				to = &t
+			}
+		}
+		events, err := s.Calendar.List(r.Context(), companyID, userID, from, to)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"events": events})
+	case http.MethodPost:
+		raw := map[string]json.RawMessage{}
+		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+			writeErr(w, 400, "body required")
+			return
+		}
+		in, err := ParseCalendarCreate(raw)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		ev, err := s.Calendar.Create(r.Context(), companyID, userID, in)
+		if err != nil {
+			if _, ok := err.(*ErrValidation); ok {
+				writeErr(w, 400, err.Error())
+			} else {
+				writeErr(w, 500, err.Error())
+			}
+			return
+		}
+		writeJSON(w, 201, map[string]any{"event": ev})
+	default:
+		writeErr(w, 405, "method not allowed")
+	}
+}
+
+// handleCalendarEventItem routes /calendar/events/:id (GET, DELETE).
+func (s *Server) handleCalendarEventItem(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Calendar == nil {
+		writeErr(w, 500, "calendar not configured")
+		return
+	}
+	eventID := strings.TrimPrefix(r.URL.Path, "/calendar/events/")
+	if eventID == "" || strings.Contains(eventID, "/") {
+		writeErr(w, 404, "event not found")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		ev, err := s.Calendar.Get(r.Context(), companyID, userID, eventID)
+		if err != nil {
+			writeErr(w, 404, "event not found")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"event": ev})
+	case http.MethodDelete:
+		if err := s.Calendar.Delete(r.Context(), companyID, userID, eventID); err != nil {
+			writeErr(w, 404, "event not found")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	default:
+		writeErr(w, 405, "method not allowed")
 	}
 }
 

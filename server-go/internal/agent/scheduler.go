@@ -66,6 +66,10 @@ type Scheduler struct {
 
 	// ClaimTTL mirrors the wake-claim key TTL (60s).
 	ClaimTTL time.Duration
+
+	// Ready, when non-nil, is closed once the subscription is confirmed
+	// (so tests can publish only after the bus is live).
+	Ready chan struct{}
 }
 
 const chMessageNew = "cumora:msg.new"
@@ -78,6 +82,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	// Drain the initial subscribe confirmation.
 	if _, err := sub.Receive(ctx); err != nil {
 		return fmt.Errorf("scheduler subscribe: %w", err)
+	}
+	if s.Ready != nil {
+		close(s.Ready)
 	}
 	ch := sub.Channel()
 	for {

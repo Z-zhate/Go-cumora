@@ -146,10 +146,11 @@ func TestSchedulerWakeRouting(t *testing.T) {
 	_, agentA, agentB, agentC, humanH, convoID := seedWakeFixture(t, s, ctx)
 
 	sink := &fakeSink{}
-	sch := &Scheduler{Redis: r, Store: s, Sink: sink, FanoutConcurrency: 4}
+	sch := &Scheduler{Redis: r, Store: s, Sink: sink, FanoutConcurrency: 4, Ready: make(chan struct{})}
 	go func() {
 		_ = sch.Run(ctx)
 	}()
+	<-sch.Ready // bus is live before publishing (pub/sub has no replay)
 
 	publishMessageNew(t, r, ctx, "", convoID, "msg-"+fmt.Sprint(time.Now().UnixNano()), humanH, "hello team")
 
@@ -184,8 +185,9 @@ func TestSchedulerMutedAndMention(t *testing.T) {
 	}
 
 	sink := &fakeSink{}
-	sch := &Scheduler{Redis: r, Store: s, Sink: sink, FanoutConcurrency: 4}
+	sch := &Scheduler{Redis: r, Store: s, Sink: sink, FanoutConcurrency: 4, Ready: make(chan struct{})}
 	go func() { _ = sch.Run(ctx) }()
+	<-sch.Ready
 
 	// Plain message: agentB skipped, A + C woken.
 	publishMessageNew(t, r, ctx, "", convoID, "msg-"+fmt.Sprint(time.Now().UnixNano()), humanH, "quiet update")
@@ -219,8 +221,9 @@ func TestSchedulerClaimDedup(t *testing.T) {
 	_, _, agentB, agentC, humanH, convoID := seedWakeFixture(t, s, ctx)
 
 	sink := &fakeSink{}
-	sch := &Scheduler{Redis: r, Store: s, Sink: sink, FanoutConcurrency: 4}
+	sch := &Scheduler{Redis: r, Store: s, Sink: sink, FanoutConcurrency: 4, Ready: make(chan struct{})}
 	go func() { _ = sch.Run(ctx) }()
+	<-sch.Ready
 
 	msgID := "msg-dup-" + fmt.Sprint(time.Now().UnixNano())
 	publishMessageNew(t, r, ctx, "", convoID, msgID, humanH, "dup test")

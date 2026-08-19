@@ -1,0 +1,186 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"testing"
+)
+
+// fakeTurnModel scripted replies.
+type fakeTurnModel struct {
+	replies []string
+	calls   int
+}
+
+func (m *fakeTurnModel) Generate(_ context.Context, _ []string) (string, error) {
+	if m.calls >= len(m.replies) {
+		return "done", nil
+	}
+	r := m.replies[m.calls]
+	m.calls++
+	return r, nil
+}
+
+type fakeVerifier struct {
+	verdict string
+	calls   int
+}
+
+func (v *fakeVerifier) GenerateJSON(_ context.Context, _ string) (string, error) {
+	v.calls++
+	return v.verdict, nil
+}
+
+func TestTurnRunnerToolLoopAndLedger(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	human := "human-" + shortID()
+	convoID := "convo-" + shortID()
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		VALUES ($1,$2,'human','Human','H','#00f','avail') ON CONFLICT DO NOTHING`, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','poc',$2::jsonb,$3)`,
+		convoID, fmt.Sprintf(`["%s","%s"]`, agentID, human), companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx,
+		`INSERT INTO conversation_counters (conversation_id,next_sequence) VALUES ($1,2)`, convoID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO messages (id,conversation_id,author_id,kind,body,sequence,company_id)
+		VALUES ($1,$2,$3,'text','please summarize the plan',1,$4)`,
+		"m-"+shortID(), convoID, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM messages WHERE conversation_id=$1`, convoID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM participants WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM companies WHERE id=$1`, companyID)
+	})
+
+	// Script: tool call (memory note) → terminal status → done.
+	toolArgs, _ := json.Marshal(map[string]any{"body": "summarized the plan"})
+	statusArgs, _ := json.Marshal(map[string]any{"status": "done", "reason": "summary saved"})
+	model := &fakeTurnModel{replies: []string{
+		`{"tool":"memory_note","arguments":` + string(toolArgs) + `}`,
+		`{"tool":"set_turn_status","arguments":` + string(statusArgs) + `}`,
+	}}
+	verifier := &fakeVerifier{verdict: `{"complete":true,"reason":"summary saved","next_step":""}`}
+	fp := NewFingerprints()
+	steer := NewSteerHub()
+
+	var toolCalls int
+	tr := &TurnRunner{
+		Store: s, Ledger: &Ledger{Pool: s.Pool}, Redis: r, Model: model, Verifier: verifier,
+		Fingerprints: fp, Steer: steer,
+		Tools: map[string]ToolFunc{
+			"memory_note": func(ctx context.Context, argsJSON string) (string, error) {
+				toolCalls++
+				var a struct {
+					Body string `json:"body"`
+				}
+				_ = json.Unmarshal([]byte(argsJSON), &a)
+				return "saved memory " + a.Body, nil
+			},
+			"set_turn_status": func(ctx context.Context, argsJSON string) (string, error) {
+				toolCalls++
+				return argsJSON, nil
+			},
+		},
+	}
+
+	out, err := tr.RunTurn(ctx, agentID, convoID, companyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != "completed" || out.Declared != "done" {
+		t.Fatalf("outcome: %+v", out)
+	}
+	// Both tools ran (memory_note + set_turn_status).
+	if toolCalls != 2 {
+		t.Fatalf("tool calls = %d, want 2", toolCalls)
+	}
+	// Ledger rows: 2 model calls with hop extras.
+	var llm int
+	_ = s.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM llm_calls WHERE run_id=$1`, out.RunID).Scan(&llm)
+	if llm != 2 {
+		t.Fatalf("ledger rows = %d, want 2", llm)
+	}
+	// Verifier ran.
+	if verifier.calls != 1 {
+		t.Fatalf("verifier calls = %d, want 1", verifier.calls)
+	}
+	// Fingerprint advanced (the inbox message id is the fingerprint).
+	rows, err := s.LoadInbox(ctx, convoID, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 0, len(rows))
+	for _, m := range rows {
+		ids = append(ids, m.ID)
+	}
+	if !fp.IsDuplicate(agentID, FingerprintForInbox(ids)) {
+		t.Fatal("fingerprint must advance after a completed turn")
+	}
+}
+
+func TestTurnRunnerFingerprintSkip(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	human := "human-" + shortID()
+	convoID := "convo-" + shortID()
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		VALUES ($1,$2,'human','Human','H','#00f','avail') ON CONFLICT DO NOTHING`, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','poc',$2::jsonb,$3)`,
+		convoID, fmt.Sprintf(`["%s","%s"]`, agentID, human), companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx,
+		`INSERT INTO conversation_counters (conversation_id,next_sequence) VALUES ($1,2)`, convoID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO messages (id,conversation_id,author_id,kind,body,sequence,company_id)
+		VALUES ($1,$2,$3,'text','hello',1,$4)`,
+		"m-"+shortID(), convoID, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM messages WHERE conversation_id=$1`, convoID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM participants WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM companies WHERE id=$1`, companyID)
+	})
+
+	fp := NewFingerprints()
+	model := &fakeTurnModel{replies: []string{"hello there"}}
+	tr := &TurnRunner{Store: s, Redis: r, Model: model, Fingerprints: fp}
+
+	// First run completes.
+	out1, err := tr.RunTurn(ctx, agentID, convoID, companyID)
+	if err != nil || out1.Status != "completed" {
+		t.Fatalf("first run: %+v %v", out1, err)
+	}
+	// Identical inbox → second run skips without touching the model.
+	out2, err := tr.RunTurn(ctx, agentID, convoID, companyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out2.Status != "skipped" {
+		t.Fatalf("second run must skip: %+v", out2)
+	}
+	if model.calls != 1 {
+		t.Fatalf("model calls = %d, want 1 (skip must not call)", model.calls)
+	}
+}
+

@@ -70,6 +70,7 @@ func (l *Ledger) Record(ctx context.Context, c LlmCall) error {
 
 // MessageRow is one message visible to the agent.
 type MessageRow struct {
+	ID       string
 	Sequence int64
 	AuthorID string
 	Body     string
@@ -85,7 +86,7 @@ type Store struct {
 // first (the "show me what's going on" surface).
 func (s *Store) LoadInbox(ctx context.Context, convoID string, limit int) ([]MessageRow, error) {
 	rows, err := s.Pool.Query(ctx, `
-		SELECT sequence, author_id, body, kind FROM messages
+		SELECT id, sequence, author_id, body, kind FROM messages
 		 WHERE conversation_id = $1 AND kind = 'text'
 		 ORDER BY sequence ASC LIMIT $2`, convoID, limit)
 	if err != nil {
@@ -95,7 +96,7 @@ func (s *Store) LoadInbox(ctx context.Context, convoID string, limit int) ([]Mes
 	var out []MessageRow
 	for rows.Next() {
 		var r MessageRow
-		if err := rows.Scan(&r.Sequence, &r.AuthorID, &r.Body, &r.Kind); err != nil {
+		if err := rows.Scan(&r.ID, &r.Sequence, &r.AuthorID, &r.Body, &r.Kind); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

@@ -22,6 +22,10 @@ func (s *Server) handleAgentsCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, err.Error())
 		return
 	}
+	if blocked, msg := freeAgentGate(r.Context(), s.Auth.Pool, companyID); blocked {
+		writeErr(w, 403, msg)
+		return
+	}
 	role, _ := s.Auth.MemberRole(r.Context(), companyID, userID)
 	if err := RequirePrivileged(role); err != nil {
 		writeErr(w, 403, err.Error())
@@ -103,6 +107,10 @@ func (s *Server) handleAgentMutation(w http.ResponseWriter, r *http.Request, age
 	}
 	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
 		writeErr(w, 403, err.Error())
+		return
+	}
+	if blocked, msg := freeAgentGate(r.Context(), s.Auth.Pool, companyID); blocked {
+		writeErr(w, 403, msg)
 		return
 	}
 	role, _ := s.Auth.MemberRole(r.Context(), companyID, userID)
@@ -189,6 +197,10 @@ func (s *Server) handleAgentRehire(w http.ResponseWriter, r *http.Request, agent
 	}
 	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
 		writeErr(w, 403, err.Error())
+		return
+	}
+	if blocked, msg := freeAgentGate(r.Context(), s.Auth.Pool, companyID); blocked {
+		writeErr(w, 403, msg)
 		return
 	}
 	role, _ := s.Auth.MemberRole(r.Context(), companyID, userID)

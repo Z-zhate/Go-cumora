@@ -116,6 +116,10 @@ func (s *Server) handleInvitationAccept(w http.ResponseWriter, r *http.Request, 
 		writeErr(w, 401, "unauthorized")
 		return
 	}
+	if blocked, msg := freeCompanyGate(r.Context(), s.Auth.Pool, userID); blocked {
+		writeErr(w, 403, msg)
+		return
+	}
 	ctx := r.Context()
 	var (
 		email, displayName string

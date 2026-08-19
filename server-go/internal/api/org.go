@@ -36,6 +36,10 @@ func (s *Server) handleCompanies(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, out)
 	case http.MethodPost:
+		if blocked, msg := freeCompanyGate(r.Context(), s.Auth.Pool, uid); blocked {
+			writeErr(w, 403, msg)
+			return
+		}
 		var b struct {
 			Name string `json:"name"`
 		}

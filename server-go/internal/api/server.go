@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -24,10 +25,11 @@ const userKey ctxKey = 0
 
 // Server is the REST server.
 type Server struct {
-	Auth   *Store
-	Agent  *agent.Store
-	Convos *ConversationStore
-	Redis  agent.RedisAccess
+	Auth    *Store
+	Agent   *agent.Store
+	Convos  *ConversationStore
+	Messages *MessageStore
+	Redis   agent.RedisAccess
 }
 
 // Handler builds the mux.
@@ -94,7 +96,8 @@ func (s *Server) handleConversations(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, rows)
 }
 
-// handleConversation routes POST /conversations/:id/messages (the
+// handleConversation routes /conversations/:id/messages — GET for the
+// history page, POST for the send path (the
 // message-send path: tenant + membership gates, email promotion, then
 // the atomic sequence send with CH_MESSAGE_NEW).
 func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +109,10 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	convoID := parts[0]
+	if r.Method == http.MethodGet {
+		s.handleMessages(w, r, convoID)
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeErr(w, 405, "method not allowed")
 		return
@@ -170,6 +177,65 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		_ = s.Redis.Publish(r.Context(), "cumora:msg.new", string(ev))
 	}
 	writeJSON(w, 201, map[string]any{"id": "m-" + shortID(), "sequence": seq})
+}
+
+// handleMessages is the GET history page (membership-gated, paginated).
+func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request, convoID string) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Messages == nil {
+		writeErr(w, 500, "messages not configured")
+		return
+	}
+	// Membership gate: only conversation members can read the transcript
+	// (requireConversationMember parity — same opaque 404).
+	var members []string
+	if err := s.Agent.Pool.QueryRow(r.Context(),
+		`SELECT members FROM conversations WHERE id = $1 AND company_id = $2`,
+		convoID, companyID).Scan(&members); err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	inMembers := false
+	for _, m := range members {
+		if m == userID {
+			inMembers = true
+			break
+		}
+	}
+	if !inMembers {
+		writeErr(w, 404, "not found")
+		return
+	}
+	// Cursor pagination: before=<sequence>, limit clamp.
+	var before *int64
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		var b int64
+		if _, err := fmt.Sscanf(raw, "%d", &b); err == nil {
+			before = &b
+		}
+	}
+	limit := 80
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		var n int
+		if _, err := fmt.Sscanf(raw, "%d", &n); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	rows, err := s.Messages.List(r.Context(), convoID, companyID, before, limit)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, rows)
 }
 
 func bearerOrHeader(r *http.Request) string {

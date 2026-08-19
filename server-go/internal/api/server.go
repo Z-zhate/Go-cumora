@@ -33,6 +33,7 @@ type Server struct {
 	Documents   *DocumentStore
 	Boards      *BoardStore
 	Calendar    *CalendarStore
+	Reactions   *ReactionStore
 	EmailDomain string
 	Redis       agent.RedisAccess
 }
@@ -47,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/boards/", s.withAuth(s.handleBoardItem))
 	mux.HandleFunc("/calendar/events", s.withAuth(s.handleCalendarEvents))
 	mux.HandleFunc("/calendar/events/", s.withAuth(s.handleCalendarEventItem))
+	mux.HandleFunc("/messages/", s.withAuth(s.handleMessageItem))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))
 	return mux
@@ -463,6 +465,47 @@ func (s *Server) handleCalendarEventItem(w http.ResponseWriter, r *http.Request)
 	default:
 		writeErr(w, 405, "method not allowed")
 	}
+}
+
+// handleMessageItem routes POST /messages/:id/reactions (toggle).
+func (s *Server) handleMessageItem(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Reactions == nil {
+		writeErr(w, 500, "reactions not configured")
+		return
+	}
+	rest := strings.TrimPrefix(r.URL.Path, "/messages/")
+	parts := strings.Split(rest, "/")
+	if len(parts) == 2 && parts[1] == "reactions" && r.Method == http.MethodPost {
+		var body struct {
+			Emoji string `json:"emoji"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, 400, "invalid body")
+			return
+		}
+		agg, _, err := s.Reactions.Toggle(r.Context(), companyID, userID, parts[0], body.Emoji)
+		if err != nil {
+			if err.Error() == "emoji required" {
+				writeErr(w, 400, err.Error())
+			} else {
+				writeErr(w, 404, err.Error())
+			}
+			return
+		}
+		writeJSON(w, 200, map[string]any{"reactions": agg})
+		return
+	}
+	writeErr(w, 404, "not found")
 }
 
 // handleParticipants is GET /participants — the roster with lease sweep.

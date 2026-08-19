@@ -44,6 +44,11 @@ type Server struct {
 // Handler builds the mux.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/livez", s.handleLivez)
+	mux.HandleFunc("/health", s.handleHealth)
+	mux.HandleFunc("/public/signup-config", s.handleSignupConfig)
+	mux.HandleFunc("/og", s.handleOG)
+	mux.HandleFunc("/metrics", s.handleMetrics)
 	mux.HandleFunc("/me", s.withAuth(s.handleMe))
 	mux.HandleFunc("/me/preferences", s.withAuth(s.handlePreferences))
 	mux.HandleFunc("/auth/logout", s.handleLogout)

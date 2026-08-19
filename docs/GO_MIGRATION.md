@@ -492,11 +492,11 @@ Go 版只替换 CRDT 引擎:
   ├─ 回合协议:指纹幂等 + turn-status 解析 + 语义完成验证 + steering + turn runner(hop 循环/工具回灌/每跳记账)全部完成;eino ADK 原生装配为可选演进(轨道 B 已验证)
   └─ 验收:与 Node 双跑,集成测试等价;benchmarks counting 0 dup——双跑环境待建立(阶段 5 前)
 
-阶段 3  REST + WS + 文档(1-2 月)
-  ├─ REST 路由域分批迁移 + 鉴权/租户/角色
-  ├─ WS 帧协议 + presence + 背压
-  └─ 文档协同切 ygo(或 Node 边车)
-     验收:前端全功能可用(Web 端)
+阶段 3  REST + WS + 文档(1-2 月)**——文档协同 + WS 帧协议 + presence + REST 骨架已完成(2026-08-19)**
+  ├─ REST 路由域分批迁移 + 鉴权/租户/角色——auth(会话/租户/角色门)+ 消息发送端点完成;conversations/participants/board/calendar/doc/poll 路由待续
+  ├─ WS 帧协议 + presence + 背压——doc 帧协议(ygo)+ 2MB/8MB 背压 + presence(多端合并/启动降级)完成;主 WS 消息扇出待续
+  └─ 文档协同切 ygo——internal/document(ygo 房间/持久化)+ cmd/documents WS 服务完成,经 poc 双 tab 集成 12/12 验证
+     验收:前端全功能可用(Web 端)——待 REST 路由域补全
 
 阶段 4  BYOA daemon + worker + 运维面(2-3 月)
   ├─ daemon 状态机移植(信号量/pacer/防抖/steering)

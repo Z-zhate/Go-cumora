@@ -100,8 +100,12 @@ server-go/
 ## 4. 阶段 3 余项清单(下一步从这里继续)
 
 REST 路由域(参照 `server/src/api/router.ts` 6094 行,逐域对齐):
-- [ ] board 详情(GET /boards/:id 含列+卡片)、卡片 CRUD/移动、卡片评论(/cards/:id 已有定位:router.ts ~4961 后)
-- [ ] calendar 事件(REST 面;agent 侧 calendar.go 已有)
+- [x] board 详情(GET /boards/:id 列+卡片+评论数;mentions jsonb→[] 强制)
+- [x] 卡片创建(POST /boards/:id/cards;parseMentionTargets 边界规则逐字对齐;位置 MAX+1000)
+- [x] 卡片变更+评论(PATCH/DELETE、评论 GET/POST/DELETE author 门、card.moved vs card.updated)
+- [x] calendar(GET/POST 列表创建 + GET/DELETE 单个;隐私可见性子句;recurrence/reminder 校验)
+- [ ] calendar PATCH / run-now / dispatches(router.ts 5678-5840)
+- [ ] poll 投票端点(agent 侧 poll.go/pollwake.go 已有)
 - [ ] poll 投票端点(agent 侧 poll.go/pollwake.go 已有)
 - [ ] email 相关端点、admin(admin-router.ts 19KB)、shipping(shipping-router.ts 50KB)
 - [ ] 上传(MIME 白名单禁 html/nosniff/attachment/R2 签名)、搜索、OAuth 回调、邀请、tier 限制

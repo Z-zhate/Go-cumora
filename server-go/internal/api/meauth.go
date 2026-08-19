@@ -7,7 +7,6 @@ package api
 
 import (
 	"net/http"
-	"strings"
 )
 
 func (s *Server) handleMeAccount(w http.ResponseWriter, r *http.Request) {
@@ -30,26 +29,6 @@ func (s *Server) handleMeQuota(w http.ResponseWriter, r *http.Request) {
 	var tier string
 	_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT tier FROM users WHERE id=$1`, userID).Scan(&tier)
 	writeJSON(w, 200, map[string]any{"tier": tier})
-}
-
-func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
-	provider := strings.TrimPrefix(r.URL.Path, "/auth/start/")
-	provider = strings.TrimSuffix(provider, "/")
-	provider = strings.Split(provider, "/")[0]
-	if provider != "google" && provider != "github" {
-		writeErr(w, 404, "unknown provider"); return
-	}
-	writeErr(w, 503, provider+" oauth not configured")
-}
-
-func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
-	provider := strings.TrimPrefix(r.URL.Path, "/auth/callback/")
-	provider = strings.TrimSuffix(provider, "/")
-	provider = strings.Split(provider, "/")[0]
-	if provider != "google" && provider != "github" {
-		writeErr(w, 404, "unknown provider"); return
-	}
-	http.Redirect(w, r, "/#error=oauth_not_configured", http.StatusFound)
 }
 
 func (s *Server) handleAppleNative(w http.ResponseWriter, r *http.Request) {

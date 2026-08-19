@@ -467,6 +467,42 @@ func (s *Server) handleCalendarEventItem(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// handleMarkRead is POST /conversations/:id/read.
+func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request, convoID string) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Convos == nil {
+		writeErr(w, 500, "conversations not configured")
+		return
+	}
+	var members []string
+	if err := s.Agent.Pool.QueryRow(r.Context(),
+		`SELECT members FROM conversations WHERE id = $1 AND company_id = $2`,
+		convoID, companyID).Scan(&members); err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	for _, m := range members {
+		if m == userID {
+			if err := s.Convos.MarkRead(r.Context(), userID, convoID); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			writeJSON(w, 200, map[string]any{"ok": true})
+			return
+		}
+	}
+	writeErr(w, 404, "not found")
+}
+
 // handleMessageItem routes POST /messages/:id/reactions (toggle).
 func (s *Server) handleMessageItem(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userKey).(string)
@@ -572,6 +608,10 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userKey).(string)
 	rest := strings.TrimPrefix(r.URL.Path, "/conversations/")
 	parts := strings.Split(rest, "/")
+	if len(parts) >= 2 && parts[1] == "read" && r.Method == http.MethodPost {
+		s.handleMarkRead(w, r, parts[0])
+		return
+	}
 	if len(parts) < 2 || parts[1] != "messages" {
 		writeErr(w, 404, "not found")
 		return

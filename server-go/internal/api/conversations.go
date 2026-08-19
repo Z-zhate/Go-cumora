@@ -58,6 +58,17 @@ type ConversationStore struct {
 	Pool *pgxpool.Pool
 }
 
+// MarkRead upserts the caller's read receipt (membership-gated by the
+// caller via ResolveConversationMember; router.ts POST /:id/read parity).
+func (s *ConversationStore) MarkRead(ctx context.Context, userID, convoID string) error {
+	_, err := s.Pool.Exec(ctx, `
+		INSERT INTO conversation_reads (user_id, conversation_id, last_read_at)
+		VALUES ($1, $2, NOW())
+		ON CONFLICT (user_id, conversation_id) DO UPDATE SET last_read_at = NOW()`,
+		userID, convoID)
+	return err
+}
+
 // List returns the caller's conversations in the tenant (sidebar
 // shape, members-scoped).
 func (s *ConversationStore) List(ctx context.Context, userID, companyID string) ([]ConversationRow, error) {

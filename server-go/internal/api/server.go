@@ -92,6 +92,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/devtools/agent-workspace/file", s.withAuth(s.handleDevtoolsWorkspaceFile))
 	mux.HandleFunc("/peek/agent-chats", s.withAuth(s.handlePeekAgentChats))
 	mux.HandleFunc("/peek/agent-chats/", s.withAuth(s.handlePeekAgentChats))
+	mux.HandleFunc("/shipping/", s.withAuth(s.handleShipping))
 	mux.HandleFunc("/convene/", s.withAuth(s.handleConveneTranscript))
 	mux.HandleFunc("/invitations/", s.handlePublicInvitation)
 	mux.HandleFunc("/search", s.withAuth(s.handleSearch))

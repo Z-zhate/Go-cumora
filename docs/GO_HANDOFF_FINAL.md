@@ -19,14 +19,13 @@
   - BYOA / agents 增量：`internal/computer/registry.go` 新增持久 pairing token / repair token / device token 解析 / heartbeat / revoke / agent host assignment / per-agent runtime JWT 链路；REST 暴露 `GET/POST /computers`、`POST /computers/pair`、`POST /computers/heartbeat`、`GET /computers/me/agents`、`POST /computers/:id/repair`、`DELETE /computers/:id`、`POST /agents/:id/computer`、`POST /agents/:id/runtime-token`、`GET|PUT /agents/:id/autonomy`、`GET /agents/autonomy`；公司创建同时补 `EnsureCloudComputer`
   - Devtools / 邀请：新增 `GET /devtools/capabilities`、`GET /devtools/agent-workspace`、`GET /devtools/agent-workspace/file`（本地直开 / 生产 owner-admin + `x-cumora-dev-mode`）；新增公开 `GET /invitations/:token` 预览与鉴权 `POST /invitations/:token/accept`，token 使用 `sha256 + base64url` 哈希、`FOR UPDATE` 单次消费、邮箱约束、成员/participant 镜像与 410 状态；修正公司邀请创建/列表使用现有 `company_invitations.token_hash` schema
   - BYOA 协调/编排：`internal/computer/coordinator.go` 落地 2.5s wake debounce/coalescing、busy rerun、6/8 大小脑 semaphore、500ms→8s AdaptivePacer、60s engine cooldown；`orchestrator.go` 落地按 agent key 的 in-flight ensurePod 去重、kubectl 并发上限、30s 超时与 90% FuseAdmission，并以 fake runner 测试边界
-  - WS / 平台修补：`GET /convene/:sessionId/transcript` 已落地，按所属 conversation 成员做 opaque 404 门禁；`POST|GET /conversations/:id/convene` 已落地成员门禁、live session 创建/查询与 `cumora:convene` started 广播；`GET /peek/agent-chats` 与 `GET /peek/agent-chats/:id/messages` 已落地 owner-only + agent-only conversation 过滤，避免窥探普通私聊；主 `/ws` 已接入 `internal/document.Manager`：`doc.subscribe/unsubscribe/update/awareness` 与 `doc.sync/update/awareness/error` 帧复用同一 ticket-authenticated socket，复用 ygo 房间、PG snapshot+tail 持久化、origin echo 抑制与 60s grace；Redis `cumora:doc.update` / `cumora:doc.awareness` 事件在主 WS 侧应用 remote/awareness，避免重复持久化。16 频道扇出、一次性 ticket、hello、心跳与 2MiB/8MiB 背压保持
+  - Shipping / WS 平台：`/shipping/overview`、`/shipping/features` 创建/详情/patch、状态 transition、invariants、verification evidence 状态、release 创建与 approve/start/succeed/fail/rollback 动作、friction list/create 已落地；feature detail 使用 JSON 聚合返回六类证据集合并写入既有 `shipping_*` 表，核心 contract/building/release evidence 门禁有 API smoke 覆盖。`GET /convene/:sessionId/transcript`、`POST|GET /conversations/:id/convene` 与 owner-only `peek/agent-chats` 同步保留；主 `/ws` 已合流文档 CRDT 帧和 Redis remote relay
 
 ## 已知缺口 / 下一步
 
 - **Agents 大域**：`/agents/:id` 更新/删除、`/agents/:id/avatar/generate`、`/agents/:id/rehire` 与 observability（runs / triage / llm-spend）仍未迁移
 - **WS**：主连接已合流文档 CRDT 帧和 Redis remote relay；`ws.ts` 其余消息/typing/presence 事件状态机与更细订阅缓存/跨副本去重仍待补齐
-- **平台**：`shipping` 全生命周期、邮件 inbound/thread 仍待补齐；`devtools` 仅剩 observability 面
-- **验证**：`server/src/__integration__` 20+ 用例的 Go 侧全量回归；benchmarks 双跑与压测基线对照按方案 §8 执行
+- **平台**：shipping 核心生命周期已落地；剩余 shipping 的 verification/release 细粒度约束、maintenance worker 与邮件 inbound/thread 仍待补齐；`devtools` 仅剩 observability 面
 
 ## 使用
 

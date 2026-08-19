@@ -112,6 +112,22 @@ func (r *Redis) HDel(ctx context.Context, key string, fields ...string) error {
 	return r.rdb.HDel(ctx, key, fields...).Err()
 }
 
+func (r *Redis) Get(ctx context.Context, key string) (string, error) {
+	return r.rdb.Get(ctx, key).Result()
+}
+
+func (r *Redis) Incr(ctx context.Context, key string) (int64, error) {
+	return r.rdb.Incr(ctx, key).Result()
+}
+
+func (r *Redis) Expire(ctx context.Context, key string, ttl time.Duration) error {
+	return r.rdb.Expire(ctx, key, ttl).Err()
+}
+
+func (r *Redis) Del(ctx context.Context, keys ...string) error {
+	return r.rdb.Del(ctx, keys...).Err()
+}
+
 // --- seen cursor (cumora:seen:<agent>:<convo>) ---------------------------
 
 func seenKey(agentID, convoID string) string {

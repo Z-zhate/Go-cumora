@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+
 	"net/http"
 	"strconv"
 	"strings"
@@ -18,6 +20,12 @@ func (s *Server) handleAgentObservability(w http.ResponseWriter, r *http.Request
 	}
 	if strings.HasPrefix(path, "runs/") && strings.HasSuffix(path, "/events") && r.Method == http.MethodGet {
 		s.agentRunEvents(w, r, state.CompanyID, strings.TrimSuffix(strings.TrimPrefix(path, "runs/"), "/events"))
+		return
+	}
+	if strings.HasPrefix(path, "runs/") && r.Method == http.MethodGet {
+		// Single run detail (composes run row + first N events +
+		// aggregated llm_calls usage). Path form: runs/:id.
+		s.agentRunDetail(w, r, state.CompanyID, strings.TrimPrefix(path, "runs/"))
 		return
 	}
 	if path == "triage" && r.Method == http.MethodGet {
@@ -142,4 +150,130 @@ func (s *Server) agentLlmSpend(w http.ResponseWriter, r *http.Request, companyID
 		out = append(out, map[string]any{"purpose": purpose, "model": model, "source": source, "calls": calls, "inputTokens": inTok, "outputTokens": outTok, "reasoningTokens": reason, "costUsd": cost})
 	}
 	writeJSON(w, 200, map[string]any{"sinceDays": days, "rows": out})
+}
+
+// agentRunDetail composes a single run view: the agent_runs row, the
+// first N agent_events for the run, and the aggregate llm_calls usage
+// (by purpose/model) for the run. This is the natural devtools drill-
+// down: list → run summary → events + ledger entries.
+func (s *Server) agentRunDetail(w http.ResponseWriter, r *http.Request, companyID, runID string) {
+	if runID == "" {
+		writeErr(w, 400, "run id required")
+		return
+	}
+	row := s.Auth.Pool.QueryRow(r.Context(), `
+		SELECT r.id, r.agent_id, COALESCE(p.name, r.agent_id), p.role, p.avatar_url,
+		       r.company_id, r.status, r.stage, r.summary, r.error, r.trigger,
+		       r.input_message_ids, r.inbox_count, r.tool_call_count, r.token_count,
+		       r.fingerprint, r.started_at, r.updated_at, r.finished_at,
+		       ROUND(EXTRACT(EPOCH FROM (COALESCE(r.finished_at, NOW())-r.started_at))*1000)::int
+		  FROM agent_runs r
+		  LEFT JOIN participants p ON p.id = r.agent_id AND p.company_id = r.company_id
+		 WHERE r.id = $1 AND r.company_id = $2`, runID, companyID)
+	var (
+		id, agentID, agentName, status, stage string
+		role, avatar                          *string
+		companyIDOut                          string
+		summary, errStr                       *string
+		trigger                               *string
+		inputMsgs                             []byte
+		inboxCount, toolCount                 int
+		tokens                                int
+		fingerprint                           *string
+		startedAt, updatedAt                  any
+		finishedAt                            any
+		durationMS                            *int
+	)
+	if err := row.Scan(&id, &agentID, &agentName, &role, &avatar, &companyIDOut, &status, &stage, &summary, &errStr, &trigger, &inputMsgs, &inboxCount, &toolCount, &tokens, &fingerprint, &startedAt, &updatedAt, &finishedAt, &durationMS); err != nil {
+		writeErr(w, 404, "run not found")
+		return
+	}
+
+	// First 50 events for the run.
+	events, err := s.agentRunEventsRows(r.Context(), companyID, runID, 50)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	// Aggregate llm_calls by purpose/model.
+	llmRows, err := s.Auth.Pool.Query(r.Context(), `
+		SELECT purpose, model, source, COUNT(*)::bigint, COALESCE(SUM(input_tokens),0)::bigint,
+		       COALESCE(SUM(output_tokens),0)::bigint, COALESCE(SUM(reasoning_tokens),0)::bigint,
+		       COALESCE(SUM(cost_usd),0)::double precision, COALESCE(SUM(latency_ms),0)::bigint
+		  FROM llm_calls WHERE run_id = $1 AND company_id = $2
+		 GROUP BY purpose, model, source
+		 ORDER BY SUM(cost_usd) DESC`, runID, companyID)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	defer llmRows.Close()
+	llm := []map[string]any{}
+	for llmRows.Next() {
+		var purpose, model, source string
+		var calls, inTok, outTok, reason, lat int64
+		var cost float64
+		if err := llmRows.Scan(&purpose, &model, &source, &calls, &inTok, &outTok, &reason, &cost, &lat); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		llm = append(llm, map[string]any{
+			"purpose": purpose, "model": model, "source": source,
+			"calls": calls, "inputTokens": inTok, "outputTokens": outTok,
+			"reasoningTokens": reason, "costUsd": cost, "latencyMs": lat,
+		})
+	}
+	writeJSON(w, 200, map[string]any{
+		"id":              id,
+		"agentId":         agentID,
+		"agentName":       agentName,
+		"role":            role,
+		"avatarUrl":       avatar,
+		"companyId":       companyIDOut,
+		"status":          status,
+		"stage":           stage,
+		"summary":         summary,
+		"error":           errStr,
+		"trigger":         trigger,
+		"inputMessageIds": inputMsgs,
+		"inboxCount":      inboxCount,
+		"toolCallCount":   toolCount,
+		"tokenCount":      tokens,
+		"fingerprint":     fingerprint,
+		"startedAt":       startedAt,
+		"updatedAt":       updatedAt,
+		"finishedAt":      finishedAt,
+		"durationMs":      durationMS,
+		"events":          events,
+		"llmCalls":        llm,
+	})
+}
+
+// agentRunEventsRows returns up to limit events for the run (used both
+// by the dedicated /runs/:id/events endpoint and the /runs/:id detail
+// composition).
+func (s *Server) agentRunEventsRows(ctx context.Context, companyID, runID string, limit int) ([]map[string]any, error) {
+	rows, err := s.Auth.Pool.Query(ctx, `
+		SELECT id, run_id, agent_id, kind, level, title, data, created_at
+		  FROM agent_events
+		 WHERE run_id = $1 AND company_id = $2
+		 ORDER BY created_at, id
+		 LIMIT $3`, runID, companyID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var id, rid, aid, kind, level, title string
+		var data, created any
+		if err := rows.Scan(&id, &rid, &aid, &kind, &level, &title, &data, &created); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{
+			"id": id, "runId": rid, "agentId": aid, "kind": kind,
+			"level": level, "title": title, "data": data, "createdAt": created,
+		})
+	}
+	return out, nil
 }

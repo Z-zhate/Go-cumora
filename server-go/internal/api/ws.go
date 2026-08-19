@@ -41,6 +41,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -48,14 +49,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/presence"
 	"github.com/gorilla/websocket"
 )
 
 const (
-	wsMaxBufferedBytes     = 2 * 1024 * 1024
-	wsTerminateBuffered    = 8 * 1024 * 1024
-	wsTicketTTL            = 60 * time.Second
+	wsMaxBufferedBytes  = 2 * 1024 * 1024
+	wsTerminateBuffered = 8 * 1024 * 1024
+	wsTicketTTL         = 60 * time.Second
 )
 
 var wsUpgrader = websocket.Upgrader{
@@ -73,6 +75,8 @@ type wsClient struct {
 	isAlive   bool
 	buffered  int64
 	mu        sync.Mutex
+	docMu     sync.Mutex
+	docSubs   map[string]*document.Subscriber
 }
 
 func (c *wsClient) sendJSON(v any) {
@@ -94,6 +98,105 @@ func (c *wsClient) sendJSON(v any) {
 }
 
 // WSHub owns the mux-level /ws fan-out.
+
+func (c *wsClient) hasDoc(documentID string) bool {
+	c.docMu.Lock()
+	defer c.docMu.Unlock()
+	_, ok := c.docSubs[documentID]
+	return ok
+}
+
+func (c *wsClient) setDocSub(documentID string, sub *document.Subscriber) {
+	c.docMu.Lock()
+	defer c.docMu.Unlock()
+	c.docSubs[documentID] = sub
+}
+
+func (c *wsClient) deleteDocSub(documentID string) *document.Subscriber {
+	c.docMu.Lock()
+	defer c.docMu.Unlock()
+	sub := c.docSubs[documentID]
+	delete(c.docSubs, documentID)
+	return sub
+}
+func (c *wsClient) allDocSubs() map[string]*document.Subscriber {
+	c.docMu.Lock()
+	defer c.docMu.Unlock()
+	out := make(map[string]*document.Subscriber, len(c.docSubs))
+	for id, sub := range c.docSubs {
+		out[id] = sub
+	}
+	return out
+}
+
+func (s *Server) docCompanyFor(ctx context.Context, documentID, userID string) (string, bool) {
+	var companyID string
+	err := s.Auth.Pool.QueryRow(ctx, `
+		SELECT d.company_id
+		  FROM documents d
+		  JOIN company_members m ON m.company_id = d.company_id AND m.user_id = $2
+		 WHERE d.id = $1 LIMIT 1`, documentID, userID).Scan(&companyID)
+	return companyID, err == nil
+}
+
+func (s *Server) handleDocFrame(ctx context.Context, c *wsClient, msg map[string]any) {
+	typ, _ := msg["type"].(string)
+	documentID, _ := msg["documentId"].(string)
+	if s.DocRooms == nil || documentID == "" {
+		return
+	}
+	if typ == "doc.subscribe" {
+		if c.hasDoc(documentID) {
+			return
+		}
+		if _, ok := s.docCompanyFor(ctx, documentID, c.userID); !ok {
+			c.sendJSON(map[string]any{"type": "doc.error", "documentId": documentID, "error": "not found"})
+			return
+		}
+		sub := &document.Subscriber{
+			OriginID: c.originID,
+			OnUpdate: func(update []byte, originID string) {
+				c.sendJSON(map[string]any{"type": "doc.update", "documentId": documentID, "updateB64": base64.StdEncoding.EncodeToString(update), "originId": originID})
+			},
+			OnAwareness: func(update []byte, originID string) {
+				c.sendJSON(map[string]any{"type": "doc.awareness", "documentId": documentID, "updateB64": base64.StdEncoding.EncodeToString(update), "originId": originID})
+			},
+		}
+		state, err := s.DocRooms.Subscribe(ctx, documentID, sub)
+		if err != nil {
+			c.sendJSON(map[string]any{"type": "doc.error", "documentId": documentID, "error": "server error"})
+			return
+		}
+		c.setDocSub(documentID, sub)
+		c.sendJSON(map[string]any{"type": "doc.sync", "documentId": documentID, "stateB64": base64.StdEncoding.EncodeToString(state), "originId": c.originID})
+		return
+	}
+	if typ == "doc.unsubscribe" {
+		if sub := c.deleteDocSub(documentID); sub != nil {
+			s.DocRooms.Unsubscribe(documentID, sub)
+		}
+		return
+	}
+	if typ == "doc.update" || typ == "doc.awareness" {
+		if !c.hasDoc(documentID) {
+			return
+		}
+		encoded, _ := msg["updateB64"].(string)
+		update, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil || len(update) == 0 {
+			return
+		}
+		if _, ok := s.docCompanyFor(ctx, documentID, c.userID); !ok {
+			return
+		}
+		if typ == "doc.update" {
+			_ = s.DocRooms.ApplyLocal(ctx, documentID, document.Origin{OriginID: c.originID, AuthorID: c.userID}, update)
+		} else {
+			s.DocRooms.BroadcastAwareness(documentID, c.originID, update)
+		}
+	}
+}
+
 type WSHub struct {
 	mgr *presence.Tracker
 	db  interface {
@@ -150,7 +253,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	companies := loadCompanies(r.Context(), s, userID)
 	originID := shortWSTicket() + shortWSTicket()
-	client := &wsClient{ws: conn, userID: userID, originID: originID, companies: companies, isAlive: true}
+	client := &wsClient{ws: conn, userID: userID, originID: originID, companies: companies, isAlive: true, docSubs: make(map[string]*document.Subscriber)}
 
 	instanceID := os.Getenv("INSTANCE_ID")
 	if instanceID == "" {
@@ -200,13 +303,24 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		ch := sub.Channel()
 		go func() {
 			for msg := range ch {
-				// Company-scoped filter: events carry companyId; deliver only
-				// when the client's company set contains it (like ws.ts).
 				var ev map[string]any
 				if err := json.Unmarshal([]byte(msg.Payload), &ev); err == nil {
-					if cid, ok := ev["companyId"].(string); ok && cid != "" {
-						if !client.companies[cid] {
-							continue
+					if cid, ok := ev["companyId"].(string); ok && cid != "" && !client.companies[cid] {
+						continue
+					}
+					if s.DocRooms != nil && (msg.Channel == "cumora:doc.update" || msg.Channel == "cumora:doc.awareness") {
+						docID, _ := ev["documentId"].(string)
+						origin, _ := ev["originId"].(string)
+						encoded, _ := ev["updateB64"].(string)
+						if docID != "" && encoded != "" {
+							if update, decErr := base64.StdEncoding.DecodeString(encoded); decErr == nil {
+								if msg.Channel == "cumora:doc.update" {
+									s.DocRooms.ApplyRemote(docID, document.Origin{Remote: true, OriginID: origin, AuthorID: origin}, update)
+								} else {
+									s.DocRooms.BroadcastAwareness(docID, origin, update)
+								}
+								continue
+							}
 						}
 					}
 				}
@@ -215,16 +329,22 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	// Drain inbound frames (doc. frames are handled by cmd/documents in the
-	// standalone CRDT process; other types are currently fire-and-forget
-	// on the Node side too — see ws.ts §561-569).
+	// Main WS owns the CRDT frames when a document manager is configured.
 	for {
-		_, _, err := conn.ReadMessage()
+		_, raw, err := conn.ReadMessage()
 		if err != nil {
 			break
 		}
+		var msg map[string]any
+		if json.Unmarshal(raw, &msg) == nil {
+			s.handleDocFrame(r.Context(), client, msg)
+		}
 	}
-
+	for docID, sub := range client.allDocSubs() {
+		if s.DocRooms != nil {
+			s.DocRooms.Unsubscribe(docID, sub)
+		}
+	}
 	if s.Presence != nil {
 		_ = s.Presence.SetStatus(context.Background(), userID, "resting")
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/computer"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/presence"
 )
 
@@ -38,6 +39,7 @@ type Server struct {
 	Reactions        *ReactionStore
 	Presence         *presence.Store
 	Computers        *computer.Registry
+	DocRooms         *document.Manager
 	EmailDomain      string
 	Redis            agent.RedisAccess
 	RuntimeJWTSecret string

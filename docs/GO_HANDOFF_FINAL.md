@@ -1,7 +1,7 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `4016c93`（已推送至 `origin/dev_go`）
-> 生成时间：2026-08-19T08:33+08:00（Go 全量回归 11 包全绿，`go vet` 干净；WS presence 多连接归并、shipping maintenance、devtools 深页、workers 系列已落地，基线已同步至 `4016c93`）
+> 基准：`dev_go` @ `65c3ec9`（已推送至 `origin/dev_go`）
+> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；本文件同步记录当前已完成项与剩余迁移计划）
 
 ## 当前状态
 
@@ -22,13 +22,39 @@
   - Shipping maintenance worker（`server-go/internal/api/shipping_maintenance.go`）：`Server.RunShippingMaintenance` 在事务级 `pg_try_advisory_xact_lock(hashtext('cumora.shipping-maintenance'))` 保护下做两件事——把过期 pending readback 翻 overdue 并落 friction + `release.readback_overdue` 事件；以及把 24h 内 `kind IN ('turn.completion_rejected', 'turn.protocol_violation')` 且 count ≥ 3 的 (company, agent, kind) 聚合 upsert 为 `agent-observability` friction（`occurrence_count` GREATEST）。`TestShippingMaintenanceAdvisoryLockSingleWinner` 覆盖 4 路并发只有 1 个 winner 的多副本安全契约
   - Background workers（`server-go/internal/workers/sweep.go`）：`RunEmailRetryTick` 用 `FOR UPDATE SKIP LOCKED` 抢占失败 outbound email + 按 60s/5m/30m/2h/6h/24h 曲线推 `next_retry_at`（terminal after 6th attempt → NULL）；`RunTrialSweepTick` 把过期 `tier='pro'` 降级为 `free` 并清 stamp（`trial-sweep.ts` parity）；`RunStaleAgentRunSweep` 把超时 `agent_runs` 翻 `skipped/idle` 防 zombie 行堆积。`TestEmailBackoffStepsMonotonic` + `TestNextRetryAtLogic` 覆盖曲线边界
 
-## 已知缺口 / 下一步（按 GO_MIGRATION 优先级）
+## 未完成迁移计划（按优先级）
 
-- **WS 细节**：typing 帧的客户端发送路径（当前 typing 仅 Redis publish 端落地，客户端主动 typing 帧未消费——Node 版亦未消费）
-- **平台**：shipping `production readback` 旁路（admiral）动作、observability 更细的 cost 维度切分
-- **BYOA/运维**：`daemon.ts` / `orchestrator.ts` 全量状态机（防抖 burst 合并 / 同回合 steering / INBOX_POLL_MS 兜底 / AdaptivePacer 翻倍封顶 / 引擎 session resume / FUSE 内存 bump 采样等）逐项对齐
-- **运维**：`start*` 体系化收敛（当前 workers 包提供 `Run*` 入口，boot path 上的 ticker 与 SIGTERM 优雅停机尚未串成 StartXxx wiring）
-- **注**：shipping `production readback` 已在本轮落地（`fc5193c`），shipping `maintenance` worker（`81cf8c9`）也已落地，devtools 单 run 详情页（`ae954d7`）已补齐
+以下项目是“完整迁移、生产替代 Node、完成阶段 5 切流”所必需的工作；当前 Go 版已具备 REST/数据/协同基础，但不能以当前全量 Go 测试通过替代这些 parity 验收。
+
+### P0：运行时、回合与 BYOA 主链路
+
+1. **Runtime API 全量 parity**：当前仅有 `/runtime/inbox`、`/runtime/runs`、`/runtime/llm-calls`。补齐 `/runtime/cli`、`/runtime/wake-stream` SSE、triage payload、heartbeat/status 上报及完整 RuntimeClient 方法面；完成 JWT scope、seen 推进和错误语义对照测试。
+2. **Agent turn + Eino 生产集成**：`internal/agent/turn.go` 当前仍是 single-conversation runtime skeleton。将 PoC 的 `agenticopenai.ResponsesModel` 接入真实 turn runner，补齐多 hop 工具循环、75%/95% 压缩、steering 抢占、persona/context/memory 装配、流式事件、模型策略、failover、图像剥离重试和每 hop `llm_calls` 记账；用真实模型和 mock Responses server 双跑验证。
+3. **BYOA daemon / engine / orchestrator 全量移植**：当前 Go 只有 coordinator/registry/orchestrator seam。对齐 `daemon.ts`、`engine.ts`、`orchestrator.ts` 的 Claude stream-json、Codex JSON-RPC、session resume、SSE wake、INBOX_POLL_MS fallback、同回合 steering、subprocess 生命周期、per-agent JWT/目录/shim、429 cooldown、FUSE 内存采样/bump、Pod/PVC/压力 GC。
+4. **`cumora` CLI 全量协议**：当前 Go 已覆盖 reply 三闸门及若干命令包，尚未完成 `cli.ts` 的完整输出、argv、exit code 和附件语义。补齐 workspace/image/attachment、memory/docs/card/kanban/calendar/email/poll/claim/skills/glance/inbox/status 等全部子命令，并做 Node/Go 逐字输出对比。
+
+### P1：生产能力与后台运维
+
+5. **Worker 生产化 wiring**：`RunEmailRetryTick` 当前只 SKIP LOCKED 抢占、增加 retry 次数并推迟 `next_retry_at`，尚未真正调用 Resend/EmailSender；`RunTrialSweepTick` 尚未完整复用 Node `changeUserTier` 的副作用和计数语义。补齐 email resend/retry、email GC、DB GC、calendar dispatch、poll expiry、idle scheduler、stale-run、Pod/PVC/FUSE worker，并统一 `StartXxx(ctx, interval)`、配置、advisory lock、SIGTERM 优雅停机。
+6. **生产 provider 集成**：Google/GitHub OAuth 和 Apple native 当前是 503 占位；OG preview 是 501；R2 presign/refresh-url、avatar generation、APNs/FCM/Web Push 生产发送链路仍未完成。补齐 state/nonce、回调邮箱验证、provider 错误、对象存储签名、推送重试和相应集成测试。
+7. **Shipping 深层运维能力**：已完成 readback action 和 maintenance overdue/signal worker；仍需补齐 production readback 旁路/admiral 动作、生产证据回读、cost 维度 observability 和 maintenance worker 的正式 boot wiring。
+
+### P2：完整验收与切流
+
+8. **Node/Go 双跑、性能、灰度和切流**：建立 chain/counting/werewolf/kanban 双跑，验证 0 duplicate、顺序、complete、`llm_calls` usage/purpose；完成 REST P99、WS 内存/背压、turn 性能基线；执行 shadow traffic → 内部公司灰度 → 全量切流，并保留 Node 回退路径。
+9. **测试 parity 与文档收尾**：将 Node agent-turn/lifecycle/memory/mute/error-paths/free-tier/inbound/retry/polls/shipping/metrics 集成套件逐项迁移或建立等价证据；更新 `GO_MIGRATION.md`、`GO_POC.md` 状态和决策表，避免“Go 测试全绿”被误读为“完整迁移已验收”。
+
+### 当前明确不作为主要缺口的项目
+
+- WS 基础帧、16 频道 fan-out、文档 CRDT、presence 多连接归并和 `ResetOnBoot` 已完成并有测试。
+- Node `ws.ts` 本身没有独立的客户端主动 typing 消费状态机；Go 当前订阅 `CH_TYPING` 已与现有 Node 行为一致，因此不把“客户端主动 typing 帧”单独列为阻断项。
+
+## 已知缺口摘要
+
+- **P0**：Runtime 全量 API、真实 Eino turn、BYOA daemon/engine/orchestrator、CLI 全量协议
+- **P1**：worker 真正发送与启动 wiring、OAuth/R2/OG/avatar/push provider、shipping 深层运维
+- **P2**：Node/Go 双跑、性能基线、灰度切流、测试 parity
+- 严格按“完整迁移并可切流”口径，当前约完成 40%–50%；该比例为工程量估算，不是验收结果。
 
 ## 使用
 

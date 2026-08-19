@@ -481,7 +481,7 @@ Go 版只替换 CRDT 引擎:
 阶段 1  数据层 + 运行时骨架(1-2 月)**——数据层 + Redis 封装 + 最小闭环已完成(2026-08-19)**
   ├─ goose 迁移跑通现有 61 表(advisory lock 语义)→ server-go/migrations,61 表/174 索引 ✓
   ├─ gdb/pgx 封装 + go-redis 封装(seen Lua、hold GET+DEL)→ internal/infra,语义测试 4/4 ✓
-  ├─ /runtime API(JWT、inbox、SSE wake-stream、runs)——待续
+  ├─ /runtime API(JWT、inbox、SSE wake-stream、runs)——`internal/runtime` 全量 surface 已落地（`7451c23`）：wake-stream SSE、cli（JWT-pinned --as）、inbox-triage/payload、persona/context/memory/climate/skills/faces/roster、status/heartbeat、typing、events、runs heartbeat/finish、triage、busy、thinking、worklog、conversation/mark-read、notices；`TestRuntimeFullSurface` 集成测试逐端点覆盖
   └─ 最小闭环:triage → turn → reply(仅基础子命令)→ internal/agent 闭环测试 2/2 ✓
      验收:agent 能在一个会话里被唤醒、回复、记 llm_calls——已达成(假模型;真模型走轨道 B 已验证的 ResponsesModel)
 

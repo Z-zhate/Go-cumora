@@ -1,7 +1,7 @@
 # Go 迁移 — Final Handoff (dev_go)
 
-> 基准：`dev_go` @ `65c3ec9`（已推送至 `origin/dev_go`）
-> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；本文件同步记录当前已完成项与剩余迁移计划）
+> 基准：`dev_go` @ `7451c23`（已推送至 `origin/dev_go`）
+> 生成时间：2026-08-19（Go 全量回归 11 包全绿，`go vet` 干净；/runtime 全量 surface 已落地，P0 第 1 项完成）
 
 ## 当前状态
 
@@ -21,6 +21,7 @@
   - Shipping / WS / 入站邮件：`/shipping/overview`、`/shipping/features` 创建/详情/patch、状态 transition、invariants、verification evidence 状态、release 创建与 approve/start/succeed/fail/**readback_pass|readback_fail**/rollback 动作、friction list/create/patch、regressions create/patch 已落地；feature detail 使用 JSON 聚合返回六类证据集合并写入既有 `shipping_*` 表，核心 contract/building/release evidence 门禁有 API smoke 覆盖。`readback_fail` 自动 promote 一条 critical friction（source='production-readback'、source_key='readback:<releaseId>'，重复 readback 通过 `occurrence_count` 累计而非重复行），并把 feature 状态回写为 `building`。`GET /convene/:sessionId/transcript`、`POST|GET /conversations/:id/convene` 与 owner-only `peek/agent-chats` 同步保留；主 `/ws` 已合流文档 CRDT 帧和 Redis remote relay（含 16 频道 + 文档双归属），并通过 `presence.Tracker` 实现了 **ws.ts `humanConnections` Map 的多 tab/多设备归并**（0→1 / 1→0 flap 只在「首开 / 末闭」边界触发）；`POST /webhooks/email/inbound` 已完成全链：HMAC 门禁 → Message-ID 去重（预检 + 唯一索引竞态容忍）→ 收件人解析（participants.email + 人类 auth email 经 company_members）→ 发件人解析（agent → human → 合成 `external:<addr>`）→ In-Reply-To/References 线程化到 find-or-create `kind='email'` 会话 → 单事务落 `messages` + `email_messages`（direction='in'、transport_status='received'、auto_submitted、raw_size_bytes、html）→ `CH_MESSAGE_NEW` 唤醒；HTML-only 邮件降级 stripHtml；集成测试覆盖 401/503、首次投递、线程复用、唤醒事件公司作用域、去重重投与未知收件人 404
   - Shipping maintenance worker（`server-go/internal/api/shipping_maintenance.go`）：`Server.RunShippingMaintenance` 在事务级 `pg_try_advisory_xact_lock(hashtext('cumora.shipping-maintenance'))` 保护下做两件事——把过期 pending readback 翻 overdue 并落 friction + `release.readback_overdue` 事件；以及把 24h 内 `kind IN ('turn.completion_rejected', 'turn.protocol_violation')` 且 count ≥ 3 的 (company, agent, kind) 聚合 upsert 为 `agent-observability` friction（`occurrence_count` GREATEST）。`TestShippingMaintenanceAdvisoryLockSingleWinner` 覆盖 4 路并发只有 1 个 winner 的多副本安全契约
   - Background workers（`server-go/internal/workers/sweep.go`）：`RunEmailRetryTick` 用 `FOR UPDATE SKIP LOCKED` 抢占失败 outbound email + 按 60s/5m/30m/2h/6h/24h 曲线推 `next_retry_at`（terminal after 6th attempt → NULL）；`RunTrialSweepTick` 把过期 `tier='pro'` 降级为 `free` 并清 stamp（`trial-sweep.ts` parity）；`RunStaleAgentRunSweep` 把超时 `agent_runs` 翻 `skipped/idle` 防 zombie 行堆积。`TestEmailBackoffStepsMonotonic` + `TestNextRetryAtLogic` 覆盖曲线边界
+  - **Runtime API 全量 surface（`7451c23`，P0 第 1 项完成）**：`/runtime/wake-stream` SSE（`cumora:wake:<agent>` pub/sub 转发 + event/id/data 帧）、`/runtime/cli`（JWT-pinned `--as` 注入 + strip；reply/inbox/status/glance 子命令）、`/runtime/inbox-triage/payload`（persona+inbox+context 组合 + turn-rate floor，本地小脑不花云额度）、`/runtime/persona|conversation/company-id|memory/query|context|climate|skills|faces|roster` 读取、`/runtime/status|status/heartbeat`（participants 翻转 + CH_STATUS）、`/runtime/typing`（CH_TYPING）、`/runtime/events` + `runs/:runId/heartbeat|finish`、`/runtime/triage`（agent_triages 判定行 + llm_calls 镜像）、`/runtime/busy/heartbeat|clear`、`/runtime/thinking/mark|unmark|peek`（ZADD NX 集合 + compose-anchor 首帧盖章）、`/runtime/worklog/claim|release|peek`（HSETNX + HGetAll）、`/runtime/conversation/mark-read`（conversation_reads upsert）、`/runtime/notices`（成员门禁 + Redis NX/EX 去重 + CH_MESSAGE_NEW）。infra 新增 ZAddNX/ZRangeWithScores/HGetAll/BLPop 原语；`TestRuntimeFullSurface` 集成测试逐端点覆盖（真实 PG/Redis）
 
 ## 未完成迁移计划（按优先级）
 
@@ -28,10 +29,10 @@
 
 ### P0：运行时、回合与 BYOA 主链路
 
-1. **Runtime API 全量 parity**：当前仅有 `/runtime/inbox`、`/runtime/runs`、`/runtime/llm-calls`。补齐 `/runtime/cli`、`/runtime/wake-stream` SSE、triage payload、heartbeat/status 上报及完整 RuntimeClient 方法面；完成 JWT scope、seen 推进和错误语义对照测试。
+1. ~~**Runtime API 全量 parity**~~ → 已完成（`7451c23`，见「已完成」段 Runtime surface 条目）。仍可跟进：`/runtime/cli` 的完整 CLI 子命令面（当前仅 reply/inbox/status/glance，见第 4 项）、`inbox-triage/payload` 的完整 triage prompt 构建（当前返回 persona+inbox+context 原语）、`agenda` 端点的 cerebellum 分类（当前为 actionable:false 占位）。
 2. **Agent turn + Eino 生产集成**：`internal/agent/turn.go` 当前仍是 single-conversation runtime skeleton。将 PoC 的 `agenticopenai.ResponsesModel` 接入真实 turn runner，补齐多 hop 工具循环、75%/95% 压缩、steering 抢占、persona/context/memory 装配、流式事件、模型策略、failover、图像剥离重试和每 hop `llm_calls` 记账；用真实模型和 mock Responses server 双跑验证。
 3. **BYOA daemon / engine / orchestrator 全量移植**：当前 Go 只有 coordinator/registry/orchestrator seam。对齐 `daemon.ts`、`engine.ts`、`orchestrator.ts` 的 Claude stream-json、Codex JSON-RPC、session resume、SSE wake、INBOX_POLL_MS fallback、同回合 steering、subprocess 生命周期、per-agent JWT/目录/shim、429 cooldown、FUSE 内存采样/bump、Pod/PVC/压力 GC。
-4. **`cumora` CLI 全量协议**：当前 Go 已覆盖 reply 三闸门及若干命令包，尚未完成 `cli.ts` 的完整输出、argv、exit code 和附件语义。补齐 workspace/image/attachment、memory/docs/card/kanban/calendar/email/poll/claim/skills/glance/inbox/status 等全部子命令，并做 Node/Go 逐字输出对比。
+4. **`cumora` CLI 全量协议**：当前 Go 已覆盖 reply 三闸门及若干命令包，`/runtime/cli` 已接通 reply/inbox/status/glance；尚未完成 `cli.ts` 的完整输出、argv、exit code 和附件语义。补齐 workspace/image/attachment、memory/docs/card/kanban/calendar/email/poll/claim/skills 等全部子命令，并做 Node/Go 逐字输出对比。
 
 ### P1：生产能力与后台运维
 
@@ -51,10 +52,10 @@
 
 ## 已知缺口摘要
 
-- **P0**：Runtime 全量 API、真实 Eino turn、BYOA daemon/engine/orchestrator、CLI 全量协议
+- **P0**：~~Runtime 全量 API~~（已完成）→ 真实 Eino turn、BYOA daemon/engine/orchestrator、CLI 全量协议
 - **P1**：worker 真正发送与启动 wiring、OAuth/R2/OG/avatar/push provider、shipping 深层运维
 - **P2**：Node/Go 双跑、性能基线、灰度切流、测试 parity
-- 严格按“完整迁移并可切流”口径，当前约完成 40%–50%；该比例为工程量估算，不是验收结果。
+- 严格按“完整迁移并可切流”口径，当前约完成 45%–55%；该比例为工程量估算，不是验收结果。
 
 ## 使用
 

@@ -42,8 +42,31 @@ type ReplyResult struct {
 // MonologueWindow is the anti-monologue quiet gap (10 minutes).
 const MonologueWindow = 10 * time.Minute
 
-// Reply runs the full gate pipeline for one agent reply.
+// Reply runs the full gate pipeline for one agent reply. Email
+// conversations auto-promote to a real outbound email (cli.ts:1536
+// email branch) instead of a plain chat message.
 func Reply(ctx context.Context, s *Store, r RedisAccess, me, convoID, body string, flags ReplyFlags) (*ReplyResult, error) {
+	// Email promotion: reply in a kind='email' conversation goes out as
+	// an actual email (the external recipient never sees a chat bubble).
+	if kind, err := s.ConversationKind(ctx, convoID); err == nil && kind == "email" {
+		if strings.TrimSpace(body) == "" {
+			return &ReplyResult{ExitCode: 1, HeldReason: "email replies require a non-empty body"}, nil
+		}
+		companyID, cerr := s.AgentCompany(ctx, me)
+		if cerr != nil {
+			return &ReplyResult{ExitCode: 1, HeldReason: "cannot resolve company for " + me}, nil
+		}
+		messageID, seq, status, _, err := s.EmailReply(ctx, r, nil, convoID, companyID, me, body, true)
+		if err != nil {
+			return &ReplyResult{ExitCode: 1, HeldReason: err.Error()}, nil
+		}
+		if status != "sent" {
+			return &ReplyResult{ExitCode: 1, HeldReason: "email reply persisted as failed"}, nil
+		}
+		_ = messageID
+		return &ReplyResult{Seq: seq}, nil
+	}
+
 	// DM + follow-up exemptions (preflightApplies in cli.ts).
 	members, err := s.MemberCount(ctx, convoID)
 	if err != nil {

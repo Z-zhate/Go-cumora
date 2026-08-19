@@ -210,6 +210,13 @@ func (s *Store) LastPeerText(ctx context.Context, convoID, me string) (*MessageR
 	return &r, nil
 }
 
+// ConversationKind returns the conversation's kind.
+func (s *Store) ConversationKind(ctx context.Context, convoID string) (string, error) {
+	var kind string
+	err := s.Pool.QueryRow(ctx, `SELECT kind FROM conversations WHERE id = $1`, convoID).Scan(&kind)
+	return kind, err
+}
+
 // ConversationWakeInfo is what the scheduler needs to route a wake:
 // members, conversation kind, and currently-muted agent ids.
 type ConversationWakeInfo struct {

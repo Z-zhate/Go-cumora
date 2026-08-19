@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -133,4 +134,70 @@ func TestShippingMaintenanceTickerRuns(t *testing.T) {
 		t.Fatal("ticker did not exit on cancel")
 	}
 	t.Log("shipping maintenance ticker OK")
+}
+
+// TestR2PresignMintsSigV4URL: with R2 env configured, presignR2Put
+// returns a URL carrying the SigV4 query params + a verifiable
+// signature (recomputed from the same inputs).
+func TestR2PresignMintsSigV4URL(t *testing.T) {
+	cfg := &r2Config{AccountID: "acct", AccessKey: "ak", SecretKey: "sk", Bucket: "cumora"}
+	u, err := cfg.presignR2Put(context.Background(), "attachments/x.png", "image/png", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := url.Parse(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := parsed.Query()
+	if q.Get("X-Amz-Algorithm") != "AWS4-HMAC-SHA256" {
+		t.Fatalf("missing algorithm: %s", u)
+	}
+	if q.Get("X-Amz-Signature") == "" || q.Get("X-Amz-Credential") == "" {
+		t.Fatalf("missing signature fields: %s", u)
+	}
+	if !strings.Contains(q.Get("X-Amz-Credential"), "/auto/s3/aws4_request") {
+		t.Fatalf("bad credential scope: %s", q.Get("X-Amz-Credential"))
+	}
+	// Verify the signature independently (signature is computed over the
+	// query WITHOUT the X-Amz-Signature field itself).
+	verifyQ := url.Values{}
+	for k, v := range q {
+		if k != "X-Amz-Signature" {
+			verifyQ[k] = v
+		}
+	}
+	amzDate := q.Get("X-Amz-Date")
+	dateStamp := amzDate[:8]
+	canonicalQuery := canonicalQueryString(verifyQ)
+	canonicalRequest := "PUT\n" + parsed.EscapedPath() + "\n" + canonicalQuery + "\nhost:" + parsed.Host + "\n\nhost\nUNSIGNED-PAYLOAD"
+	scope := dateStamp + "/auto/s3/aws4_request"
+	sts := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonicalRequest))
+	want := hmacSHA256Hex(cfg.SecretKey, dateStamp, "auto", "s3", sts)
+	if q.Get("X-Amz-Signature") != want {
+		t.Fatalf("signature mismatch:\n got %s\nwant %s", q.Get("X-Amz-Signature"), want)
+	}
+	t.Logf("R2 presign OK: %s", parsed.Host+parsed.Path)
+}
+
+// TestHandleUploadPresignLocalModeStays501: without R2 env, presign is
+// still a 501 (capabilities already advertise local mode).
+func TestHandleUploadPresignLocalModeStays501(t *testing.T) {
+	pool, _, ctx := testStack(t)
+	_, companyID, _, token := seedRestFixture(t, pool, ctx)
+	srv := &Server{Auth: &Store{Pool: pool}}
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	req, _ := http.NewRequest("POST", ts.URL+"/uploads/presign", strings.NewReader(`{"name":"a.png","mime":"image/png","size":10}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("x-company-id", companyID)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 501 {
+		t.Fatalf("local presign status %d, want 501", resp.StatusCode)
+	}
+	t.Log("local presign 501 OK")
 }

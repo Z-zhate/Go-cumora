@@ -5,6 +5,10 @@
 package api
 
 import (
+	"sort"
+	"net/url"
+	"crypto/sha256"
+	"crypto/hmac"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -244,10 +248,42 @@ func (s *Server) handleUploadPresign(w http.ResponseWriter, r *http.Request) {
 	companyID := r.Header.Get("x-company-id")
 	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
 	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil { writeErr(w, 403, err.Error()); return }
-	// Local mode advertises presignSupported=false via capabilities — the
-	// client already knows to use base64. Stay explicit so a stale client
-	// doesn't spin on a 500.
-	writeErr(w, 501, "presign not available in local mode \u2014 POST /uploads instead")
+	// R2 mode: mint a SigV4 PUT presign URL. Local mode advertises
+	// presignSupported=false via capabilities — stay explicit so a stale
+	// client doesn't spin on a 500.
+	var b struct {
+		Name string `json:"name"`
+		Mime string `json:"mime"`
+		Size int    `json:"size"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" || b.Mime == "" {
+		writeErr(w, 400, "name + mime required")
+		return
+	}
+	rule, ok := mimePolicy[strings.ToLower(b.Mime)]
+	if !ok {
+		writeErr(w, 415, "mime not allowed: "+b.Mime)
+		return
+	}
+	if b.Size <= 0 || b.Size > maxUploadBytes {
+		writeErr(w, 413, "size out of range")
+		return
+	}
+	cfg := loadR2Config()
+	if cfg == nil {
+		writeErr(w, 501, "presign not available in local mode \u2014 POST /uploads instead")
+		return
+	}
+	key := randomUploadKey(rule.ext)
+	uploadURL, err := cfg.presignR2Put(r.Context(), key, strings.ToLower(b.Mime), 15*time.Minute)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"uploadUrl": uploadURL, "publicUrl": "/uploads/" + key, "key": key,
+		"name": b.Name, "mime": strings.ToLower(b.Mime), "size": b.Size, "kind": rule.kind,
+	})
 }
 
 func (s *Server) handleUploadRefreshURL(w http.ResponseWriter, r *http.Request) {
@@ -290,4 +326,127 @@ func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", "attachment; filename=\""+filepath.Base(key)+"\"")
 	http.ServeContent(w, r, key, time.Time{}, f)
+}
+
+// --- R2 presign (router.ts parity; SigV4 PUT presign) --------------------
+
+// r2Config holds the R2 endpoint credentials (empty → local mode).
+type r2Config struct {
+	AccountID string
+	AccessKey string
+	SecretKey string
+	Bucket    string
+	PublicURL string
+}
+
+func loadR2Config() *r2Config {
+	c := &r2Config{
+		AccountID: os.Getenv("R2_ACCOUNT_ID"),
+		AccessKey: os.Getenv("R2_ACCESS_KEY_ID"),
+		SecretKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
+		Bucket:    os.Getenv("R2_BUCKET"),
+		PublicURL: os.Getenv("R2_PUBLIC_URL"),
+	}
+	if c.AccountID == "" || c.AccessKey == "" || c.SecretKey == "" || c.Bucket == "" {
+		return nil
+	}
+	return c
+}
+
+func (c *r2Config) endpoint() string {
+	if c.PublicURL != "" {
+		return strings.TrimSuffix(c.PublicURL, "/")
+	}
+	return "https://" + c.AccountID + ".r2.cloudflarestorage.com/" + c.Bucket
+}
+
+// presignR2Put returns a SigV4-signed PUT URL for the key (15-min
+// expiry, matching the storage.presignPut surface). Standard SigV4
+// query-param signing — no external SDK needed.
+func (c *r2Config) presignR2Put(ctx context.Context, key, contentType string, expiresIn time.Duration) (string, error) {
+	if expiresIn <= 0 {
+		expiresIn = 15 * time.Minute
+	}
+	now := time.Now().UTC()
+	amzDate := now.Format("20060102T150405Z")
+	dateStamp := now.Format("20060102")
+	endpoint := c.endpoint()
+	parsed, err := url.Parse(endpoint + "/" + key)
+	if err != nil {
+		return "", err
+	}
+	// Canonical request (empty body PUT).
+	q := parsed.Query()
+	q.Set("X-Amz-Algorithm", "AWS4-HMAC-SHA256")
+	q.Set("X-Amz-Credential", c.AccessKey+"/"+dateStamp+"/auto/s3/aws4_request")
+	q.Set("X-Amz-Date", amzDate)
+	q.Set("X-Amz-Expires", fmt.Sprint(int(expiresIn.Seconds())))
+	q.Set("X-Amz-SignedHeaders", "host")
+	parsed.RawQuery = q.Encode()
+	// The signed payload hash must be in the query for presign (no
+	// X-Amz-Content-Sha256 header needed).
+	canonicalURI := parsed.EscapedPath()
+	canonicalQuery := canonicalQueryString(parsed.Query())
+	canonicalHeaders := "host:" + parsed.Host + "\n"
+	canonicalRequest := "PUT\n" + canonicalURI + "\n" + canonicalQuery + "\n" + canonicalHeaders + "\nhost\nUNSIGNED-PAYLOAD"
+	scope := dateStamp + "/auto/s3/aws4_request"
+	stringToSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonicalRequest))
+	sig := hmacSHA256Hex(c.SecretKey, dateStamp, "auto", "s3", stringToSign)
+	q.Set("X-Amz-Signature", sig)
+	parsed.RawQuery = q.Encode()
+	return parsed.String(), nil
+}
+
+// canonicalQueryString sorts query params by key (SigV4 requirement).
+func canonicalQueryString(q url.Values) string {
+	keys := make([]string, 0, len(q))
+	for k := range q {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteByte('&')
+		}
+		b.WriteString(awsURIEncode(k))
+		b.WriteByte('=')
+		b.WriteString(awsURIEncode(q[k][0]))
+	}
+	return b.String()
+}
+
+func awsURIEncode(s string) string {
+	// AWS SigV4: encode everything except unreserved chars.
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9',
+			c == '-', c == '_', c == '.', c == '~':
+			b.WriteByte(c)
+		default:
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func hmacSHA256Hex(secret, dateStamp, region, service, stringToSign string) string {
+	kDate := hmacSHA256([]byte("AWS4"+secret), dateStamp)
+	kRegion := hmacSHA256(kDate, region)
+	kService := hmacSHA256(kRegion, service)
+	kSigning := hmacSHA256(kService, "aws4_request")
+	return hex.EncodeToString(hmacSHA256(kSigning, stringToSign))
+}
+
+func hmacSHA256(key []byte, data string) []byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(data))
+	return mac.Sum(nil)
 }

@@ -38,6 +38,7 @@ type Server struct {
 	Calendar         *CalendarStore
 	Reactions        *ReactionStore
 	Presence         *presence.Store
+	PresenceTracker  *presence.Tracker
 	Computers        *computer.Registry
 	DocRooms         *document.Manager
 	EmailDomain      string

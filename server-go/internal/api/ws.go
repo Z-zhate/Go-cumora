@@ -1,7 +1,6 @@
 // Package api — WebSocket surface (/ws) for the main app.
 //
-// This is the user-facing WS (not the document CRDT path at
-// cmd/documents). Parity with server/src/ws.ts:
+// Parity with server/src/ws.ts:
 //
 //   - CONNECT: ?t=<ws-ticket> one-shot, 60s, DELETE+RETURN → userId,
 //     scoped by originId, hello { instanceId, ts } on open.
@@ -9,33 +8,10 @@
 //   - BROADCAST: 16 channels fan out company-scoped to every open
 //     connection; cross-company events filtered via the client's
 //     company set (loaded on connect, like ws.ts loadMemberships).
-//   - BACKPRESSURE: 2 MiB buffered-bytes soft drop, 8 MiB terminate
-//     (ws.ts WS_MAX_BUFFERED_BYTES / WS_TERMINATE_BUFFERED_BYTES).
-//
-// The document CRDT surface is intentionally NOT merged — ygo's
-// tick + backpressure model is different from the REST fan-out path;
-// they share the same /ws URL but doc frames (doc.subscribe etc.)
-// are dispatched separately so cmd/documents can keep serving its
-// isolated test harness. This file reuses presence.Tracker for the
-// 0→1/1→0 human-presence flaps and infra.Redis for the 16-channel
-// bus:
-//
-//	CH_MESSAGE_NEW cumora:msg.new
-//	CH_MESSAGE_DELTA cumora:msg.delta
-//	CH_CONVO_UPDATED cumora:convo.updated
-//	CH_REACTIONS cumora:reactions
-//	CH_TYPING cumora:typing
-//	CH_GROUP_PULLED cumora:group.pulled
-//	CH_STATUS cumora:status
-//	CH_POLLS cumora:polls
-//	CH_CONVENE cumora:convene
-//	CH_BOARDS cumora:boards
-//	CH_CALENDAR_EVENTS cumora:calendar.events
-//	CH_CALENDAR_REMINDER cumora:calendar.reminder
-//	CH_DOCS cumora:docs
-//	CH_DOC_UPDATE cumora:doc.update
-//	CH_DOC_AWARENESS cumora:doc.awareness
-//	CH_DOC_MENTION cumora:doc.mention
+//   - BACKPRESSURE: 2 MiB buffered-bytes soft drop, 8 MiB terminate.
+//   - PRESENCE: per-user connection counter (presence.Tracker) coalesces
+//     multiple tabs/devices; 0→1 flips participant to 'avail', 1→0 to
+//     'resting' (ws.ts humanConnections Map parity).
 package api
 
 import (
@@ -44,6 +20,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"sync"
@@ -66,7 +43,6 @@ var wsUpgrader = websocket.Upgrader{
 	CheckOrigin:     func(r *http.Request) bool { return true },
 }
 
-// wsClient is one open main-WS connection.
 type wsClient struct {
 	ws        *websocket.Conn
 	userID    string
@@ -97,8 +73,6 @@ func (c *wsClient) sendJSON(v any) {
 	c.buffered -= n
 }
 
-// WSHub owns the mux-level /ws fan-out.
-
 func (c *wsClient) hasDoc(documentID string) bool {
 	c.docMu.Lock()
 	defer c.docMu.Unlock()
@@ -119,6 +93,7 @@ func (c *wsClient) deleteDocSub(documentID string) *document.Subscriber {
 	delete(c.docSubs, documentID)
 	return sub
 }
+
 func (c *wsClient) allDocSubs() map[string]*document.Subscriber {
 	c.docMu.Lock()
 	defer c.docMu.Unlock()
@@ -207,8 +182,6 @@ type WSHub struct {
 
 func shortWSTicket() string { var b [16]byte; _, _ = rand.Read(b[:]); return hex.EncodeToString(b[:]) }
 
-// consumeWsTicket atomically DELETEs an unexpired one-shot ticket.
-// It mirrors server/src/auth.ts consumeWsTicket exactly.
 func consumeWsTicket(ctx context.Context, s *Server, ticket string) (string, bool) {
 	var userID string
 	err := s.Auth.Pool.QueryRow(ctx,
@@ -261,9 +234,16 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	client.sendJSON(map[string]any{"type": "hello", "instanceId": instanceID, "ts": time.Now().UnixMilli()})
 
-	// Presence 0→1 flap.
-	if s.Presence != nil {
-		_ = s.Presence.SetStatus(r.Context(), userID, "avail")
+	// Presence 0→1 flap (Tracker coalesces multiple tabs/devices on the
+	// same userId; only the very first open connection flips the
+	// participant to 'avail'; the last close flips to 'resting'). Use
+	// context.Background because r.Context() can be cancelled once the
+	// http server hijacks the connection — the status flip must outlive
+	// the request lifecycle.
+	if s.PresenceTracker != nil && s.PresenceTracker.Connect(userID) && s.Presence != nil {
+		if err := s.Presence.SetStatus(context.Background(), userID, "avail"); err != nil {
+			fmt.Fprintf(os.Stderr, "[ws] setStatus(avail) for %s: %v\n", userID, err)
+		}
 	}
 
 	conn.SetReadDeadline(time.Now().Add(90 * time.Second))
@@ -329,7 +309,6 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	// Main WS owns the CRDT frames when a document manager is configured.
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
@@ -345,8 +324,12 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			s.DocRooms.Unsubscribe(docID, sub)
 		}
 	}
-	if s.Presence != nil {
-		_ = s.Presence.SetStatus(context.Background(), userID, "resting")
+	// 1→0 flap: only when this connection was the last open one for the
+	// user (Tracker.Count(userID) already decremented in Disconnect).
+	if s.PresenceTracker != nil && s.PresenceTracker.Disconnect(userID) && s.Presence != nil {
+		if err := s.Presence.SetStatus(context.Background(), userID, "resting"); err != nil {
+			fmt.Fprintf(os.Stderr, "[ws] setStatus(resting) for %s: %v\n", userID, err)
+		}
 	}
 	_ = conn.Close()
 }

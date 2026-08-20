@@ -1,113 +1,252 @@
-# Cumora 后端 Go 迁移 — 最终 Handoff（dev_go）
+# Cumora 后端 Go 迁移 — Final Handoff（dev_go）
 
-> 基准：`dev_go` @ `ddceaa9`（已推送 `origin/dev_go`，见 `git log dev_go` 本地验证）
-> 范围：仅后端 `server/`（不含 `src/` 前端、`electron`、`capacitor`、`agent-fuse`、`public`）
-> 约束：零 schema 变更；所有写操作使用工作目录绝对路径；真实 PG/Redis 测试通过才算完成
-> 推导：本文件的“已完成/未实现”均由 `dev_go...main` 差异与工作区源码对比推导，非估算
+> 当前真实基线：`dev_go` @ `f6fb2ab`（本次 handoff 审计提交后更新）
+> 对比基线：`main` @ `e919c74`（`origin/main`）
+> 工作目录：`/home/cuczhangyi/workspace/go-cumora-dev_go`
+> 审计日期：2026-08-20
 
-## 1. 基准与分支
+## 1. 审计结论
 
-- `main`：`cumora baseline before Go migration`（规范作为 Go 迁移的权威比较基准）
-- `dev_go`：当前工作分支（本次 handoff 落点 `ddceaa9`），含约 38,677 行新增（含约 11,439 行测试）
-- 差异：`git diff --stat origin/main...dev_go` 显示约 200 文件变更；`server/` 本体在 `dev_go` 未被改动，新增能力落地在 `server-go/` 与 `poc/`
+本次直接对比了 `main...dev_go`、Node 后端 `server/src` 与 Go 后端 `server-go`：
 
-## 2. 迁移范围与零变更约束（对照 `docs/GO_MIGRATION.md`）
+- `main` 与 `dev_go` 的 `server/` 源码本体基本相同；Go 迁移代码位于新增的 `server-go/`，不是对 `server/` 的原地替换。
+- `main...dev_go` 差异约 **200 个文件、38,474 行新增**，主要是 `server-go/`、`poc/` 和迁移文档。
+- Node 后端当前约 **165 个 TS 文件、131,904 行**（包含测试与脚本统计口径）；Go 非测试代码约 **94 个 Go 文件、43,796 行**，Go 测试约 **81 个文件、22,878 行**。
+- Go 侧已完成大量可运行的 REST、PG/Redis、文档、WS、runtime、BYOA 基础和 worker 代码；但 Go 文件规模与 Node 全量后端差距很大，**不能据此宣布 1:1 完整迁移**。
+- 当前 `server-go` 的全量 `go test` 与 `go vet` 通过，只证明已实现代码通过当前测试，不证明 Node 全部行为已迁移。
 
-- 迁移对象：`server/`（约 65,952 行 TS 后端）
-- Go 实现总量：约 21,898 行（含测试约 33,337 行）；对应覆盖率约 1:3（每 3 行 TS 约 1 行 Go + 额外测试与 CRDT/MCP 依赖）
-- 零 schema 变更：`server-go/migrations/00001_schema.sql`（约 93KB）一次性迁移，仅读写 61 表，无 DDL 变更
-- 外部约束：测试依赖真实 Postgres 与 Redis；`GOTOOLCHAIN=auto`；集成测试在 `poc-test-*` 命名空间并清理
+## 2. 当前验证基线
 
-## 3. 结论：还有什么没有实现
-
-### 3.1 最大结论
-
-`dev_go` 的 `server/` 与 `main` 分支的 `server/` 基本一致（文件数均为 179 个 TS），因此从分支差异来看，`server/` 侧尚未出现 `router.ts` 以外的业务重构式替换。Go 侧的实质增量在 `server-go/`（93 个非测试 Go 文件），覆盖了后端最核心的子集，但并非 1:1 行数对等的“完全实现”。
-
-### 3.2 已完成（以 `dev_go...main` 证据为基准）
-
-- **基础设施**：`server-go/migrations`、`server-go/internal/infra`（seen/hold/rate/claim）、`internal/presence`（Redis 化的在线/离线/打字状态）
-- **文档协同**：`poc/` 阶段 PoC（`ygo` 顺序与持久化、`eino` 模型调用路径）、`internal/document` 房间/持久化与 `cmd/documents` 文档 WS
-- **Runtime 最小闭环**：`internal/runtime` 的 JWT/inbox/runs/llm-calls/sse + `internal/agent` 核心契约（指纹、turn-status、triage、seen 边界）
-- **业务域骨架**：`internal/api` 已具备 conversations/messages/reactions/participants/documents/boards/cards/calendar/polls/search/invitations/companies 等 REST 与 WS 骨架
-- **运维骨架**：`internal/computer` 的 daemon/coordinator/orchestrator/registry（配对、心跳、wake/retry、调度面）与 `internal/workers` 的 rollup/sweep（`agent_runs`、`tier` 到期）
-
-### 3.3 未完成或仍需收敛（详细清单）
-
-> 按 `GO_MIGRATION.md` 的后端全量口径整理，均为 `server/src` 已有但 `server-go` 尚未等量实现的业务或流程。
-
-#### A. `api/router.ts` 及其依赖（261KB，约 6,094 行）
-
-- 覆盖描述：会话、消息与权限体系（direct/pin/mute/members/typing/read）、reactions、污染物处理、参与人/公司/项目、邀请与 tier、sub2api 配额
-- Go 侧现状：`server-go/internal/api` 骨架约 10,566 行测试覆盖下的部分 parity（含约 3,079 行 boards 算子与 882 行 shipping 路由），但总规模仅为原 `api/router.ts` 单文件的约 1.7 倍，仍未达到原路由层 6K 行的多租户与配额逻辑的 1:1 覆盖
-
-#### B. `agents/cli.ts`（272KB，约 6,007 行）与 `agents/computer/daemon.ts`（137KB，约 2,601 行）、`agents/computer/engine.ts`（78KB，约 1,534 行）
-
-- 覆盖描述：`cumora` CLI 世界动作全集与 BYOA 行为（本地 claude/codex 会话、AdaptivePacer、并发信号量、本地 triage、引擎会话生命周期）
-- Go 侧现状：
-  - `internal/agent`（含 `cli.go` 约 6K 行等价、`cli_test.go` 约 9.6K 行）仅覆盖部分 CLI 路径
-  - `internal/computer` 约 1,542 行（含 `engine.go` 约 342 行 + `codex_engine.go` 约 463 行 + `daemon.go` 约 344 行），与 `daemon.ts + engine.ts`（约 4,135 行）相比仍为局部实现
-  - 原始 PoC 预期为“大件工作”（2-4 周到 1-2 月级别），当前仍需收尾
-
-#### C. `agents/turn.ts`（166KB，约 3,516 行）与 Eino 集成
-
-- 覆盖描述：多跳工具循环（200 次）、压缩 75%/95%、turn-status 协议、steering、busy 心跳、指纹幂等、图像剥离重试、每跳账本
-- Go 侧现状：
-  - `internal/agent/turn.go` 约 396 行 + `turnrunner.go` 约 268 行 + `einomodel.go` 约 102 行 + `turn_test.go`/`turnrunner_test.go`
-  - 整体为 `turn.ts * 4K` 行的约 1/5，且 `server-go/go.mod` 尚未直接落地 `GO_MIGRATION.md` 预期的 `eino`/`eino-ext` 全量编排，仅保留模型调用骨架
-  - 仍缺：多跳完整策略、上下文压缩、steer 中断与 per-hop 账本的完整等价
-
-#### D. `agents/runtime/orchestrator.ts`（54KB，约 1,257 行）与 FS 契约
-
-- 覆盖描述：`ensurePod(kubectl apply)`、FUSE 准入（0.90 拒绝）、PVC GC、已完成 Pod GC、集群压力监控
-- Go 侧现状：`internal/computer/orchestrator.go` 约 438 行 + `coordinator.go` 约 343 行，未达到原 orchestrator 全量
-- 追加缺口：`agents/runtime` 下 `fs-endpoints.ts`、`fs-namespace.ts`、`http-client.ts`、`client.ts` 约 19,694 行涉及的 FUSE/运行时 filesystem 契约仍未在 Go 侧重建
-
-#### E. `ws.ts`（26KB，约 659 行）与 `documents/rooms.ts`（33KB，约 854 行）
-
-- 覆盖描述：消息/typing/presence 扇出、Yjs 文档帧、WS 背压（2MiB 缓冲 / 8MiB 断开）、Redis 文档扇出与持久化
-- Go 侧现状：`internal/api/ws.go` + `ws-doc`/`ws-presence` 测试、`internal/document/room.go` + `cmd/documents` WS，仍为阶段 3 的骨架 parity，未达到主 WS 与文档房间全量 parity
-
-#### F. `shipping-maintenance.ts`、`email*.ts`、`admin.ts` 及后台 worker 全家桶
-
-- 覆盖描述：`email.ts`（约 1,028 行，Resend 出站与 `transport_status` 状态机）、`admin.ts`（约 780 行）、`shipping-maintenance.ts`（release 与周回测维护）、15+ 个 `start*` 后台任务
-- Go 侧现状：`internal/api/shipping.go`（约 882 行）、`internal/workers`（`rollup.go`/`sweep.go` 约 304 行）、`internal/api/emailpush.go` 等，已有 `sweep` 语义但未覆盖全部后台任务
-
-#### G. 前端与多端壳（明确不在迁移范围，但需在 handoff 中明确记录）
-
-- 包含 `src/`（约占全仓差异主要部分）、`electron`、`capacitor`、`agent-cli`、`agent-fuse`、`public` 等
-- 结论：这些目标按 `GO_MIGRATION.md` 已声明为**不在迁移范围**，不应计入后端未完成，但必须在 handoff 明确声明以避免误判
-
-## 4. 当前验证状态（按工作区证据）
-
-- `server-go` 全量回归：`GOTOOLCHAIN=auto go test ./...` 覆盖 12 包；真实 PG 为 `192.168.10.241:5432`、真实 Redis 为 `192.168.10.241:6379`
-- `GOTOOLCHAIN=auto go vet ./...`：在 `server-go/` 内通过
-- 关键启动：`server-go/cmd/server/main.go`（约 4.3KB）已具备监听与工作树装配骨架
-- PoC：`poc/internal/einopoc/eino_test.go`（5 项）与 `poc/internal/ygoroom/*`（12 项）验证 CRDT 与模型调用路径
-- 迁移前提：`docs/GO_MIGRATION.md` 状态仍为“调研完成，待 PoC 验证”；本 handoff 的行为基线来自 `docs/GO_POC.md`
-
-## 5. 剩余工作收敛建议（按 GO_MIGRATION §11/§12）
-
-1. 优先收敛 `agents/computer/*` 与 `agents/cli.ts` → `internal/agent/computer + cli` 的 1:1 行数 parity，并为 6000 行 CLI 增加分批次集成测试
-2. 补齐 `agents/turn.ts + turn-compaction/turn-stream` → `internal/agent/turnrunner` 的真实多跳与压缩语义
-3. 补齐 `agents/runtime` 的 FS 契约与 `ws.ts/documents/rooms.ts` 的主 WS 深度 parity
-4. 视目标验收标准补齐剩余 `start*` worker 与 `shipping/email/admin/oauth` 的生产化 parity，并为关键路径增加线上回归与切流演练
-
-## 6. 生成信息
-
-- 生成分支：`dev_go`
-- 生成位置：`/home/cuczhangyi/workspace/go-cumora-dev_go/docs/GO_HANDOFF_FINAL.md`
-- 生成时间：以 `git log dev_go -1` 为准（当前本地 handoff 落点 `ddceaa9`）
-- 生成方式：本次 handoff 由当前工作区状态直接生成；未引入新的业务假设，也未修改 `GO_MIGRATION.md` / `GO_POC.md` 结论
-
-## 7. 使用与历史
+在 `server-go/` 目录执行：
 
 ```bash
-cd /home/cuczhangyi/workspace/go-cumora-dev_go/server-go
-GOTOOLCHAIN=auto go test ./...
+GOTOOLCHAIN=auto go test ./... -count=1
 GOTOOLCHAIN=auto go vet ./...
 ```
 
-- `docs/GO_HANDOFF.md`：阶段 3 中途快照
-- `docs/GO_HANDOFF_FINAL.md`：本文件，最新的 dev_go 最终 handoff（本次按对比结果重建）
-- `docs/GO_MIGRATION.md` / `docs/GO_POC.md`：迁移方案与 PoC 清单（权威依据）
+结果：当前 12 个 Go 包通过，`go vet` 干净。集成测试使用真实：
+
+- PostgreSQL：`192.168.10.241:5432`，`root/root`
+- Redis：`192.168.10.241:6379`，密码 `redis6379`
+
+工作树在本次审计时干净；本文件更新后会生成新的文档提交。
+
+## 3. 已有 Go 实现
+
+### 3.1 基础设施与数据
+
+- Goose/原始 DDL 提取：`server-go/migrations/00001_schema.sql`
+- PG：`pgxpool`、事务、`FOR UPDATE`、`SKIP LOCKED`、sequence counter
+- Redis：seen 单调游标、hold token、claim、限流、compose anchor、worklog、thinking、wake pub/sub、busy heartbeat
+- presence：多连接计数、0→1/1→0 状态翻转、启动时清理 stale human presence
+- 当前目标仍是复用既有 61 张表，Go 侧不改 schema
+
+### 3.2 REST 与 WebSocket
+
+已有主要域：
+
+- auth/me/preferences/logout/ws-ticket
+- companies/projects/invitations
+- conversations/messages/reactions/participants
+- boards/columns/cards/comments
+- documents
+- calendar/events/dispatches/run-now
+- polls/search/uploads/push
+- admin/devtools/peek/convene
+- shipping feature/release/friction/regression/readback
+- inbound email HMAC、Message-ID 去重、线程化、落库、CH_MESSAGE_NEW
+- 主 WS：ticket、hello、heartbeat、16 Redis 频道、背压骨架、文档 CRDT 帧、presence
+- `cmd/documents`：独立文档 WS 对照服务
+
+### 3.3 Agent 与 runtime
+
+已有：
+
+- reply 三闸门、seen/hold、monologue、fingerprint
+- inbox、glance、status、memory、docs、cards、kanban、calendar、poll、claim、skills、DM、worklog 等部分 CLI 命令包
+- scheduler、wake retry、busy、steer queue、turn-status、completion verification、agenda/stall nudge 部分能力
+- `/runtime`：JWT、inbox、runs、llm-calls、wake-stream、CLI 核心分发、triage payload、status/typing、events、busy、thinking、worklog、notices、run heartbeat/finish 等
+- Eino ResponsesModel 的适配与 mock 多跳工具调用测试
+
+### 3.4 BYOA 与 worker
+
+已有：
+
+- Claude stream-json 持久会话适配
+- Codex JSON-RPC app-server 基础适配
+- BYOA daemon：SSE wake、debounce/coalesce、INBOX poll fallback、fake engine 闭环测试
+- orchestrator：in-flight 去重、超时、FUSE 采样/准入/stuck 判定、Pod/PVC GC 函数
+- workers：llm rollup、email retry、poll expiry、DB GC、email GC、trial sweep、stale-run、shipping maintenance 的部分 Run/Start 函数
+- `cmd/server/main.go`：HTTP/WS/runtime、worker、presence reset、SIGTERM graceful shutdown 的启动骨架
+
+## 4. 未实现或未达到 Node parity 的详细清单
+
+### P0：核心行为仍未完整对齐
+
+#### 4.1 `agents/cli.ts` 全量协议
+
+Node 权威文件：`server/src/agents/cli.ts`，约 6,007 行。
+
+Go 当前为多个独立命令包 + 部分统一分发，仍缺或未证明逐字 parity：
+
+- 全部 CLI argv 解析规则和错误文案逐字对比
+- 全部 `--quote`、引用消息安全校验与渲染
+- 全部 card/kanban 子命令与输出形状
+- docs 高级操作和图片操作：image、image-delete、锚点替换/前后插入
+- image generation 真实 provider（当前是明确错误/未配置路径）
+- attachment 的所有真实存储形态与 URL 重签
+- email CLI 全参数与 Resend 失败状态
+- claim/skills/calendar/poll 的所有边界和组合参数
+- Node/Go 同一输入的逐字输出、exit code、sideEffects 对比
+
+当前 Go 测试证明若干核心命令可用，不等价于 6,007 行 CLI 全量迁移。
+
+#### 4.2 Agent turn / Eino 深度 parity
+
+Node 权威文件：`turn.ts` 约 3,516 行，另有 `turn-compaction.ts`、`turn-stream.ts`、`tools.ts`、`tools-shared.ts`。
+
+Go 当前已有自写 hop loop 和 Eino ResponsesModel adapter，但仍缺：
+
+- Eino ADK `TurnLoop`/`ChatModelAgent` 的正式生产装配
+- 75% soft / 95% hard context compaction 的完整摘要与回灌
+- OpenAI/Anthropic/Codex usage 字段的全量映射与真实模型双跑
+- image URL 失败后的剥图重试
+- 模型策略：real-task 才能用大模型、违规降级、告警
+- provider 429/5xx/timeout 的分类、retry、failover
+- steer 在 active tool batch 内的 AbortController 等价行为
+- semantic completion reject 后真正继续回合，而非仅写 summary
+- 真实 API key/真实模型流量验证；目前主要证据是 mock Responses server
+
+#### 4.3 BYOA daemon / engine / orchestrator 深度 parity
+
+Node 权威文件：
+
+- `server/src/agents/computer/daemon.ts`：约 2,601 行
+- `server/src/agents/computer/engine.ts`：约 1,534 行
+- `server/src/agents/runtime/orchestrator.ts`：约 1,257 行
+
+Go 已有可运行基础，但仍缺：
+
+- Claude/Codex 引擎完整选项、日志旋转、子进程树 SIGTERM→SIGKILL、超时恢复
+- Codex/Claude 真机 provider 会话及 resume 兼容性验证
+- daemon 本地 triage 的完整小模型判断；当前有简化的非空 inbox 路径
+- 同回合 steering 完整合并到 engine session
+- `INBOX_POLL_MS`、rate-limit backoff、spawn pacer、session restart 的全部边界
+- 生产级 per-agent home、shim、token 刷新、技能同步与权限隔离的正式启动接线
+- orchestrator 的真实 kubectl runner、Pod/PVC GC 启动接线、FUSE 采样接入真实集群命令
+- cluster pressure 告警、stuck pending reap、PVC 30d 策略的线上运行证据
+
+#### 4.4 RuntimeClient 与 `/runtime` 细节
+
+Node runtime 目录约 18 个文件，总体约 2,000+ 行；Go 已有大量 HTTP endpoint，但仍未证明完整方法面：
+
+- persona、climate、skills、faces、roster 的完整 prompt 形状
+- agenda 的真实 cards/events/stalls 收集与 cerebellum actionable 分类（Go 当前存在简化 `actionable:false` 路径）
+- filesystem FUSE endpoint 全量 parity：`fs-endpoints.ts`、`fs-namespace.ts`
+- `notices` 的全部 quota/dedupe/权限错误路径
+- `busy/thinking/worklog` 的 TTL、跨副本、错误 fail-open 逐项对比
+- `/runtime/cli` 全量 CLI 子命令，不只是已接通的核心子集
+
+### P1：生产 provider 与运维深度
+
+#### 4.5 邮件与推送 provider
+
+Node 文件：`email.ts` 约 1,028 行、`push.ts`、`fcm.ts`、`apple.ts`。
+
+Go 已有抽象和 mock，但仍缺生产级：
+
+- Resend 真 API client 的完整 headers、附件、错误码、retry/backoff 线上验证
+- APNs JWT/provider token 真实发送
+- FCM OAuth/service-account 真实发送
+- Web Push VAPID 真实发送
+- provider 失败后的 disabled device、重试、metrics、告警 parity
+- attachment 对象存储 GC 与 provider resend 的完整组合路径
+
+#### 4.6 OAuth 与账户/邀请边界
+
+Go 已有 Google/GitHub state/code/profile/session 基础流程，但仍需：
+
+- 真实 Google/GitHub credentials 回调验证
+- redirect URI 多环境配置与 allowlist
+- waitlist、邀请 token、OAuth 新用户 workspace 创建的完整组合
+- Apple native Sign in with Apple JWT/client-secret/nonce 验证（当前仍为明确未配置路径）
+- suspended/deleted/waitlist/duplicate identity 全错误矩阵
+
+#### 4.7 Storage / OG / image
+
+- R2 presign 已有 SigV4 代码与 mock 验证，但缺真实 R2 bucket 上传/回读/过期 URL 验证
+- R2 refresh URL、附件公共 URL、对象 GC 组合路径仍需线上验证
+- OG 已有受限 HTTP 抓取，但与 Node `og.ts` 的完整 OpenGraph/Twitter/image/redirect/SSRF 防护规则仍未逐项对比
+- `avatar generation` 与 `generate-image` 仍没有真实图像 provider
+
+#### 4.8 Shipping / admin 深度
+
+- shipping 主 workflow/readback/maintenance 已有 Go 实现
+- 仍需 production evidence/admiral 旁路的真实运行验证
+- admin 全量 waitlist、suspend、audit、observability 与 Node `admin.ts` 逐字段 parity 未完成
+- cost/rollup 仍需真实 provider usage 与账单数据对照
+
+### P2：双跑、性能、切流尚未执行
+
+#### 4.9 Node/Go 双跑
+
+尚未形成自动化双跑 harness，仍缺：
+
+- `chain` 场景
+- `counting` 场景
+- `werewolf` 场景
+- `kanban` 场景
+- 同一输入下 Node/Go 的消息序列、HELD、`llm_calls`、usage、purpose 自动 diff
+- 真模型与 BYOA engine 双跑
+
+当前已有的并发 0-dup 测试是 Go 内部验收等价物，不是 Node/Go 双跑。
+
+#### 4.10 性能与容量
+
+已有远程 PG 下的 REST P99 smoke，不是正式性能基线。仍缺：
+
+- 本地/同地域 PG 的 wrk REST P50/P95/P99
+- WS 长连接数量、2MiB/8MiB 背压、内存/GC、Redis fan-out 压测
+- turn hop 延迟、Eino streaming throughput
+- Node 与 Go 同硬件同数据的对照结果
+- 数据库池大小、Redis pipeline、CPU/内存/网络 profiling
+
+#### 4.11 灰度、影子流量与全量切流
+
+`docs/CUTOVER_RUNBOOK.md` 已写入流程，但尚未执行：
+
+1. Go 与 Node 同库同 Redis shadow
+2. 内部公司按 `x-company-id` 灰度
+3. 24–48 小时 observability 观察
+4. 全量切流
+5. Node standby 回退演练
+6. 7 天稳定观察与 Node 退役
+
+## 5. 不在迁移范围的内容
+
+以下内容在 `GO_MIGRATION.md` 明确不迁移，不应计入后端未实现：
+
+- 前端 `src/`
+- Electron
+- Capacitor / iOS / Android 壳
+- Cloudflare Workers
+- 已经是 Go 的 `agent-fuse`
+- `public/` 静态资源与前端构建链
+
+## 6. 规模与完成度说明
+
+当前不能给出“按行数完成百分比”作为验收结论：Node 与 Go 的抽象边界不同，Go 一行可能替代多行 TS，也可能仍缺隐藏业务副作用。可靠结论是：
+
+- **已具备**：数据库/Redis/主要 REST/文档协同/WS 基础、runtime 基础、BYOA 基础、worker 基础
+- **未达到**：Node 全行为 1:1 parity、真实 provider 全覆盖、自动双跑、正式容量基线、生产灰度和全量切流
+- **当前状态**：可作为内部 PoC/烟雾环境继续验证，不能据此 handoff 为“已完成生产替代 Node”。
+
+## 7. 验证命令
+
+```bash
+cd /home/cuczhangyi/workspace/go-cumora-dev_go/server-go
+GOTOOLCHAIN=auto go test ./... -count=1
+GOTOOLCHAIN=auto go vet ./...
+```
+
+本次审计之后应再次确认 `git status --short` 为空，并将本文件单独 commit + push。

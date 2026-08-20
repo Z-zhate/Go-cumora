@@ -161,6 +161,126 @@ func (s *Store) EmailReply(ctx context.Context, r RedisAccess, sender EmailSende
 	return messageID, seq, transportStatus, true, nil
 }
 
+// EmailWhoami returns the agent's synthesized email address (cli.ts
+// emailWhoami parity: "<agent>@<company-slug>.cumora.invalid").
+func (s *Store) EmailWhoami(ctx context.Context, companyID, agentID string) (string, error) {
+	slug, err := s.companySlug(ctx, companyID)
+	if err != nil {
+		return "", err
+	}
+	return agentID + "@" + slug + ".cumora.invalid", nil
+}
+
+// EmailInboxRow is one email conversation in the inbox list.
+type EmailInboxRow struct {
+	ConversationID string    `json:"conversationId"`
+	Subject        string    `json:"subject"`
+	LastAt         time.Time `json:"lastAt"`
+	Unread         bool      `json:"unread"`
+}
+
+// EmailInbox lists email conversations the agent is on, latest first.
+func (s *Store) EmailInbox(ctx context.Context, companyID, agentID string, unreadOnly bool, limit int) ([]EmailInboxRow, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+
+	rows, err := s.Pool.Query(ctx, `
+		SELECT c.id, COALESCE(c.title, '') AS subject, COALESCE(MAX(m.created_at), c.created_at) AS last_at,
+			NOT EXISTS (SELECT 1 FROM conversation_reads cr WHERE cr.conversation_id = c.id AND cr.user_id = $2) AS unread
+		FROM conversations c
+		LEFT JOIN messages m ON m.conversation_id = c.id
+		WHERE c.kind = 'email' AND c.company_id = $1 AND c.members @> to_jsonb(ARRAY[$2::text])
+		GROUP BY c.id, c.title, c.created_at
+		ORDER BY last_at DESC
+		LIMIT $3`,
+		companyID, agentID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EmailInboxRow
+	for rows.Next() {
+		var r EmailInboxRow
+		if err := rows.Scan(&r.ConversationID, &r.Subject, &r.LastAt, &r.Unread); err != nil {
+			return nil, err
+		}
+		if unreadOnly && !r.Unread {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// EmailMessage is one message inside an email thread.
+type EmailMessage struct {
+	ID        string    `json:"id"`
+	AuthorID  string    `json:"authorId"`
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"createdAt"`
+	Kind      string    `json:"kind"`
+}
+
+// EmailThread returns the conversation's messages oldest-first (capped).
+func (s *Store) EmailThread(ctx context.Context, companyID, convoID string, tail int) ([]EmailMessage, error) {
+	if tail <= 0 || tail > 500 {
+		tail = 100
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT m.id, m.author_id, COALESCE(m.body, ''), m.created_at, m.kind
+		FROM messages m
+		JOIN conversations c ON c.id = m.conversation_id
+		WHERE c.id = $1 AND c.company_id = $2 AND c.kind = 'email'
+		ORDER BY m.sequence ASC
+		LIMIT $3`, convoID, companyID, tail)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EmailMessage
+	for rows.Next() {
+		var m EmailMessage
+		if err := rows.Scan(&m.ID, &m.AuthorID, &m.Body, &m.CreatedAt, &m.Kind); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// ContactRow is one contact row (agents + humans + external mail).
+type ContactRow struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// Contacts lists the workspace's users (substring filter against id / display_name / email).
+func (s *Store) Contacts(ctx context.Context, companyID, query string) ([]ContactRow, error) {
+	like := "%" + query + "%"
+	rows, err := s.Pool.Query(ctx, `
+		SELECT u.id, COALESCE(u.display_name, u.id), COALESCE(u.email, '')
+		FROM users u
+		JOIN company_members cm ON cm.user_id = u.id AND cm.company_id = $1
+		WHERE ($2 = '' OR u.id ILIKE $3 OR u.display_name ILIKE $3 OR u.email ILIKE $3)
+		ORDER BY u.display_name ASC LIMIT 50`,
+		companyID, query, like)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ContactRow
+	for rows.Next() {
+		var c ContactRow
+		if err := rows.Scan(&c.ID, &c.Name, &c.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) companySlug(ctx context.Context, companyID string) (string, error) {
 	var slug string
 	err := s.Pool.QueryRow(ctx, `SELECT slug FROM companies WHERE id = $1`, companyID).Scan(&slug)

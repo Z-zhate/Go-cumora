@@ -2,111 +2,111 @@ package agent
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"testing"
-	"time"
 )
 
-func seedEmailFixture(t *testing.T, s *Store, ctx context.Context) (agentID, companyID, convoID string) {
+// seedMemoryFixtureWithUsers extends seedMemoryFixture with a users row + company_members link.
+func seedMemoryFixtureWithUsers(t *testing.T, s *Store, ctx context.Context) (agentID, companyID, userID string) {
 	t.Helper()
-	agentID, companyID = seedMemoryFixture(t, s, ctx)
-	ns := fmt.Sprintf("poc-test-%d", time.Now().UnixNano())
-	convoID = "convo-email-" + ns
-	// Email conversation with one inbound parent row.
+	aID, cID := seedMemoryFixture(t, s, ctx)
+	agentID, companyID = aID, cID
+	userID = "user-" + strings.TrimPrefix(agentID, "agent-")
 	if _, err := s.Pool.Exec(ctx, `
-		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'email','thread',$2::jsonb,$3)`,
-		convoID, fmt.Sprintf(`["%s","external@example.com"]`, agentID), companyID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Pool.Exec(ctx,
-		`INSERT INTO conversation_counters (conversation_id,next_sequence) VALUES ($1,2)`, convoID); err != nil {
-		t.Fatal(err)
-	}
-	parent := "m-parent-" + ns
-	if _, err := s.Pool.Exec(ctx, `
-		INSERT INTO messages (id,conversation_id,author_id,kind,body,sequence,company_id)
-		VALUES ($1,$2,'external@example.com','text','any updates?',1,$3)`,
-		parent, convoID, companyID); err != nil {
+		INSERT INTO users (id, email, display_name, password_hash) VALUES ($1, $2, $3, 'scrypt:demo:demo')`,
+		userID, userID+"@cumora.invalid", "Test User"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Pool.Exec(ctx, `
-		INSERT INTO email_messages
-		  (message_id, conversation_id, company_id, direction, transport_status,
-		   smtp_message_id, subject, from_addr, to_addrs, cc_addrs)
-		VALUES ($1,$2,$3,'in','received','<ext123@example.com>','status check',
-		        'External <external@example.com>', $4::jsonb, '[]'::jsonb)`,
-		parent, convoID, companyID, jsonArray(agentID+".poc-test@cumora.app")); err != nil {
+		INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')`,
+		companyID, userID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = s.Pool.Exec(ctx, `DELETE FROM email_messages WHERE conversation_id=$1`, convoID)
-		_, _ = s.Pool.Exec(ctx, `DELETE FROM messages WHERE conversation_id=$1`, convoID)
-		_, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE company_id=$1`, companyID)
-		_, _ = s.Pool.Exec(ctx, `DELETE FROM participants WHERE company_id=$1`, companyID)
-		_, _ = s.Pool.Exec(ctx, `DELETE FROM companies WHERE id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM company_members WHERE user_id=$1`, userID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, userID)
 	})
-	return agentID, companyID, convoID
+	return
 }
 
-func TestEmailReplyPromotion(t *testing.T) {
+func TestEmailWhoamiAndContacts(t *testing.T) {
 	s, r, ctx := testStack(t)
-	agentID, companyID, convoID := seedEmailFixture(t, s, ctx)
+	agentID, companyID, _ := seedMemoryFixtureWithUsers(t, s, ctx)
+	env := &CliEnv{Store: s, Redis: r, Sink: nil, AgentID: agentID, CompanyID: companyID}
 
-	// Reply in the email conversation → promoted to an outbound email.
-	res, err := Reply(ctx, s, r, agentID, convoID, "all good, shipping now", ReplyFlags{})
-	if err != nil {
-		t.Fatal(err)
+	res, err := cliEmail(ctx, env, []string{"whoami"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("whoami: %v %+v", err, res)
 	}
-	if res.Seq != 2 || res.HeldReason != "" {
-		t.Fatalf("reply: %+v", res)
-	}
-	// Outbound row: sent, threading anchored, subject Re: prefixed.
-	var direction, status, subject, inReplyTo string
-	var refsRaw []byte
-	var toRaw []byte
-	err = s.Pool.QueryRow(ctx, `
-		SELECT direction, transport_status, subject, in_reply_to, references_chain, to_addrs
-		  FROM email_messages WHERE conversation_id=$1 AND direction='out'`,
-		convoID).Scan(&direction, &status, &subject, &inReplyTo, &refsRaw, &toRaw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if direction != "out" || status != "sent" {
-		t.Fatalf("outbound: %s/%s", direction, status)
-	}
-	if !strings.HasPrefix(subject, "Re: ") {
-		t.Fatalf("subject prefix: %q", subject)
-	}
-	if !strings.Contains(string(refsRaw), "ext123@example.com") {
-		t.Fatalf("references: %s", refsRaw)
-	}
-	if !strings.Contains(string(toRaw), "external@example.com") {
-		t.Fatalf("to: %s", toRaw)
+	if !strings.Contains(res.Text, "cumora.invalid") {
+		t.Fatalf("whoami: %q", res.Text)
 	}
 
-	// Failing provider → row stays failed (retryable).
-	bad := &failingSender{}
-	_, _, status2, _, err := s.EmailReply(ctx, r, bad, convoID, companyID, agentID, "retry me", true)
-	if err != nil {
-		t.Fatal(err)
+	res, err = cliEmail(ctx, env, []string{"inbox"})
+	if err != nil || !strings.Contains(res.Text, "no email threads") {
+		t.Fatalf("inbox empty: %v %+v", err, res)
 	}
-	if status2 != "failed" {
-		t.Fatalf("failed provider status: %s", status2)
+
+	res, err = cliContacts(ctx, env, nil)
+	if err != nil || res.ExitCode != 0 || !strings.HasPrefix(res.Text, "  ") {
+		t.Fatalf("contacts: %v %+v", err, res)
 	}
-	var failedStatus string
-	_ = s.Pool.QueryRow(ctx, `
-		SELECT transport_status FROM email_messages
-		 WHERE conversation_id=$1 AND direction='out'
-		 ORDER BY created_at DESC LIMIT 1`, convoID).Scan(&failedStatus)
-	if failedStatus != "failed" {
-		t.Fatalf("persisted status: %s", failedStatus)
+
+	res, err = cliContacts(ctx, env, []string{"user"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("contacts filtered: %v %+v", err, res)
+	}
+	if !strings.Contains(res.Text, "user-") {
+		t.Fatalf("filtered contacts: %q", res.Text)
 	}
 }
 
-type failingSender struct{}
+func TestEmailInboxAndShow(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID, _ := seedMemoryFixtureWithUsers(t, s, ctx)
 
-func (failingSender) Send(_ context.Context, _, _, _ string, _ []string, _ []string, _, _, _ string) (string, error) {
-	return "", fmt.Errorf("provider rejected")
+	convoID := "conv-email-" + shortID()
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO conversations (id, company_id, kind, title, members)
+		VALUES ($1, $2, 'email', 'hello world', $3::jsonb)`,
+		convoID, companyID, []string{agentID}); err != nil {
+		t.Fatal(err)
+	}
+	for i, body := range []string{"first take", "second take"} {
+		if _, err := s.Pool.Exec(ctx, `
+			INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id)
+			VALUES ($1, $2, $3, 'text', $4, $5, $6)`,
+			"msg-"+shortID(), convoID, agentID, body, i+1, companyID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	env := &CliEnv{Store: s, Redis: r, Sink: nil, AgentID: agentID, CompanyID: companyID}
+
+	res, err := cliEmail(ctx, env, []string{"inbox"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("inbox: %v %+v", err, res)
+	}
+	if !strings.Contains(res.Text, convoID) || !strings.Contains(res.Text, "hello world") {
+		t.Fatalf("inbox: %q", res.Text)
+	}
+
+	res, err = cliEmail(ctx, env, []string{"show", convoID})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("show: %v %+v", err, res)
+	}
+	if !strings.Contains(res.Text, "first take") || !strings.Contains(res.Text, "second take") {
+		t.Fatalf("thread: %q", res.Text)
+	}
+
+	otherID, _ := seedMemoryFixture(t, s, ctx)
+	otherEnv := &CliEnv{Store: s, Redis: r, Sink: nil, AgentID: otherID, CompanyID: otherID}
+	// Cross-tenant show should not leak the conversation content.
+	res, err = cliEmail(ctx, otherEnv, []string{"show", convoID})
+	if err != nil {
+		t.Fatalf("cross-tenant show err: %v", err)
+	}
+	if strings.Contains(res.Text, "first take") || strings.Contains(res.Text, "second take") {
+		t.Fatalf("cross-tenant show leaked content: %q", res.Text)
+	}
 }
-

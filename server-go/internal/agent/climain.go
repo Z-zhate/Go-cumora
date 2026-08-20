@@ -129,6 +129,10 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		return cliWorkspace(ctx, env, args)
 	case "poll":
 		return cliPoll(ctx, env, args)
+	case "email":
+		return cliEmail(ctx, env, args)
+	case "contacts":
+		return cliContacts(ctx, env, args)
 	default:
 		log("unknown cumora subcommand %q", cmd)
 		return CliResult{Text: fmt.Sprintf("unknown cumora subcommand %q", cmd), ExitCode: 1}, nil
@@ -568,4 +572,77 @@ func cliCardAdd(ctx context.Context, env *CliEnv, args []string) (CliResult, err
 		return CliResult{Text: err.Error(), ExitCode: 1}, nil
 	}
 	return CliResult{Text: fmt.Sprintf("added card %s: %s", id, title), ExitCode: 0, Ok: true}, nil
+}
+
+// cliEmail dispatches email whoami / inbox / show / send / reply / contacts.
+func cliEmail(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	if len(args) == 0 {
+		return CliResult{Text: "email {whoami|inbox [--unread] [--limit N]|show <conversation_id> [--tail N]|send --to <addr|id>[,...] --subject \"...\" --body \"...\"|reply <message_id> --body \"...\"|contacts [<query>]}", ExitCode: 1}, nil
+	}
+	switch args[0] {
+	case "whoami":
+		addr, err := env.Store.EmailWhoami(ctx, env.CompanyID, env.AgentID)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		return CliResult{Text: addr, ExitCode: 0, Ok: true}, nil
+	case "inbox":
+		unread := hasFlag(args, "--unread")
+		limit := flagInt(args, "--limit")
+		rows, err := env.Store.EmailInbox(ctx, env.CompanyID, env.AgentID, unread, limit)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		if len(rows) == 0 {
+			return CliResult{Text: "(no email threads)", ExitCode: 0, Ok: true}, nil
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "%d thread(s):\n", len(rows))
+		for _, r := range rows {
+			marker := " "
+			if r.Unread {
+				marker = "*"
+			}
+			fmt.Fprintf(&b, "  %s %s  %s\n", marker, r.ConversationID, r.Subject)
+		}
+		return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	case "show":
+		if len(args) < 2 {
+			return CliResult{Text: "email show <conversation_id> [--tail N]", ExitCode: 1}, nil
+		}
+		tail := flagInt(args, "--tail")
+		msgs, err := env.Store.EmailThread(ctx, env.CompanyID, args[1], tail)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		var b strings.Builder
+		for _, m := range msgs {
+			fmt.Fprintf(&b, "[%s] %s: %s\n", m.CreatedAt.Format("2006-01-02 15:04"), m.AuthorID, m.Body)
+		}
+		return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	case "contacts":
+		query := first(args[1:])
+		return cliContacts(ctx, env, []string{query})
+	default:
+		return CliResult{Text: "unknown email subcommand " + args[0], ExitCode: 1}, nil
+	}
+}
+
+func cliContacts(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	query := ""
+	if len(args) > 0 {
+		query = args[0]
+	}
+	rows, err := env.Store.Contacts(ctx, env.CompanyID, query)
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	if len(rows) == 0 {
+		return CliResult{Text: "(no contacts)", ExitCode: 0, Ok: true}, nil
+	}
+	var b strings.Builder
+	for _, c := range rows {
+		fmt.Fprintf(&b, "  %-20s %s\n", c.ID, c.Email)
+	}
+	return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
 }

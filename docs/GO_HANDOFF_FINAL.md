@@ -1,6 +1,6 @@
 # Cumora 后端 Go 迁移 — Final Handoff（dev_go）
 
-> 当前真实基线：`dev_go` @ `2bf9567`（已推送 `origin/dev_go`）
+> 当前真实基线：`dev_go` @ `a14bd70`（已推送 `origin/dev_go`）
 > 对比基线：`main` @ `e919c74`（`origin/main`）
 > 工作目录：`/home/cuczhangyi/workspace/go-cumora-dev_go`
 > 审计日期：2026-08-20
@@ -90,14 +90,18 @@ Node 权威文件：`server/src/agents/cli.ts`，约 6,007 行。
 Go 当前为多个独立命令包 + 部分统一分发，仍缺或未证明逐字 parity：
 
 - 全部 CLI argv 解析规则和错误文案逐字对比
-- 全部 `--quote`、引用消息安全校验与渲染
-- 全部 card/kanban 子命令与输出形状
-- docs 高级操作和图片操作：image、image-delete、锚点替换/前后插入
-- image generation 真实 provider（当前是明确错误/未配置路径）
-- attachment 的所有真实存储形态与 URL 重签
-- email CLI 全参数与 Resend 失败状态
-- claim/skills/calendar/poll 的所有边界和组合参数
-- Node/Go 同一输入的逐字输出、exit code、sideEffects 对比
+- card/kanban 全部子命令（cards add/move/assign/rename/comment/delete-comment/delete；kanban rename/columns/add-column/delete-column/delete）已覆盖
+- email CLI whoami / inbox / show / contacts 已覆盖
+- `doc image` 与 `doc image-delete` 已覆盖（含 absolute / anchored / anchor-miss / multi-anchor rejection / 跨公司租户隔离）
+- `ApplyAgentEdit` 增 `append` / `prepend` 段落写入路径，供 anchored image 命中
+- `cli reply --quote` / `-q` 已支持；同会话校验通过，跨会话拒绝（held 风格 ReplyResult）
+- 仍缺：
+  - 全部 CLI argv 解析规则和错误文案逐字对比
+  - image generation 真实 provider（当前是明确错误/未配置路径）
+  - attachment 的所有真实存储形态与 URL 重签
+  - email CLI 全参数与 Resend 失败状态
+  - claim/skills/calendar/poll 的所有边界和组合参数
+  - Node/Go 同一输入的逐字输出、exit code、sideEffects 对比
 
 当前 Go 测试证明若干核心命令可用，不等价于 6,007 行 CLI 全量迁移。
 
@@ -112,10 +116,14 @@ Go 当前已有自写 hop loop 和 Eino ResponsesModel adapter，但仍缺：
 - OpenAI/Anthropic/Codex usage 字段的全量映射与真实模型双跑
 - image URL 失败后的剥图重试
 - 模型策略：real-task 才能用大模型、违规降级、告警
-- provider 429/5xx/timeout 的分类、retry、failover
+- provider 429/5xx/timeout 的分类、retry、failover（已实现 `ClassifyError` 与 `TurnWithOptions` 重试路径：transient → retry、auth/quota → failover、其它 → fatal；仍缺真实 provider 流量的验证矩阵）
 - steer 在 active tool batch 内的 AbortController 等价行为
 - semantic completion reject 后真正继续回合，而非仅写 summary
 - 真实 API key/真实模型流量验证；目前主要证据是 mock Responses server
+
+##### EinoTurnModel.Stream 已就绪
+
+`internal/agent/einomodel.go` 的 `EinoTurnModel.Stream(ctx, history)` 把 `agenticopenai.ResponsesModel.Stream` 包装成 `<-chan StreamChunk{Text, Done, Err}`；通道保证最终关闭（非 nil 帧 / EOF / 错误三种路径都正常传播），适配器对 `schema.AgenticMessage` 做增量文本提取。`TestEinoTurnModelStreamErrorsPropagate` 验证了 channel 永远不会因为 SSE 解析失败而挂死。
 
 #### 4.3 BYOA daemon / engine / orchestrator 深度 parity
 

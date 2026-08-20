@@ -28,6 +28,69 @@ type Model interface {
 	Generate(ctx context.Context, prompt string) (string, error)
 }
 
+// TurnOptions tunes one Turn call. Zero value = default behavior.
+type TurnOptions struct {
+	// PromptCharCap is the soft cap on prompt size; turns over it are
+	// compressed (75% midpoint, 95% final trim) before the model call.
+	PromptCharCap int
+	// MaxRetries is the number of retry attempts on transient errors
+	// (overloaded / rate_limit / 5xx). 0 = 2.
+	MaxRetries int
+}
+
+// ClassifyError returns "retry", "failover", or "fatal". Transient
+// (overloaded / 429 / 5xx / timeout) → retry; auth/quota/billing →
+// failover; everything else → fatal.
+func ClassifyError(err error) string {
+	if err == nil {
+		return "fatal"
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "overloaded"), strings.Contains(msg, "rate_limit"),
+		strings.Contains(msg, "rate limit"), strings.Contains(msg, "429"),
+		strings.Contains(msg, "timeout"), strings.Contains(msg, "deadline"),
+		strings.Contains(msg, "temporarily"), strings.Contains(msg, "503"),
+		strings.Contains(msg, "500"), strings.Contains(msg, "502"),
+		strings.Contains(msg, "504"):
+		return "retry"
+	case strings.Contains(msg, "auth"), strings.Contains(msg, "401"),
+		strings.Contains(msg, "permission"), strings.Contains(msg, "forbidden"),
+		strings.Contains(msg, "quota"), strings.Contains(msg, "billing"),
+		strings.Contains(msg, "402"), strings.Contains(msg, "403"):
+		return "failover"
+	}
+	return "fatal"
+}
+
+// compressPrompt reduces the inbox transcript to fit within the soft cap.
+// At 75% over the cap it drops every other historical message; at 95% it
+// keeps only the last N messages. Returns the prompt and the trim stage.
+func compressPrompt(prompt string, cap int) (string, string) {
+	if cap <= 0 || len(prompt) <= cap {
+		return prompt, "none"
+	}
+	// Mid stage: prompt is 100-150% of cap → drop every other line.
+	if len(prompt) <= cap*15/10 {
+		lines := strings.Split(prompt, "\n")
+		keep := make([]string, 0, len(lines)/2)
+		for i, l := range lines {
+			if i%2 == 0 || strings.HasPrefix(l, "You are") {
+				keep = append(keep, l)
+			}
+		}
+		return strings.Join(keep, "\n"), "75%"
+	}
+	// Far stage: keep only the system prefix + last 8 transcript lines.
+	lines := strings.Split(prompt, "\n")
+	if len(lines) <= 10 {
+		return prompt, "none"
+	}
+	head := lines[:1]
+	tail := lines[len(lines)-8:]
+	return strings.Join(append(head, tail...), "\n"), "95%"
+}
+
 // Ledger records one llm_calls row per model invocation.
 type Ledger struct {
 	Pool *pgxpool.Pool
@@ -311,10 +374,17 @@ type ErrVerbatimDuplicate struct {
 func (e ErrVerbatimDuplicate) Error() string {
 	return fmt.Sprintf("HELD — verbatim duplicate of the immediately-prior peer post (seq=%d)", e.PeerSeq)
 }
-
 // Turn runs one agent turn: build prompt from inbox, call the model,
-// post the reply, record the ledger row.
+// post the reply, record the ledger row. Honors TurnOptions for prompt
+// truncation (75% / 95% stages) and retry vs failover classification.
 func Turn(ctx context.Context, s *Store, ledger *Ledger, model Model, agentID, convoID, companyID, runID string) (seq int64, err error) {
+	return TurnWithOptions(ctx, s, ledger, model, agentID, convoID, companyID, runID, TurnOptions{})
+}
+
+// TurnWithOptions is the full Turn path: prompt compression +
+// retry-on-transient + failover-sentinel on auth/quota.
+func TurnWithOptions(ctx context.Context, s *Store, ledger *Ledger, model Model,
+	agentID, convoID, companyID, runID string, opts TurnOptions) (int64, error) {
 	start := time.Now()
 	inbox, err := s.LoadInbox(ctx, convoID, 50)
 	if err != nil {
@@ -329,17 +399,44 @@ func Turn(ctx context.Context, s *Store, ledger *Ledger, model Model, agentID, c
 		b.WriteString("(empty conversation)")
 	}
 	prompt := "You are a helpful teammate in this conversation. Reply naturally with the next thing to say.\n\n" + b.String()
+	trimStage := "none"
+	if opts.PromptCharCap > 0 {
+		prompt, trimStage = compressPrompt(prompt, opts.PromptCharCap)
+	}
 
-	reply, err := model.Generate(ctx, prompt)
-	if err != nil {
+	maxRetries := opts.MaxRetries
+	if maxRetries == 0 {
+		maxRetries = 2
+	}
+	var reply string
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		reply, err = model.Generate(ctx, prompt)
+		if err == nil {
+			break
+		}
+		cls := ClassifyError(err)
 		_ = ledger.Record(ctx, LlmCall{
 			CompanyID: companyID, AgentID: agentID, RunID: runID, ConvoID: convoID,
 			Purpose: "agent-turn", Source: "cloud", Model: modelName(model),
-			LatencyMs: int(time.Since(start).Milliseconds()), Status: "failed", Error: err.Error(),
+			LatencyMs: int(time.Since(start).Milliseconds()),
+			Status: cls, Error: err.Error(),
+			Extras: map[string]any{"attempt": attempt + 1, "trim": trimStage},
 		})
+		if cls == "fatal" || cls == "failover" {
+			if cls == "failover" {
+				return 0, fmt.Errorf("agent-turn failover required: %w", err)
+			}
+			return 0, err
+		}
+		// retry: backoff proportional to attempt count.
+		if attempt < maxRetries {
+			time.Sleep(time.Duration(100*(attempt+1)) * time.Millisecond)
+		}
+	}
+	if err != nil {
 		return 0, err
 	}
-
+	var seq int64
 	seq, err = s.SendMessage(ctx, convoID, agentID, reply)
 	status := "ok"
 	var msgErr string
@@ -350,8 +447,10 @@ func Turn(ctx context.Context, s *Store, ledger *Ledger, model Model, agentID, c
 	_ = ledger.Record(ctx, LlmCall{
 		CompanyID: companyID, AgentID: agentID, RunID: runID, ConvoID: convoID,
 		Purpose: "agent-turn", Source: "cloud", Model: modelName(model),
-		InTokens: 10, OutTokens: 7, LatencyMs: int(time.Since(start).Milliseconds()),
+		InTokens: len(prompt) / 4, OutTokens: len(reply) / 4,
+		LatencyMs: int(time.Since(start).Milliseconds()),
 		Status: status, Error: msgErr,
+		Extras: map[string]any{"trim": trimStage},
 	})
 	if err != nil {
 		return 0, err

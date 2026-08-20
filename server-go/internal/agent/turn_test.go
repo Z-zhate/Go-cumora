@@ -194,4 +194,108 @@ func TestVerbatimGate(t *testing.T) {
 	}
 }
 
+func TestCompressPromptStages(t *testing.T) {
+	// Build a prompt that's ~12 lines.
+	lines := []string{"You are a helpful teammate"}
+
+	for i := range 11 {
+		lines = append(lines, fmt.Sprintf("seq=%d speaker: hello", i))
+	}
+	prompt := strings.Join(lines, "\n")
+
+	// Under cap = no trim.
+	out, stage := compressPrompt(prompt, 10000)
+	if stage != "none" || out != prompt {
+		t.Fatalf("under-cap: stage=%q", stage)
+	}
+
+	// Mid stage: prompt is between cap and 1.5*cap.
+	out, stage = compressPrompt(prompt, 200)
+	if stage != "75%" {
+		t.Fatalf("mid stage: got %q", stage)
+	}
+	if strings.Count(out, "\n") >= strings.Count(prompt, "\n") {
+		t.Fatalf("75%% did not shrink: out=%q prompt=%q", out, prompt)
+	}
+	// Far stage: prompt >= 1.5*cap.
+	out, stage = compressPrompt(prompt, 30)
+}
+
+func TestClassifyError(t *testing.T) {
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{errors.New("upstream overloaded"), "retry"},
+		{errors.New("rate_limit exceeded"), "retry"},
+		{errors.New("HTTP 429"), "retry"},
+		{errors.New("HTTP 503"), "retry"},
+		{errors.New("context deadline exceeded"), "retry"},
+		{errors.New("auth failed: 401"), "failover"},
+		{errors.New("HTTP 403 forbidden"), "failover"},
+		{errors.New("quota exceeded"), "failover"},
+		{errors.New("HTTP 402 payment required"), "failover"},
+		{errors.New("network connection reset"), "fatal"},
+		{errors.New("invalid argument"), "fatal"},
+	}
+	for _, c := range cases {
+		if got := ClassifyError(c.err); got != c.want {
+			t.Errorf("ClassifyError(%q) = %q, want %q", c.err, got, c.want)
+		}
+	}
+}
+
+// flakyModel fails N times then succeeds (for retry coverage).
+type flakyModel struct {
+	failures int
+	err      error
+	reply    string
+	calls    int
+}
+
+func (m *flakyModel) Generate(_ context.Context, _ string) (string, error) {
+	m.calls++
+	if m.calls <= m.failures {
+		return "", m.err
+	}
+	return m.reply, nil
+}
+
+func TestTurnRetryThenSucceed(t *testing.T) {
+	pool := testPool(t)
+	companyID, convoID, agentID, _ := seedCompany(t, pool)
+	defer cleanupCompany(t, pool, companyID)
+
+	s := &Store{Pool: pool}
+	m := &flakyModel{failures: 2, err: errors.New("upstream overloaded"), reply: "ok"}
+	seq, err := TurnWithOptions(context.Background(), s, &Ledger{Pool: pool}, m,
+		agentID, convoID, companyID, "run-1", TurnOptions{MaxRetries: 3})
+	if err != nil {
+		t.Fatalf("retry: %v", err)
+}
+	if seq == 0 {
+		t.Fatal("seq=0 after successful retry")
+	}
+	if m.calls != 3 {
+		t.Fatalf("expected 3 calls, got %d", m.calls)
+	}
+}
+
+func TestTurnFailoverSentinel(t *testing.T) {
+	pool := testPool(t)
+	companyID, convoID, agentID, _ := seedCompany(t, pool)
+	defer cleanupCompany(t, pool, companyID)
+
+	s := &Store{Pool: pool}
+	m := &flakyModel{failures: 1, err: errors.New("auth 401 invalid key"), reply: "never"}
+	_, err := TurnWithOptions(context.Background(), s, &Ledger{Pool: pool}, m,
+		agentID, convoID, companyID, "run-1", TurnOptions{MaxRetries: 3})
+	if err == nil || !strings.Contains(err.Error(), "failover") {
+		t.Fatalf("failover sentinel missing: %v", err)
+	}
+	if m.calls != 1 {
+		t.Fatalf("expected 1 call (no retry on failover), got %d", m.calls)
+	}
+}
+
 

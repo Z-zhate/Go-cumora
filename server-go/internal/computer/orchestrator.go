@@ -1,14 +1,15 @@
 package computer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
 	"sync"
 	"time"
 )
-
 var ErrOrchestratorClosed = errors.New("computer orchestrator closed")
 
 // KubectlRunner is deliberately small so tests can inject a fake and
@@ -435,4 +436,108 @@ func atoiSafe(s string) int {
 		n = n*10 + int(c-'0')
 	}
 	return n
+}
+
+// --- real kubectl runner (exec.Command("kubectl", ...)) --------------
+//
+// ExecKubectlRunner is the production implementation of KubectlRunner:
+// it shells out to the `kubectl` binary on the host. The cluster
+// context / namespace / kubeconfig live in KubectlRunnerOptions so
+// callers don't have to thread kubectl flags through every Apply call.
+//
+// Production wiring lives in cmd/server (when the real BYOA plane is
+// enabled); tests inject a fake runner instead.
+
+// KubectlRunnerOptions configures ExecKubectlRunner.
+type KubectlRunnerOptions struct {
+	// Binary defaults to "kubectl". Tests may point at a mock binary.
+	Binary string
+	// Namespace is passed as `-n <ns>` on every call.
+	Namespace string
+	// KubeConfig optionally points at a specific kubeconfig file.
+	KubeConfig string
+	// Context optionally selects a cluster context.
+	Context string
+	// Timeout caps each underlying kubectl invocation (default 30s).
+	Timeout time.Duration
+}
+
+// ExecKubectlRunner shells out to a real (or fake) kubectl binary.
+type ExecKubectlRunner struct {
+	opts KubectlRunnerOptions
+}
+
+// NewExecKubectlRunner builds the default runner with `kubectl` on PATH.
+func NewExecKubectlRunner(opts KubectlRunnerOptions) *ExecKubectlRunner {
+	if opts.Binary == "" {
+		opts.Binary = "kubectl"
+	}
+	if opts.Timeout <= 0 {
+		opts.Timeout = 30 * time.Second
+	}
+	return &ExecKubectlRunner{opts: opts}
+}
+
+// baseArgs returns the kubectl flags that should precede every call
+// (kubeconfig / context / namespace).
+func (r *ExecKubectlRunner) baseArgs() []string {
+	out := make([]string, 0, 6)
+	if r.opts.KubeConfig != "" {
+		out = append(out, "--kubeconfig", r.opts.KubeConfig)
+	}
+	if r.opts.Context != "" {
+		out = append(out, "--context", r.opts.Context)
+	}
+	if r.opts.Namespace != "" {
+		out = append(out, "-n", r.opts.Namespace)
+	}
+	return out
+}
+// Apply pipes the manifest on stdin (`kubectl apply -f -`).
+func (r *ExecKubectlRunner) Apply(ctx context.Context, manifest []byte) error {
+	args := append([]string{"apply", "-f", "-"}, r.baseArgs()...)
+	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
+	cmd.Stdin = bytes.NewReader(manifest)
+	return r.run(ctx, cmd, manifest)
+}
+
+// Delete removes a resource by name (`kubectl delete <kind> <name>`).
+func (r *ExecKubectlRunner) Delete(ctx context.Context, kind, name string) error {
+	args := append([]string{"delete", kind, name}, r.baseArgs()...)
+	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
+	return r.run(ctx, cmd, nil)
+}
+
+// ListPods returns the cluster's cumora-agent pods in JSON form
+// (`kubectl get pods -o json`). Used by the GC sweep.
+
+// ListPods returns the cluster's cumora-agent pods in JSON form
+// (`kubectl get pods -l app=cumora-agent -o json`). Used by the GC sweep.
+func (r *ExecKubectlRunner) ListPods(ctx context.Context) ([]byte, error) {
+	args := append([]string{"get", "pods", "-l", "app=cumora-agent", "-o", "json"}, r.baseArgs()...)
+	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
+	return cmd.Output()
+}
+
+// run builds the kubectl invocation, attaches the timeout context, and
+// runs the command. The caller has already set cmd.Stdin (only Apply
+// does, via bytes.NewReader(manifest)); everything else is just args.
+func (r *ExecKubectlRunner) run(ctx context.Context, cmd *exec.Cmd, manifest []byte) error {
+	tctx, cancel := context.WithTimeout(ctx, r.opts.Timeout)
+	defer cancel()
+	// Rebuild the command against the timeout-scoped context. Preserve
+	// the manifest bytes from the original cmd's stdin reader.
+	newCmd := exec.CommandContext(tctx, cmd.Path, cmd.Args[1:]...)
+	if len(manifest) > 0 {
+		newCmd.Stdin = bytes.NewReader(manifest)
+	}
+	var stderr bytes.Buffer
+	newCmd.Stderr = &stderr
+	if err := newCmd.Run(); err != nil {
+		if stderr.Len() > 0 {
+			return fmt.Errorf("kubectl %v: %w: %s", newCmd.Args[1:], err, stderr.String())
+		}
+		return fmt.Errorf("kubectl %v: %w", newCmd.Args[1:], err)
+	}
+	return nil
 }

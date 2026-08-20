@@ -3,6 +3,9 @@ package computer
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -293,5 +296,72 @@ func TestRunPodGCAndPVCGC(t *testing.T) {
 	n := RunPVCGC(context.Background(), fr2, pvcs, 30*24*time.Hour, now)
 	if n != 1 || len(fr2.deleted) != 1 || fr2.deleted[0] != "pvc/chrome-old" {
 		t.Fatalf("pvc gc: n=%d deleted=%v", n, fr2.deleted)
+	}
+}
+
+func TestExecKubectlRunnerApply(t *testing.T) {
+	// Build a tiny shell script that records its argv + stdin to a file.
+	tmp := t.TempDir()
+	log := filepath.Join(tmp, "log")
+	bin := filepath.Join(tmp, "kubectl")
+	script := fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$@" >> %q
+[ -t 0 ] || cat >> %q
+`, log, log)
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	r := NewExecKubectlRunner(KubectlRunnerOptions{Binary: bin, Namespace: "poc"})
+	if err := r.Apply(context.Background(), []byte("apiVersion: v1\nkind: ConfigMap\n")); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(data)
+	want := []string{"apply", "-f", "-", "-n", "poc"}
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Fatalf("missing arg %q in:\n%s", w, got)
+		}
+	}
+	if !strings.Contains(got, "apiVersion: v1") {
+		t.Fatalf("manifest not piped on stdin:\n%s", got)
+	}
+}
+
+func TestExecKubectlRunnerDelete(t *testing.T) {
+	tmp := t.TempDir()
+	log := filepath.Join(tmp, "log")
+	bin := filepath.Join(tmp, "kubectl")
+	script := fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$@" >> %q
+`, log)
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	r := NewExecKubectlRunner(KubectlRunnerOptions{Binary: bin, Context: "minikube"})
+	if err := r.Delete(context.Background(), "pod", "agent-123"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	got, _ := os.ReadFile(log)
+	if !strings.Contains(string(got), "delete") || !strings.Contains(string(got), "pod") ||
+		!strings.Contains(string(got), "agent-123") || !strings.Contains(string(got), "--context") {
+		t.Fatalf("delete args missing:\n%s", got)
+	}
+}
+
+func TestExecKubectlRunnerMissingBinary(t *testing.T) {
+	r := NewExecKubectlRunner(KubectlRunnerOptions{Binary: "/no/such/binary", Timeout: 100 * time.Millisecond})
+	err := r.Apply(context.Background(), []byte("{}"))
+	if err == nil {
+		t.Fatal("expected error when binary missing")
+	}
+	if !strings.Contains(err.Error(), "kubectl") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }

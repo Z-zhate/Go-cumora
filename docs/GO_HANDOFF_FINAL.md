@@ -1,6 +1,6 @@
 # Cumora 后端 Go 迁移 — Final Handoff（dev_go）
 
-> 当前真实基线：`dev_go` @ `a14bd70`（已推送 `origin/dev_go`）
+> 当前真实基线：`dev_go` @ `1aed8e5`（已推送 `origin/dev_go`）
 > 对比基线：`main` @ `e919c74`（`origin/main`）
 > 工作目录：`/home/cuczhangyi/workspace/go-cumora-dev_go`
 > 审计日期：2026-08-20
@@ -139,10 +139,12 @@ Go 已有可运行基础，但仍缺：
 - Codex/Claude 真机 provider 会话及 resume 兼容性验证
 - daemon 本地 triage 的完整小模型判断；当前有简化的非空 inbox 路径
 - 同回合 steering 完整合并到 engine session
-- `INBOX_POLL_MS`、rate-limit backoff、spawn pacer、session restart 的全部边界
-- 生产级 per-agent home、shim、token 刷新、技能同步与权限隔离的正式启动接线
-- orchestrator 的真实 kubectl runner、Pod/PVC GC 启动接线、FUSE 采样接入真实集群命令
-- cluster pressure 告警、stuck pending reap、PVC 30d 策略的线上运行证据
+- `fs-endpoints.ts` 全量 endpoints：`/runtime/fs/{list,read,write,unlink,stat}` 已落地（safeFsPath + WorkspaceListDir + WorkspaceStat + WorkspaceRead/Write/Delete 全部 wire 接通）
+- agenda 全收集 + 分类：cards (assigned-or-mentioned in non-Done cols) + events (lookbehind/lookahead window) + stalls 全源；`Decide(ctx, AgentAgenda) ActionableAgenda` 签名与 Node classifier 对齐；`ClassifyAndFilter` fail-open 路径与 agenda.ts:319 的 promise.all() 行为一致
+
+##### ExecKubectlRunner 已就绪
+
+`internal/computer/orchestrator.go` 的 `ExecKubectlRunner` 是 KubectlRunner 的生产实现（`os/exec` 走 `kubectl` 二进制）；`baseArgs()` 注入 `--kubeconfig` / `--context` / `-n` 标志，Apply 通过 stdin 喂 manifest，Delete / ListPods 直接走 args。`run()` 把 cmd 重绑到超时上下文并把 stderr 拼进 error。`TestExecKubectlRunner{Apply,Delete,MissingBinary}` 用 shell stub 验证 argv + stdin 传递。
 
 #### 4.4 RuntimeClient 与 `/runtime` 细节
 
@@ -151,8 +153,6 @@ Node runtime 目录约 18 个文件，总体约 2,000+ 行；Go 已有大量 HTT
 - persona、climate、skills、faces、roster 的完整 prompt 形状
 - agenda 的真实 cards/events/stalls 收集与 cerebellum actionable 分类（Go 当前存在简化 `actionable:false` 路径）
 - filesystem FUSE endpoint 全量 parity：`fs-endpoints.ts`、`fs-namespace.ts`
-- `notices` 的全部 quota/dedupe/权限错误路径
-- `busy/thinking/worklog` 的 TTL、跨副本、错误 fail-open 逐项对比
 - `/runtime/cli` 全量 CLI 子命令，不只是已接通的核心子集
 
 ### P1：生产 provider 与运维深度

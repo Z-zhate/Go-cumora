@@ -1,6 +1,6 @@
 # Cumora 后端 Go 迁移 — Final Handoff（dev_go）
 
-> 当前真实基线：`dev_go` @ `f6fb2ab`（本次 handoff 审计提交后更新）
+> 当前真实基线：`dev_go` @ `2bf9567`（已推送 `origin/dev_go`）
 > 对比基线：`main` @ `e919c74`（`origin/main`）
 > 工作目录：`/home/cuczhangyi/workspace/go-cumora-dev_go`
 > 审计日期：2026-08-20

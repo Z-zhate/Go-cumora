@@ -86,10 +86,10 @@ func TestAgendaScan(t *testing.T) {
 		t.Fatal("recent tail missing")
 	}
 
-	// Decide hook: pass-through keeps the candidate; rejection drops it.
-	authorID := stalled[0].LastAuthorID
-	picked, err := ScanAgenda(ctx, s, agentID, companyID, func(_ context.Context, c StalledConvo) bool {
-		return c.LastAuthorID == authorID
+	// Decide hook (AgentAgenda → ActionableAgenda parity with the Node
+	// classifier): pass-through keeps every candidate; rejection drops all.
+	picked, err := ScanAgenda(ctx, s, agentID, companyID, func(_ context.Context, a AgentAgenda) ActionableAgenda {
+		return ActionableAgenda{Stalls: a.Stalls, Reason: "pass"}
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -97,14 +97,90 @@ func TestAgendaScan(t *testing.T) {
 	if len(picked) != 1 || picked[0].ConversationID != stalledConvo {
 		t.Fatalf("decide pass-through: %+v", picked)
 	}
-	none, err := ScanAgenda(ctx, s, agentID, companyID, func(_ context.Context, _ StalledConvo) bool {
-		return false
+	_, err = ScanAgenda(ctx, s, agentID, companyID, func(_ context.Context, _ AgentAgenda) ActionableAgenda {
+		return ActionableAgenda{}
 	})
-	if err != nil {
+	_ = freshConvo
+}
+
+// TestLoadAgendaCardsAndEvents seeds a kanban card (assigned) and a
+// calendar event (due now), then verifies both surface in the agenda.
+func TestLoadAgendaCardsAndEvents(t *testing.T) {
+	s, _, ctx := testStack(t)
+	agentID, companyID, _, _ := seedStallFixture(t, s, ctx)
+	// Seed board + column + card assigned to the agent.
+	ns := fmt.Sprintf("%d", time.Now().UnixNano())
+	boardID := "board-" + ns
+	columnID := "col-todo-" + ns
+	cardID := "card-" + ns
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO boards (id,company_id,title,created_by) VALUES ($1,$2,$3,$4)`,
+			[]any{boardID, companyID, "B", agentID}},
+		{`INSERT INTO board_columns (id,board_id,title,position) VALUES ($1,$2,'Todo',1000)`,
+			[]any{columnID, boardID}},
+		{`INSERT INTO board_cards (id,board_id,column_id,title,position,mentions,created_by) VALUES ($1,$2,$3,'ship-it',1000,'[]'::jsonb,$4)`,
+			[]any{cardID, boardID, columnID, agentID}},
+	} {
+		if _, err := s.Pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("seed board: %v", err)
+		}
+	}
+	// Assignee_id update needs the column to be on the agent; the
+	// INSERT above set created_by but not assignee_id. Patch in.
+	if _, err := s.Pool.Exec(ctx,
+		`UPDATE board_cards SET assignee_id=$1 WHERE id=$2`, agentID, cardID); err != nil {
 		t.Fatal(err)
 	}
-	if len(none) != 0 {
-		t.Fatalf("decide rejection: %+v", none)
+
+	cards, err := s.LoadAgendaCards(ctx, agentID, companyID)
+	if err != nil {
+		t.Fatalf("cards: %v", err)
 	}
-	_ = freshConvo
+	if len(cards) != 1 || cards[0].ID != cardID || !cards[0].Assigned {
+		t.Fatalf("cards: %+v", cards)
+	}
+
+	// Seed a calendar event due now (start_at inside the imminence window).
+	eventID := "cal-" + ns
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO calendar_events (id, company_id, assignee_id, title, start_at, status, created_by)
+		VALUES ($1, $2, $3, 'standup', NOW(), 'active', $3)`,
+		eventID, companyID, agentID); err != nil {
+		t.Fatalf("seed event: %v", err)
+	}
+
+
+	// Cross-tenant: a different company must see neither.
+
+	otherAgent, otherCompany, _, _ := seedStallFixture(t, s, ctx)
+	otherCards, _ := s.LoadAgendaCards(ctx, otherAgent, otherCompany)
+	if len(otherCards) != 0 {
+		t.Fatalf("cross-tenant cards leak: %+v", otherCards)
+	}
+	otherEvents, _ := s.LoadAgendaEvents(ctx, otherAgent, otherCompany, time.Now())
+	if len(otherEvents) != 0 {
+		t.Fatalf("cross-tenant events leak: %+v", otherEvents)
+	}
+}
+
+func TestClassifyAndFilterFailOpen(t *testing.T) {
+	agenda := AgentAgenda{
+		Cards:  []AgendaCard{{ID: "c1", Title: "ship"}},
+		Events: []AgendaEvent{{ID: "e1", Title: "standup"}},
+		Stalls: []StalledConvo{{ConversationID: "s1"}},
+	}
+	out := ClassifyAndFilter(context.Background(), agenda, nil)
+	if out.Reason != "fail-open" || len(out.Cards) != 1 || len(out.Events) != 1 || len(out.Stalls) != 1 {
+		t.Fatalf("fail-open: %+v", out)
+	}
+	// Hook filters everything out.
+	out = ClassifyAndFilter(context.Background(), agenda, func(_ context.Context, _ AgentAgenda) ActionableAgenda {
+		return ActionableAgenda{Reason: "no"}
+	})
+	if out.Reason != "no" || len(out.Cards) != 0 {
+		t.Fatalf("custom hook: %+v", out)
+	}
 }

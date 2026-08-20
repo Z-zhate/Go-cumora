@@ -91,14 +91,19 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 	case "doc":
 		return cliDoc(ctx, env, args)
 	case "kanban":
-		op, arg := first(args), second(args)
-		text, err := Kanban(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, op, arg, false)
+		op, arg1, arg2 := first(args), second(args), third(args)
+		text, err := Kanban(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, op, arg1, arg2, false)
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
 		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
 	case "card":
-		op, arg1, arg2 := first(args), second(args), third(args)
+		op := first(args)
+		if op == "add" || op == "create" {
+			// card add <board_id> "<title>" --column <col_id> [--description ...] [--assign ...]
+			return cliCardAdd(ctx, env, args)
+		}
+		arg1, arg2 := second(args), third(args)
 		text, err := Card(ctx, env.Store, env.Redis, env.Sink, env.AgentID, env.CompanyID, op, arg1, arg2, false)
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
@@ -542,4 +547,25 @@ func flagInt(args []string, flag string) int {
 		n = n*10 + int(c-'0')
 	}
 	return n
+}
+
+// cliCardAdd parses card add's positional args + flags and calls Store.CardAdd.
+// args shape: ["add", "<board_id>", "<title>", "--column", "<col_id>", ...]
+func cliCardAdd(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	if len(args) < 3 {
+		return CliResult{Text: `usage: card add <board_id> "<title>" --column <col_id> [--description "..."] [--assign <id>]`, ExitCode: 1}, nil
+	}
+	boardID, title := args[1], args[2]
+	column := flagValue(args, "--column")
+	if column == "" {
+		return CliResult{Text: "card add: --column <col_id> required", ExitCode: 1}, nil
+	}
+	desc := flagValue(args, "--description")
+	assignee := flagValue(args, "--assign")
+	id, err := env.Store.CardAdd(ctx, env.Redis, env.Sink, env.AgentID, env.CompanyID,
+		boardID, title, column, desc, assignee)
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	return CliResult{Text: fmt.Sprintf("added card %s: %s", id, title), ExitCode: 0, Ok: true}, nil
 }

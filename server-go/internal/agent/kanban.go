@@ -146,8 +146,90 @@ func (s *Store) BoardCreate(ctx context.Context, r RedisAccess, me, companyID, t
 	return id, nil
 }
 
-// Kanban renders ls or show (text or JSON).
-func Kanban(ctx context.Context, s *Store, r RedisAccess, me, companyID, op, arg string, asJSON bool) (string, error) {
+
+func (s *Store) BoardRename(ctx context.Context, companyID, boardID, title, description string) error {
+	title = title[:min200(title)]
+	_, err := s.Pool.Exec(ctx,
+		`UPDATE boards SET title=$3, description=NULLIF($4, ''), updated_at=NOW() WHERE id=$1 AND company_id=$2`,
+		boardID, companyID, title, description)
+	return err
+}
+
+// Columns returns the columns of a board (id, title, position, card count).
+func (s *Store) Columns(ctx context.Context, companyID, boardID string) ([]BoardColumn, error) {
+	rows, err := s.Pool.Query(ctx,
+		`SELECT c.id, c.title, c.position, COALESCE((SELECT COUNT(*) FROM board_cards WHERE column_id = c.id), 0)
+		 FROM board_columns c JOIN boards b ON b.id = c.board_id
+		 WHERE b.id = $1 AND b.company_id = $2
+		 ORDER BY c.position ASC`, boardID, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []BoardColumn
+	for rows.Next() {
+		var c BoardColumn
+		var count int
+		if err := rows.Scan(&c.ID, &c.Title, &c.Position, &count); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// AddColumn appends a new column to an existing board.
+func (s *Store) AddColumn(ctx context.Context, companyID, boardID, title string) (string, error) {
+	title = title[:min200(title)]
+	id := "col-" + shortID()
+	_, err := s.Pool.Exec(ctx, `
+		INSERT INTO board_columns (id, board_id, title, position)
+		SELECT $1, $2, $3, COALESCE((SELECT MAX(position) FROM board_columns WHERE board_id = $2), 0) + 1000
+		 WHERE EXISTS (SELECT 1 FROM boards WHERE id = $2 AND company_id = $4)`,
+		id, boardID, title, companyID)
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// DeleteColumn removes a column (and its cards) from a board.
+func (s *Store) DeleteColumn(ctx context.Context, companyID, boardID, columnID string) (int64, error) {
+	tag, err := s.Pool.Exec(ctx,
+		`DELETE FROM board_cards WHERE column_id = $1 AND board_id IN (SELECT id FROM boards WHERE id = $2 AND company_id = $3)`,
+		columnID, boardID, companyID)
+	if err != nil {
+		return 0, err
+	}
+	_, err = s.Pool.Exec(ctx,
+		`DELETE FROM board_columns WHERE id = $1 AND board_id IN (SELECT id FROM boards WHERE id = $2 AND company_id = $3)`,
+		columnID, boardID, companyID)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+// DeleteBoard removes a board and its columns + cards in one transaction.
+func (s *Store) DeleteBoard(ctx context.Context, companyID, boardID string) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `DELETE FROM boards WHERE id = $1 AND company_id = $2`, boardID, companyID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("board %s not found", boardID)
+	}
+	return tx.Commit(ctx)
+}
+
+// Kanban renders ls / show / create / rename / columns / add-column /
+// delete-column / delete (cli.ts cmdBoard parity).
+func Kanban(ctx context.Context, s *Store, r RedisAccess, me, companyID, op, arg1, arg2 string, asJSON bool) (string, error) {
 	switch op {
 	case "", "ls", "list":
 		rows, err := s.BoardList(ctx, companyID)
@@ -175,10 +257,10 @@ func Kanban(ctx context.Context, s *Store, r RedisAccess, me, companyID, op, arg
 		}
 		return b.String(), nil
 	case "show", "view":
-		if arg == "" {
+		if arg1 == "" {
 			return "", fmt.Errorf("usage: kanban show <board_id>")
 		}
-		detail, err := s.BoardShow(ctx, companyID, arg)
+		detail, err := s.BoardShow(ctx, companyID, arg1)
 		if err != nil {
 			return "", err
 		}
@@ -224,7 +306,7 @@ func Kanban(ctx context.Context, s *Store, r RedisAccess, me, companyID, op, arg
 		}
 		return b.String(), nil
 	case "create", "new":
-		title := arg
+		title := arg1
 		if title == "" {
 			return "", fmt.Errorf("usage: kanban create \"<title>\" [--description \"...\"]")
 		}
@@ -233,6 +315,61 @@ func Kanban(ctx context.Context, s *Store, r RedisAccess, me, companyID, op, arg
 			return "", err
 		}
 		return fmt.Sprintf("created board %s: %s", id, title), nil
+	case "rename":
+		if arg1 == "" || arg2 == "" {
+			return "", fmt.Errorf("usage: kanban rename <board_id> <new_title>")
+		}
+		if err := s.BoardRename(ctx, companyID, arg1, arg2, ""); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("renamed board %s: %s", arg1, arg2), nil
+	case "columns":
+		if arg1 == "" {
+			return "", fmt.Errorf("usage: kanban columns <board_id>")
+		}
+		cols, err := s.Columns(ctx, companyID, arg1)
+		if err != nil {
+			return "", err
+		}
+		if asJSON {
+			out, _ := json.MarshalIndent(cols, "", "  ")
+			return string(out), nil
+		}
+		if len(cols) == 0 {
+			return "(no columns)", nil
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "%d column(s):\n", len(cols))
+		for _, c := range cols {
+			fmt.Fprintf(&b, "  %s  %s\n", c.ID, c.Title)
+		}
+		return b.String(), nil
+	case "add-column":
+		if arg1 == "" || arg2 == "" {
+			return "", fmt.Errorf("usage: kanban add-column <board_id> <title>")
+		}
+		id, err := s.AddColumn(ctx, companyID, arg1, arg2)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("added column %s to %s: %s", id, arg1, arg2), nil
+	case "delete-column":
+		if arg1 == "" || arg2 == "" {
+			return "", fmt.Errorf("usage: kanban delete-column <board_id> <column_id>")
+		}
+		_, err := s.DeleteColumn(ctx, companyID, arg1, arg2)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("deleted column %s from %s", arg2, arg1), nil
+	case "delete":
+		if arg1 == "" {
+			return "", fmt.Errorf("usage: kanban delete <board_id>")
+		}
+		if err := s.DeleteBoard(ctx, companyID, arg1); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("deleted board %s", arg1), nil
 	default:
 		return "", fmt.Errorf("unknown kanban op: %s", op)
 	}

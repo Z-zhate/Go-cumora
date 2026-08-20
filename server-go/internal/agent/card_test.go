@@ -103,3 +103,127 @@ func TestCardLifecycle(t *testing.T) {
 		t.Fatal("cross-tenant show must fail")
 	}
 }
+
+func TestCardMoveAssignRenameCommentDelete(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	sink := &mentionSink{}
+
+	boardID, err := s.BoardCreate(ctx, r, agentID, companyID, "Ops", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, _ := s.BoardShow(ctx, companyID, boardID)
+	if len(detail.Columns) < 3 {
+		t.Fatal("seeded columns missing")
+	}
+	todo, doing := detail.Columns[0].ID, detail.Columns[1].ID
+	cardID, err := s.CardAdd(ctx, r, sink, agentID, companyID, boardID, "ship", todo, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// move.
+	if err := s.CardMove(ctx, companyID, cardID, doing); err != nil {
+		t.Fatalf("move: %v", err)
+	}
+
+	// assign to someone.
+	other := "agent-x-" + shortID()
+	if err := s.CardAssign(ctx, companyID, cardID, other); err != nil {
+		t.Fatalf("assign: %v", err)
+	}
+	var asg *string
+	_ = s.Pool.QueryRow(ctx, `SELECT assignee_id FROM board_cards WHERE id=$1`, cardID).Scan(&asg)
+	if asg == nil || *asg != other {
+		t.Fatalf("assignee after assign: %v", asg)
+	}
+
+	// assign to null clears.
+	if err := s.CardAssign(ctx, companyID, cardID, "null"); err != nil {
+		t.Fatalf("assign null: %v", err)
+	}
+	asg = nil
+	_ = s.Pool.QueryRow(ctx, `SELECT assignee_id FROM board_cards WHERE id=$1`, cardID).Scan(&asg)
+	if asg != nil {
+		t.Fatalf("assignee still: %v", asg)
+	}
+
+	// rename.
+	if err := s.CardRename(ctx, companyID, cardID, "renamed title", nil); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+
+	// comment + delete-comment round-trip.
+	commentID, err := s.CardComment(ctx, r, sink, agentID, companyID, cardID, "first take @iris")
+	if err != nil {
+		t.Fatalf("comment: %v", err)
+	}
+	if err := s.CardDeleteComment(ctx, companyID, cardID, commentID, agentID); err != nil {
+		t.Fatalf("delete-comment: %v", err)
+	}
+
+	// delete card.
+	if err := s.CardDelete(ctx, companyID, cardID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if err := s.CardDelete(ctx, companyID, cardID); err == nil {
+		t.Fatal("second delete should fail")
+	}
+
+	// Cross-tenant delete must fail.
+	otherCompanyID, _ := seedMemoryFixture(t, s, ctx)
+	if err := s.CardDelete(ctx, otherCompanyID, cardID); err == nil {
+		t.Fatal("cross-tenant delete must fail")
+	}
+}
+
+func TestCardCLIRoundTrip(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	sink := &mentionSink{}
+	boardID, err := s.BoardCreate(ctx, r, agentID, companyID, "B", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, _ := s.BoardShow(ctx, companyID, boardID)
+	todo, doing := detail.Columns[0].ID, detail.Columns[1].ID
+
+	env := &CliEnv{Store: s, Redis: r, Sink: sink, AgentID: agentID, CompanyID: companyID}
+	cliArgs := []string{"add", boardID, "ship-the-thing", "--column", todo}
+	if res, err := cliCardAdd(ctx, env, cliArgs); err != nil || res.ExitCode != 0 {
+		t.Fatalf("card add CLI: %v %+v", err, res)
+	}
+	out, err := Card(ctx, s, r, nil, agentID, companyID, "ls", boardID, "", false)
+	if err != nil || !strings.Contains(out, "ship-the-thing") {
+		t.Fatalf("ls: %v %q", err, out)
+	}
+
+	var cardID string
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT id FROM board_cards WHERE board_id=$1 ORDER BY position DESC LIMIT 1`, boardID).Scan(&cardID); err != nil {
+		t.Fatalf("scan card id: %v", err)
+	}
+	if _, err := Card(ctx, s, r, nil, agentID, companyID, "move", cardID, doing, false); err != nil {
+		t.Fatalf("move CLI: %v", err)
+	}
+	// rename via Card().
+	if _, err := Card(ctx, s, r, nil, agentID, companyID, "rename", cardID, "Ship the thing!", false); err != nil {
+		t.Fatalf("rename CLI: %v", err)
+	}
+	// assign via Card().
+	if _, err := Card(ctx, s, r, nil, agentID, companyID, "assign", cardID, "agent-x", false); err != nil {
+		t.Fatalf("assign CLI: %v", err)
+	}
+	// comment via Card().
+	if _, err := Card(ctx, s, r, sink, agentID, companyID, "comment", cardID, "looks good", false); err != nil {
+		t.Fatalf("comment CLI: %v", err)
+	}
+	// claim via Card().
+	if _, err := Card(ctx, s, r, nil, agentID, companyID, "claim", cardID, "", false); err != nil {
+		t.Fatalf("claim CLI: %v", err)
+	}
+	// delete via Card().
+	if _, err := Card(ctx, s, r, nil, agentID, companyID, "delete", cardID, "", false); err != nil {
+		t.Fatalf("delete CLI: %v", err)
+	}
+}

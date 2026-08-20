@@ -44,7 +44,7 @@ func TestKanbanCreateListShow(t *testing.T) {
 	}
 
 	// ls text.
-	out, err := Kanban(ctx, s, r, agentID, companyID, "ls", "", false)
+	out, err := Kanban(ctx, s, r, agentID, companyID, "ls", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestKanbanCreateListShow(t *testing.T) {
 		t.Fatalf("ls: %q", out)
 	}
 	// show text: card + mentions.
-	out, err = Kanban(ctx, s, r, agentID, companyID, "show", id, false)
+	out, err = Kanban(ctx, s, r, agentID, companyID, "show", id, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestKanbanCreateListShow(t *testing.T) {
 		t.Fatalf("show: %q", out)
 	}
 	// show JSON.
-	out, err = Kanban(ctx, s, r, agentID, companyID, "show", id, true)
+	out, err = Kanban(ctx, s, r, agentID, companyID, "show", id, "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,8 +72,66 @@ func TestKanbanCreateListShow(t *testing.T) {
 
 	// Tenant isolation: another company can't see this board.
 	otherID, _ := seedBoardFixture(t, s, ctx)
-	if _, err := Kanban(ctx, s, r, agentID, otherID, "show", id, false); err == nil {
+	if _, err := Kanban(ctx, s, r, agentID, otherID, "show", id, "", false); err == nil {
 		t.Fatal("cross-tenant show must fail")
 	}
 }
 
+func TestKanbanRenameColumnsAddDelete(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedBoardFixture(t, s, ctx)
+
+	id, err := s.BoardCreate(ctx, r, agentID, companyID, "Ops", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// rename.
+	out, err := Kanban(ctx, s, r, agentID, companyID, "rename", id, "Ops v2", false)
+	if err != nil || !strings.Contains(out, "Ops v2") {
+		t.Fatalf("rename: %v %q", err, out)
+	}
+
+	// add-column.
+	out, err = Kanban(ctx, s, r, agentID, companyID, "add-column", id, "Review", false)
+	if err != nil || !strings.Contains(out, "added column") {
+		t.Fatalf("add-column: %v %q", err, out)
+	}
+
+	// columns listing.
+	out, err = Kanban(ctx, s, r, agentID, companyID, "columns", id, "", false)
+	if err != nil || !strings.Contains(out, "Review") || !strings.Contains(out, "Todo") {
+		t.Fatalf("columns: %v %q", err, out)
+	}
+
+	// delete-column on the new one (the others survive).
+	detail, _ := s.BoardShow(ctx, companyID, id)
+	var reviewID string
+	for _, c := range detail.Columns {
+		if c.Title == "Review" {
+			reviewID = c.ID
+		}
+	}
+	if reviewID == "" {
+		t.Fatal("review column missing")
+	}
+	out, err = Kanban(ctx, s, r, agentID, companyID, "delete-column", id, reviewID, false)
+	if err != nil || !strings.Contains(out, "deleted column") {
+		t.Fatalf("delete-column: %v %q", err, out)
+	}
+	detail2, _ := s.BoardShow(ctx, companyID, id)
+	for _, c := range detail2.Columns {
+		if c.ID == reviewID {
+			t.Fatalf("review column still present: %+v", c)
+		}
+	}
+
+	// delete board.
+	out, err = Kanban(ctx, s, r, agentID, companyID, "delete", id, "", false)
+	if err != nil || !strings.Contains(out, "deleted board") {
+		t.Fatalf("delete board: %v %q", err, out)
+	}
+	if _, err := s.BoardShow(ctx, companyID, id); err == nil {
+		t.Fatal("board still exists after delete")
+	}
+}

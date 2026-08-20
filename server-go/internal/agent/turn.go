@@ -192,6 +192,13 @@ func (s *Store) SendMessage(ctx context.Context, convoID, authorID, body string)
 // JSONB payload (cli.ts reply --attach/--attach-text/--attach-bytes
 // parity).
 func (s *Store) SendMessageWithAttachment(ctx context.Context, convoID, authorID, body string, attachment map[string]any) (int64, error) {
+	return s.SendMessageWithQuote(ctx, convoID, authorID, body, "", attachment)
+}
+
+// SendMessageWithQuote is the full insert: sequence claim, optional
+// quote target validation (same conversation only), verbatim gate, then
+// the message row.
+func (s *Store) SendMessageWithQuote(ctx context.Context, convoID, authorID, body, quotedMessageID string, attachment map[string]any) (int64, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -231,10 +238,20 @@ func (s *Store) SendMessageWithAttachment(ctx context.Context, convoID, authorID
 	if attachment != nil {
 		attJSON, _ = json.Marshal(attachment)
 	}
+	var quoted any
+	if quotedMessageID != "" {
+		// Cross-conversation quote would leak content; reject here.
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE id = $1 AND conversation_id = $2)`,
+			quotedMessageID, convoID).Scan(&ok); err != nil || !ok {
+			return 0, fmt.Errorf("quote target %q not in conversation %s", quotedMessageID, convoID)
+		}
+		quoted = quotedMessageID
+	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, attachment)
-		VALUES ($1,$2,$3,'text',$4,$5,$6::jsonb)`,
-		newID("m"), convoID, authorID, body, seq, attJSON)
+		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, attachment, quoted_message_id)
+		VALUES ($1,$2,$3,'text',$4,$5,$6::jsonb,$7)`,
+		newID("m"), convoID, authorID, body, seq, attJSON, quoted)
 	if err != nil {
 		return 0, fmt.Errorf("insert message: %w", err)
 	}

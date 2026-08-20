@@ -198,6 +198,11 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 		attachment = map[string]any{"url": url, "name": name, "kind": "img"}
 	}
 	flags := ReplyFlags{}
+	if q := flagValue(args, "--quote"); q != "" {
+		flags.QuoteMessageID = q
+	} else if q := flagValue(args, "-q"); q != "" {
+		flags.QuoteMessageID = q
+	}
 	for _, a := range args {
 		switch a {
 		case "--send-anyway":

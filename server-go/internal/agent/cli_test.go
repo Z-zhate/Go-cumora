@@ -286,3 +286,70 @@ func TestReplyMonologueDMExempt(t *testing.T) {
 		t.Fatalf("DM follow-up should be allowed: %+v", res)
 	}
 }
+
+func TestReplyQuoteSameConvo(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, _, convoID := seedReplyFixture(t, s.Pool, ctx)
+
+	// Get the seeded message id (seq 1 from the human).
+	var humanMsg string
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT id FROM messages WHERE conversation_id=$1 ORDER BY sequence ASC LIMIT 1`, convoID).Scan(&humanMsg); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Reply(ctx, s, r, agentID, convoID, "repping the hello", ReplyFlags{QuoteMessageID: humanMsg})
+	if err != nil {
+		t.Fatalf("quote reply: %v", err)
+	}
+	if res.Seq != 2 {
+		t.Fatalf("seq: %d", res.Seq)
+	}
+
+	// Confirm the quote target was persisted.
+	var quoted string
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT quoted_message_id FROM messages WHERE conversation_id=$1 AND sequence=2`, convoID).Scan(&quoted); err != nil {
+		t.Fatal(err)
+	}
+	if quoted != humanMsg {
+		t.Fatalf("quoted_message_id: got %q want %q", quoted, humanMsg)
+	}
+}
+
+func TestReplyQuoteCrossConvoRejected(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, _, convoID := seedReplyFixture(t, s.Pool, ctx)
+
+	// Seed a second conversation + message in it; try to quote that from
+	// the first convo. Server must reject (cross-conversation quote
+	// would leak content).
+	otherConvo := "convo-other-" + convoID[6:]
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'direct','other',$2::jsonb,$3)`,
+		otherConvo, []string{agentID}, "c-poc-test-x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO conversation_counters (conversation_id,next_sequence) VALUES ($1,2)`, otherConvo); err != nil {
+		t.Fatal(err)
+	}
+	otherMsg := "m-other-" + convoID[6:]
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO messages (id,conversation_id,author_id,kind,body,sequence,company_id)
+		VALUES ($1,$2,$3,'text','private',1,$4)`,
+		otherMsg, otherConvo, agentID, "c-poc-test-x"); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Reply(ctx, s, r, agentID, convoID, "leaky quote", ReplyFlags{QuoteMessageID: otherMsg})
+	if err != nil {
+		t.Fatalf("reply: %v", err)
+	}
+	if res.ExitCode == 0 {
+		t.Fatalf("cross-conversation quote must fail: %+v", res)
+	}
+	if !strings.Contains(res.HeldReason, "quote") && !strings.Contains(res.HeldReason, "conversation") {
+		t.Fatalf("unexpected hold reason: %q", res.HeldReason)
+	}
+}

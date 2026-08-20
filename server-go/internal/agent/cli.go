@@ -24,6 +24,10 @@ type ReplyFlags struct {
 	// Continue (--continue / --also) marks explicit follow-up intent:
 	// exempts gates ① and ② (never gate ③).
 	Continue bool
+	// QuoteMessageID makes this reply a quote of <msg_id>; the
+	// referenced message must live in the same conversation, otherwise
+	// the call fails (cross-conversation quotes would leak content).
+	QuoteMessageID string
 }
 
 // ReplyResult is the outcome: either posted (Seq) or held/blocked.
@@ -107,6 +111,17 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 	_, hadToken := r.ConsumeHold(ctx, me, "reply:"+convoID)
 	sendAnywayArmed := flags.SendAnyway && hadToken
 
+	// Quote target must be in the same conversation (cli.ts:1522 cross-convo
+	// guard — a quote is a leak into another convo's content otherwise).
+	if flags.QuoteMessageID != "" {
+		var ok bool
+		if err := s.Pool.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM messages WHERE id = $1 AND conversation_id = $2)`,
+			flags.QuoteMessageID, convoID).Scan(&ok); err != nil || !ok {
+			return &ReplyResult{ExitCode: 1, HeldReason: fmt.Sprintf("quote target %q not in conversation %s", flags.QuoteMessageID, convoID)}, nil
+		}
+	}
+
 	// Gate ① seen-cursor preflight + gate ② verbatim pre-check (same
 	// block in cli.ts: only when preflightApplies and no armed token).
 	if preflightApplies && !sendAnywayArmed {
@@ -130,13 +145,13 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 				r.RecordSeen(ctx, me, convoID, lastPeer.Sequence)
 				r.RecordHold(ctx, me, "reply:"+convoID, lastPeer.Sequence)
 				return heldResult(fmt.Sprintf("verbatim duplicate of the immediately-prior peer post (seq=%d)", lastPeer.Sequence), lastPeer.Sequence), nil
-			}
 		}
 	}
-
+	}
 	// Gate ③ (authoritative, atomic): sequence claim + in-tx verbatim
 	// re-check. --send-anyway / --continue never bypass it.
-	seq, err := s.SendMessageWithAttachment(ctx, convoID, me, body, attachment)
+	var seq int64
+	seq, err = s.SendMessageWithQuote(ctx, convoID, me, body, flags.QuoteMessageID, attachment)
 	if err != nil {
 		var dup ErrVerbatimDuplicate
 		if errors.As(err, &dup) {

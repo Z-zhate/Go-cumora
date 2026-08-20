@@ -9,6 +9,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -102,4 +103,49 @@ func assistantText(msg *schema.AgenticMessage) string {
 		}
 	}
 	return out
+}
+
+// StreamChunk is one incremental reply token from a streaming call.
+type StreamChunk struct {
+	Text string
+	Done bool
+	Err  error
+}
+
+// Stream returns a channel of incremental reply tokens. Each Text is
+// non-empty when the model emits a delta; Done closes the channel after
+// the final delta (also surfaced as a separate {Text: "", Done: true}
+// chunk so callers can pick either shape).
+func (e *EinoTurnModel) Stream(ctx context.Context, history []string) (<-chan StreamChunk, error) {
+	sr, err := e.m.Stream(ctx, []*schema.AgenticMessage{
+		schema.UserAgenticMessage(strings.Join(history, "\n")),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ch := make(chan StreamChunk, 8)
+	go func() {
+		defer close(ch)
+		for {
+			msg, eErr := sr.Recv()
+			if eErr != nil {
+				if eErr == io.EOF {
+					ch <- StreamChunk{Done: true}
+				} else {
+					ch <- StreamChunk{Err: eErr}
+				}
+				return
+			}
+			if msg == nil {
+				ch <- StreamChunk{Done: true}
+				return
+			}
+			t := assistantText(msg)
+			if t == "" {
+				continue
+			}
+			ch <- StreamChunk{Text: t}
+		}
+	}()
+	return ch, nil
 }

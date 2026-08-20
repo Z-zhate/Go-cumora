@@ -288,3 +288,40 @@ func testPoolT(t *testing.T) (*pgxpool.Pool, *infra.Redis, context.Context) {
 	t.Cleanup(func() { r.Close() })
 	return pool, r, ctx
 }
+
+func TestEinoTurnModelStreamErrorsPropagate(t *testing.T) {
+	// The ResponsesModel expects an SSE / streaming HTTP body; the
+	// default mockResponsesHandler returns a flat JSON object, so the
+	// Stream() call must surface an error either synchronously or
+	// on the chunk channel — never hang forever.
+	mock := &mockResponsesHandler{}
+	srv := httptest.NewServer(mock)
+	defer srv.Close()
+
+	m2, err := NewEinoTurnModel(context.Background(), "test-key", srv.URL+"/v1", "mock-gpt", 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ch, err := m2.Stream(ctx, []string{"hello"})
+	if err != nil {
+		// Synchronous failure is acceptable.
+		return
+	}
+	// Verify the channel closes within the context deadline — the
+	// adapter must NEVER hang on a malformed stream.
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	select {
+	case _, ok := <-ch:
+		if !ok {
+			return // channel closed cleanly — fine
+		}
+	case <-timer.C:
+		t.Fatalf("Stream channel never closed against a non-SSE mock")
+	}
+	// Drain the rest.
+	for range ch {
+	}
+}

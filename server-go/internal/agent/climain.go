@@ -9,6 +9,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 )
 
 // CliEnv carries what every command needs.
@@ -17,6 +19,9 @@ type CliEnv struct {
 	Redis     RedisAccess
 	AgentID   string
 	CompanyID string
+	// DocRooms is the live document room manager for doc image edits
+	// (nil → doc image/image-delete return a clear error).
+	DocRooms *document.Manager
 	// Sink delivers wake events from card/kanban mutations (nil-safe).
 	Sink WakeSink
 	// Logger streams command lines (nil-safe).
@@ -204,7 +209,7 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 
 func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	if len(args) == 0 {
-		return CliResult{Text: "doc create <title> <body> | doc ls", ExitCode: 1}, nil
+		return CliResult{Text: "doc {ls|create|read|append|prepend|image|image-delete|replace|rename|delete} ...", ExitCode: 1}, nil
 	}
 	switch args[0] {
 	case "create":
@@ -222,6 +227,123 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 			return CliResult{Text: res.Reason, ExitCode: 2}, nil
 		}
 		return CliResult{Text: "created " + res.DocID, ExitCode: 0, Ok: true}, nil
+	case "image":
+		// doc image <document_id> <url> [--alt "..."] [--at end|start |
+		//   --replace "..." | --after "..." | --before "..."]
+		if len(args) < 3 {
+			return CliResult{Text: `usage: doc image <document_id> <url> [--alt "..."] [--at end|start | --replace "..." | --after "..." | --before "..."]`, ExitCode: 1}, nil
+		}
+		docID := args[1]
+		src := args[2]
+		if !strings.HasPrefix(src, "http://") && !strings.HasPrefix(src, "https://") {
+			return CliResult{Text: "image url must be http(s)://", ExitCode: 1}, nil
+		}
+		alt := flagValue(args, "--alt")
+		replaceAnchor := flagValue(args, "--replace")
+		afterAnchor := flagValue(args, "--after")
+		beforeAnchor := flagValue(args, "--before")
+		atRaw := strings.ToLower(strings.TrimSpace(flagValue(args, "--at")))
+		if atRaw == "" {
+			atRaw = "end"
+		}
+		anchors := 0
+		for _, a := range []string{replaceAnchor, afterAnchor, beforeAnchor} {
+			if a != "" {
+				anchors++
+			}
+		}
+		if anchors > 1 {
+			return CliResult{Text: fmt.Sprintf("pass only one of --replace / --after / --before (got %d)", anchors), ExitCode: 1}, nil
+		}
+		placement := document.ImagePlacement{Mode: atRaw}
+		if anchors == 1 {
+			switch {
+			case replaceAnchor != "":
+				placement = document.ImagePlacement{Mode: "replace", AnchorText: replaceAnchor}
+			case afterAnchor != "":
+				placement = document.ImagePlacement{Mode: "after", AnchorText: afterAnchor}
+			default:
+				placement = document.ImagePlacement{Mode: "before", AnchorText: beforeAnchor}
+			}
+		}
+		// Tenant gate (document must exist in the caller's company).
+		var docCompany string
+		if err := env.Store.Pool.QueryRow(ctx, `SELECT company_id FROM documents WHERE id=$1 LIMIT 1`, docID).Scan(&docCompany); err != nil || docCompany != env.CompanyID {
+			return CliResult{Text: fmt.Sprintf("document %s not found", docID), ExitCode: 1}, nil
+		}
+		res, err := env.DocRooms.ApplyAgentEdit(ctx, docID, env.AgentID, []document.AgentEditOp{{
+			Kind: "image", Src: src, Alt: alt, Placement: placement,
+		}})
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		// Anchor miss is a HARD error (rooms.ts parity: no end-of-doc
+		// fallback — duplicate-image prevention).
+		if placement.IsAnchored() && res.ImagePlaced == "anchor-missed" {
+			snippet := placement.AnchorText
+			if len(snippet) > 60 {
+				snippet = snippet[:60]
+			}
+			return CliResult{Text: fmt.Sprintf("anchor not found in %s: %q. Re-read the doc and pick a snippet that uniquely identifies the target block — no image was inserted.", docID, snippet), ExitCode: 1}, nil
+		}
+		var where string
+		if placement.IsAnchored() {
+			a := placement.AnchorText
+			if len(a) > 60 {
+				a = a[:60]
+			}
+			where = fmt.Sprintf("%s block containing %q", placement.Mode, a)
+		} else if placement.Mode == "start" {
+			where = "at start"
+		} else {
+			where = "at end"
+		}
+		return CliResult{Text: fmt.Sprintf("inserted image into %s %s", docID, where), ExitCode: 0, Ok: true}, nil
+	case "image-delete":
+		// doc image-delete <document_id> [--src <url> | --src-contains <substr> | --alt <text>]
+		if len(args) < 2 {
+			return CliResult{Text: `usage: doc image-delete <document_id> [--src <exact_url> | --src-contains <substr> | --alt <text>]`, ExitCode: 1}, nil
+		}
+		docID := args[1]
+		srcExact := flagValue(args, "--src")
+		srcContains := flagValue(args, "--src-contains")
+		altMatch := flagValue(args, "--alt")
+		provided := 0
+		for _, v := range []string{srcExact, srcContains, altMatch} {
+			if v != "" {
+				provided++
+			}
+		}
+		if provided == 0 {
+			return CliResult{Text: `usage: doc image-delete <document_id> [--src <exact_url> | --src-contains <substr> | --alt <text>]`, ExitCode: 1}, nil
+		}
+		if provided > 1 {
+			return CliResult{Text: "pass only one of --src / --src-contains / --alt", ExitCode: 1}, nil
+		}
+		var docCompany string
+		if err := env.Store.Pool.QueryRow(ctx, `SELECT company_id FROM documents WHERE id=$1 LIMIT 1`, docID).Scan(&docCompany); err != nil || docCompany != env.CompanyID {
+			return CliResult{Text: fmt.Sprintf("document %s not found", docID), ExitCode: 1}, nil
+		}
+		match := document.ImageDeleteMatch{By: "alt", Alt: altMatch}
+		if srcExact != "" {
+			match = document.ImageDeleteMatch{By: "src", Src: srcExact}
+		} else if srcContains != "" {
+			match = document.ImageDeleteMatch{By: "src-contains", Substring: srcContains}
+		}
+		res, err := env.DocRooms.ApplyAgentEdit(ctx, docID, env.AgentID, []document.AgentEditOp{{
+			Kind: "imageDelete", Match: match,
+		}})
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		if res.ImagesDeleted == 0 {
+			return CliResult{Text: fmt.Sprintf("no images in %s matched the criterion", docID), ExitCode: 1}, nil
+		}
+		plural := "s"
+		if res.ImagesDeleted == 1 {
+			plural = ""
+		}
+		return CliResult{Text: fmt.Sprintf("deleted %d image%s from %s", res.ImagesDeleted, plural, docID), ExitCode: 0, Ok: true}, nil
 	default:
 		text, err := Doc(ctx, env.Store, env.CompanyID, false)
 		if err != nil {

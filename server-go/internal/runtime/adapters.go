@@ -271,3 +271,38 @@ func (a *LedgerAdapter) Record(ctx context.Context, agentID, companyID string, c
 		Reasoning: call.Usage.ReasoningTokens,
 	})
 }
+
+// WorkspaceXxx methods back the /runtime/fs/* endpoints. They pass
+// through to the agent Store (which owns the workspace surface).
+
+func (a *StoreAdapter) WorkspaceListDir(ctx context.Context, agentID, dir string) ([]FuseEntryWire, error) {
+	rows, err := a.Store.WorkspaceListDir(ctx, agentID, dir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]FuseEntryWire, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, FuseEntryWire{Name: r.Name, IsDir: r.IsDir})
+	}
+	return out, nil
+}
+
+func (a *StoreAdapter) WorkspaceRead(ctx context.Context, agentID, path string) (string, error) {
+	return a.Store.WorkspaceRead(ctx, agentID, path)
+}
+
+func (a *StoreAdapter) WorkspaceWrite(ctx context.Context, agentID, path, body, companyID string) error {
+	return a.Store.WorkspaceWrite(ctx, agentID, path, body, companyID)
+}
+
+func (a *StoreAdapter) WorkspaceDelete(ctx context.Context, agentID, path string) error {
+	return a.Store.WorkspaceDelete(ctx, agentID, path)
+}
+
+func (a *StoreAdapter) WorkspaceStat(ctx context.Context, agentID, path string) (FuseStatWire, error) {
+	s, err := a.Store.WorkspaceStat(ctx, agentID, path)
+	if err != nil {
+		return FuseStatWire{}, err
+	}
+	return FuseStatWire{Exists: s.Exists, IsDir: s.IsDir, Size: s.Size}, nil
+}

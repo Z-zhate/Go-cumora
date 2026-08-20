@@ -128,8 +128,12 @@ type Store interface {
 	LoadClimate(ctx context.Context, agentID string) ([]ClimateWire, error)
 	LoadFaces(ctx context.Context, participantIDs []string) ([]FaceWire, error)
 	SkillFiles(ctx context.Context, agentID string) ([]SkillWire, error)
-	AgentCompany(ctx context.Context, agentID string) (string, error)
 	AgentStatuses(ctx context.Context, companyID string) ([]StatusWire, error)
+	WorkspaceListDir(ctx context.Context, agentID, dir string) ([]FuseEntryWire, error)
+	WorkspaceRead(ctx context.Context, agentID, path string) (string, error)
+	WorkspaceWrite(ctx context.Context, agentID, path, body, companyID string) error
+	WorkspaceDelete(ctx context.Context, agentID, path string) error
+	WorkspaceStat(ctx context.Context, agentID, path string) (FuseStatWire, error)
 }
 
 // PersonaWire mirrors agent.PersonaRow.
@@ -198,6 +202,19 @@ type SkillWire struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Path        string `json:"path"`
+}
+
+// FuseEntryWire is one row in a /fs/list response.
+type FuseEntryWire struct {
+	Name  string `json:"name"`
+	IsDir bool   `json:"isDir"`
+}
+
+// FuseStatWire is the /fs/stat response shape.
+type FuseStatWire struct {
+	Exists bool `json:"exists"`
+	IsDir  bool `json:"isDir"`
+	Size   int  `json:"size"`
 }
 
 // StatusWire is one roster row.
@@ -322,14 +339,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/runtime/roster", s.withAgent(s.handleRoster))
 	mux.HandleFunc("/runtime/status/heartbeat", s.withAgent(s.handleStatusHeartbeat))
 	mux.HandleFunc("/runtime/status", s.withAgent(s.handleStatus))
-	mux.HandleFunc("/runtime/typing", s.withAgent(s.handleTyping))
-	mux.HandleFunc("/runtime/runs", s.withAgent(s.handleRuns))
-	mux.HandleFunc("/runtime/events", s.withAgent(s.handleEvents))
-	mux.HandleFunc("/runtime/triage", s.withAgent(s.handleTriage))
-	mux.HandleFunc("/runtime/llm-calls", s.withAgent(s.handleLlmCalls))
-	mux.HandleFunc("/runtime/runs/", s.withAgent(s.handleRunSubroutes))
-	mux.HandleFunc("/runtime/busy/heartbeat", s.withAgent(s.handleBusyHeartbeat))
-	mux.HandleFunc("/runtime/busy/clear", s.withAgent(s.handleBusyClear))
 	mux.HandleFunc("/runtime/thinking/mark", s.withAgent(s.handleThinkingMark))
 	mux.HandleFunc("/runtime/thinking/unmark", s.withAgent(s.handleThinkingUnmark))
 	mux.HandleFunc("/runtime/thinking/peek", s.withAgent(s.handleThinkingPeek))
@@ -337,7 +346,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/runtime/worklog/release", s.withAgent(s.handleWorklogRelease))
 	mux.HandleFunc("/runtime/worklog/peek", s.withAgent(s.handleWorklogPeek))
 	mux.HandleFunc("/runtime/conversation/mark-read", s.withAgent(s.handleConversationMarkRead))
+	mux.HandleFunc("/runtime/runs", s.withAgent(s.handleRuns))
 	mux.HandleFunc("/runtime/notices", s.withAgent(s.handleNotices))
+	mux.HandleFunc("/runtime/typing", s.withAgent(s.handleTyping))
+	mux.HandleFunc("/runtime/events", s.withAgent(s.handleEvents))
+	mux.HandleFunc("/runtime/triage", s.withAgent(s.handleTriage))
+	mux.HandleFunc("/runtime/llm-calls", s.withAgent(s.handleLlmCalls))
+	mux.HandleFunc("/runtime/runs/", s.withAgent(s.handleRunSubroutes))
+	mux.HandleFunc("/runtime/busy/heartbeat", s.withAgent(s.handleBusyHeartbeat))
+	mux.HandleFunc("/runtime/busy/clear", s.withAgent(s.handleBusyClear))
+	mux.HandleFunc("/runtime/fs/list", s.withAgent(s.handleFsList))
+	mux.HandleFunc("/runtime/fs/read", s.withAgent(s.handleFsRead))
+	mux.HandleFunc("/runtime/fs/write", s.withAgent(s.handleFsWrite))
+	mux.HandleFunc("/runtime/fs/unlink", s.withAgent(s.handleFsUnlink))
+	mux.HandleFunc("/runtime/fs/stat", s.withAgent(s.handleFsStat))
 	return mux
 }
 

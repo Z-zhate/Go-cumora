@@ -405,12 +405,97 @@ func (s *Store) WorkspaceWrite(ctx context.Context, agentID, path, body, company
 	return nil
 }
 
-// WorkspaceDelete removes a workspace file.
+// WorkspaceDelete removes a workspace file (used by `cumora workspace rm`).
 func (s *Store) WorkspaceDelete(ctx context.Context, agentID, path string) error {
 	_, err := s.Pool.Exec(ctx,
-		`DELETE FROM agent_workspace WHERE agent_id=$1 AND path=$2`, agentID, path)
-	if err != nil {
-		return fmt.Errorf("workspace delete: %w", err)
+		`DELETE FROM agent_workspace WHERE agent_id = $1 AND path = $2`,
+		agentID, path)
+	return err
+}
+// WorkspaceListDir returns the immediate children of a directory path,
+// marking each as dir (true) or file (false). The dir prefix is the
+// agent's path (no leading slash); root is "".
+func (s *Store) WorkspaceListDir(ctx context.Context, agentID, dir string) ([]FuseEntry, error) {
+	prefix := dir
+	if prefix != "" {
+		prefix += "/"
 	}
-	return nil
+	like := escapeLike(prefix) + "%"
+	rows, err := s.Pool.Query(ctx,
+		`SELECT path FROM agent_workspace
+		 WHERE agent_id = $1 AND path LIKE $2 ESCAPE '\'`,
+		agentID, like)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		rel := p[len(prefix):]
+		if rel == "" {
+			continue
+		}
+		if i := strings.Index(rel, "/"); i >= 0 {
+			seen[rel[:i]] = true
+		} else {
+			seen[rel] = false
+		}
+	}
+	out := make([]FuseEntry, 0, len(seen))
+	for name, isDir := range seen {
+		out = append(out, FuseEntry{Name: name, IsDir: isDir})
+	}
+	return out, rows.Err()
+}
+
+// FuseEntry is one row in a /fs/list response.
+type FuseEntry struct {
+	Name  string `json:"name"`
+	IsDir bool   `json:"isDir"`
+}
+
+// FuseStat is the /fs/stat response shape.
+type FuseStat struct {
+	Exists bool `json:"exists"`
+	IsDir  bool `json:"isDir"`
+	Size   int  `json:"size"`
+}
+
+// WorkspaceStat returns existence / kind / size for a path. Root ""
+// always exists as a directory.
+func (s *Store) WorkspaceStat(ctx context.Context, agentID, path string) (FuseStat, error) {
+	if path == "" {
+		return FuseStat{Exists: true, IsDir: true}, nil
+	}
+	var size int
+	err := s.Pool.QueryRow(ctx,
+		`SELECT LENGTH(body) FROM agent_workspace WHERE agent_id=$1 AND path=$2`,
+		agentID, path).Scan(&size)
+	if err == nil {
+		return FuseStat{Exists: true, Size: size}, nil
+	}
+	// Try implicit directory (any row under this prefix).
+	like := escapeLike(path) + "/%"
+	var n int
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM agent_workspace
+		 WHERE agent_id = $1 AND path LIKE $2 ESCAPE '\' LIMIT 1`,
+		agentID, like).Scan(&n); err != nil {
+		return FuseStat{}, err
+	}
+	if n > 0 {
+		return FuseStat{Exists: true, IsDir: true}, nil
+	}
+	return FuseStat{}, nil
+}
+
+// escapeLike escapes SQL LIKE wildcards so user-supplied path
+// characters (% and _) become literals.
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
 }

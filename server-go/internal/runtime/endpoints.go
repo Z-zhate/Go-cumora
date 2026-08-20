@@ -861,3 +861,123 @@ func (s *Server) handleNotices(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"posted": posted})
 }
+
+// --- FUSE / agent virtual filesystem (fs-endpoints.ts parity) ----------
+
+// safeFsPath sanitizes the query/path against the rules used by the
+// Node handler: rejects empty segments, "..", absolute paths, and
+// control characters. Returns "" when the path is unsafe (and writes
+// 400 on the response).
+func safeFsPath(w http.ResponseWriter, raw string) (string, bool) {
+	if strings.Contains(raw, "..") || strings.HasPrefix(raw, "/") {
+		writeErr(w, 400, "invalid path")
+		return "", false
+	}
+	for _, c := range raw {
+		if c < 0x20 || c == 0x7f {
+			writeErr(w, 400, "invalid path")
+			return "", false
+		}
+	}
+	return raw, true
+}
+
+func (s *Server) handleFsList(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, 405, "method not allowed")
+		return
+	}
+	dir, ok := safeFsPath(w, r.URL.Query().Get("path"))
+	if !ok {
+		return
+	}
+	c := claimsFrom(r.Context())
+	entries, err := s.Store.WorkspaceListDir(r.Context(), c.Sub, dir)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"entries": entries})
+}
+
+func (s *Server) handleFsRead(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, 405, "method not allowed")
+		return
+	}
+	path, ok := safeFsPath(w, r.URL.Query().Get("path"))
+	if !ok {
+		return
+	}
+	c := claimsFrom(r.Context())
+	body, err := s.Store.WorkspaceRead(r.Context(), c.Sub, path)
+	if err != nil {
+		if err.Error() == "no rows in result set" {
+			writeErr(w, 404, "not found")
+			return
+		}
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"path": path, "body": body})
+}
+
+func (s *Server) handleFsWrite(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		writeErr(w, 405, "method not allowed")
+		return
+	}
+	var body struct {
+		Path string `json:"path"`
+		Body string `json:"body"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	path, ok := safeFsPath(w, body.Path)
+	if !ok {
+		return
+	}
+	c := claimsFrom(r.Context())
+	if err := s.Store.WorkspaceWrite(r.Context(), c.Sub, path, body.Body, c.CompanyID); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"wrote": path})
+}
+
+func (s *Server) handleFsUnlink(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		writeErr(w, 405, "method not allowed")
+		return
+	}
+	path, ok := safeFsPath(w, r.URL.Query().Get("path"))
+	if !ok {
+		return
+	}
+	c := claimsFrom(r.Context())
+	if err := s.Store.WorkspaceDelete(r.Context(), c.Sub, path); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"deleted": path})
+}
+
+func (s *Server) handleFsStat(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, 405, "method not allowed")
+		return
+	}
+	path, ok := safeFsPath(w, r.URL.Query().Get("path"))
+	if !ok {
+		return
+	}
+	c := claimsFrom(r.Context())
+	stat, err := s.Store.WorkspaceStat(r.Context(), c.Sub, path)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, stat)
+}

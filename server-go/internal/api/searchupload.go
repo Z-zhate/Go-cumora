@@ -183,7 +183,15 @@ func randomUploadKey(ext string) string {
 	return hex.EncodeToString(b[:]) + "." + ext
 }
 func (s *Server) handleUploadCapabilities(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"mode": "local", "presignSupported": false, "maxBytes": maxUploadBytes, "allowedMimes": mimeKeys()})
+	// mode mirrors storage.ts buildStorage: all R2_* env vars present →
+	// 'r2' (browser PUTs presigned directly), otherwise local disk.
+	mode := "local"
+	presign := false
+	if loadR2Config() != nil {
+		mode = "r2"
+		presign = true
+	}
+	writeJSON(w, 200, map[string]any{"mode": mode, "presignSupported": presign, "maxBytes": maxUploadBytes, "allowedMimes": mimeKeys()})
 }
 func mimeKeys() []string {
 	out := make([]string, 0, len(mimePolicy))

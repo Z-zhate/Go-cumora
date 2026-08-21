@@ -7,8 +7,10 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 )
@@ -71,17 +73,25 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		}
 		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
 	case "memory":
-		about := flagValue(args, "--about")
-		kind := flagValue(args, "--kind")
-		limit := 20
-		if n := flagInt(args, "--limit"); n > 0 {
-			limit = n
+		op := first(args)
+		switch op {
+		case "note":
+			return cliMemoryNote(ctx, env, args)
+		case "pin", "delete", "rm":
+			return cliMemoryPinDelete(ctx, env, args)
+		default: // list
+			about := flagValue(args, "--about")
+			kind := flagValue(args, "--kind")
+			limit := 20
+			if n := flagInt(args, "--limit"); n > 0 {
+				limit = n
+			}
+			text, err := Memory(ctx, env.Store, env.AgentID, about, kind, limit, false)
+			if err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
 		}
-		text, err := Memory(ctx, env.Store, env.AgentID, about, kind, limit, false)
-		if err != nil {
-			return CliResult{Text: err.Error(), ExitCode: 1}, nil
-		}
-		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
 	case "docs":
 		text, err := Doc(ctx, env.Store, env.CompanyID, false)
 		if err != nil {
@@ -91,8 +101,15 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 	case "doc":
 		return cliDoc(ctx, env, args)
 	case "kanban":
-		op, arg1, arg2 := first(args), second(args), third(args)
-		text, err := Kanban(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, op, arg1, arg2, false)
+		op := first(args)
+		if op == "edit-column" || op == "rename-column" || op == "update-column" {
+			return cliKanbanEditColumn(ctx, env, args)
+		}
+		if op == "mentions" {
+			return cliKanbanMentions(ctx, env, args)
+		}
+		op2, arg1, arg2 := first(args), second(args), third(args)
+		text, err := Kanban(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, op2, arg1, arg2, false)
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
@@ -233,7 +250,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 		title := args[1]
 		body := strings.Join(args[2:], " ")
 		force := hasFlag(args, "--force")
-		res, err := DocCreate(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, title, body, force)
+		res, err := DocCreate(ctx, env.Store, env.DocRooms, env.Redis, env.AgentID, env.CompanyID, title, body, force)
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
@@ -358,6 +375,97 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 			plural = ""
 		}
 		return CliResult{Text: fmt.Sprintf("deleted %d image%s from %s", res.ImagesDeleted, plural, docID), ExitCode: 0, Ok: true}, nil
+	case "read", "show":
+		if len(args) < 2 {
+			return CliResult{Text: "doc read <document_id>", ExitCode: 1}, nil
+		}
+		docID := args[1]
+		title, body, err := readDocText(ctx, env, docID)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		if body == "" {
+			body = "(empty)"
+		}
+		return CliResult{Text: fmt.Sprintf("# %s  (%s)\n\n%s", title, docID, body), ExitCode: 0, Ok: true}, nil
+	case "append":
+		if len(args) < 3 {
+			return CliResult{Text: `doc append <document_id> "<text>"`, ExitCode: 1}, nil
+		}
+		docID := args[1]
+		text := strings.Join(args[2:], " ")
+		res, err := env.DocRooms.ApplyAgentEdit(ctx, docID, env.AgentID, []document.AgentEditOp{{Kind: "append", Text: text}})
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		_ = res
+		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
+		return CliResult{Text: fmt.Sprintf("appended %d chars to %s", len(text), docID), ExitCode: 0, Ok: true}, nil
+	case "prepend":
+		if len(args) < 3 {
+			return CliResult{Text: `doc prepend <document_id> "<text>"`, ExitCode: 1}, nil
+		}
+		docID := args[1]
+		text := strings.Join(args[2:], " ")
+		res, err := env.DocRooms.ApplyAgentEdit(ctx, docID, env.AgentID, []document.AgentEditOp{{Kind: "prepend", Text: text}})
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		_ = res
+		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
+		return CliResult{Text: fmt.Sprintf("prepended %d chars to %s", len(text), docID), ExitCode: 0, Ok: true}, nil
+	case "replace":
+		docID := first(args[1:])
+		find := flagValue(args, "--find")
+		replace := flagValue(args, "--replace")
+		if docID == "" || find == "" {
+			return CliResult{Text: `doc replace <document_id> --find "..." --replace "..."`, ExitCode: 1}, nil
+		}
+		r, err := env.DocRooms.ApplyAgentEdit(ctx, docID, env.AgentID, []document.AgentEditOp{{Kind: "replace", Find: find, Replace: replace}})
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		if r.Replaced == 0 {
+			return CliResult{Text: fmt.Sprintf("text not found in %s: %q", docID, find), ExitCode: 1}, nil
+		}
+		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
+		return CliResult{Text: fmt.Sprintf("replaced %d occurrence in %s", r.Replaced, docID), ExitCode: 0, Ok: true}, nil
+	case "rename":
+		if len(args) < 3 {
+			return CliResult{Text: `doc rename <document_id> "<title>"`, ExitCode: 1}, nil
+		}
+		docID := args[1]
+		title := strings.Join(args[2:], " ")
+		tag, err := env.Store.Pool.Exec(ctx,
+			`UPDATE documents SET title=$3, updated_at=NOW() WHERE id=$1 AND company_id=$2`,
+			docID, env.CompanyID, title[:min200(title)])
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		if tag.RowsAffected() == 0 {
+			return CliResult{Text: fmt.Sprintf("document %s not found", docID), ExitCode: 1}, nil
+		}
+		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
+		return CliResult{Text: fmt.Sprintf("renamed document %s to %q", docID, title), ExitCode: 0, Ok: true}, nil
+	case "delete", "rm":
+		if len(args) < 2 {
+			return CliResult{Text: "doc delete <document_id>", ExitCode: 1}, nil
+		}
+		docID := args[1]
+		var createdBy string
+		err := env.Store.Pool.QueryRow(ctx,
+			`SELECT created_by FROM documents WHERE id=$1 AND company_id=$2 LIMIT 1`, docID, env.CompanyID).Scan(&createdBy)
+		if err != nil {
+			return CliResult{Text: fmt.Sprintf("document %s not found", docID), ExitCode: 1}, nil
+		}
+		if createdBy != env.AgentID {
+			return CliResult{Text: fmt.Sprintf("only the creator can delete document %s", docID), ExitCode: 1}, nil
+		}
+		if _, err := env.Store.Pool.Exec(ctx, `DELETE FROM documents WHERE id=$1`, docID); err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.deleted")
+		return CliResult{Text: fmt.Sprintf("deleted document %s", docID), ExitCode: 0, Ok: true}, nil
 	default:
 		text, err := Doc(ctx, env.Store, env.CompanyID, false)
 		if err != nil {
@@ -365,6 +473,30 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 		}
 		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
 	}
+}
+
+// readDocText tenant-checks the doc then renders its live Yjs fragment
+// as plain text (rooms.ts readDocumentText parity).
+func readDocText(ctx context.Context, env *CliEnv, docID string) (title, body string, err error) {
+	var companyID string
+	e := env.Store.Pool.QueryRow(ctx,
+		`SELECT company_id, title FROM documents WHERE id=$1 LIMIT 1`, docID).Scan(&companyID, &title)
+	if e != nil || companyID != env.CompanyID {
+		return "", "", fmt.Errorf("document %s not found", docID)
+	}
+	body = env.DocRooms.ReadText(ctx, docID)
+	return title, body, nil
+}
+
+// publishDocChanged fires the cumora:docs event so live WS clients refresh.
+func publishDocChanged(ctx context.Context, r RedisAccess, companyID, docID, kind string) {
+	if r == nil {
+		return
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"type": kind, "companyId": companyID, "documentId": docID,
+	})
+	_ = r.Publish(ctx, "cumora:docs", string(payload))
 }
 
 func cliDM(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
@@ -527,18 +659,31 @@ func third(a []string) string {
 	}
 	return a[2]
 }
+// hasFlag reports whether a boolean flag was passed. Accepts both the
+// bare form (--flag) and the --flag=true/--flag=value inline form
+// (cli-parse.ts parity: `--key` followed by another flag or EOL is a
+// boolean true, and `--key=value` carries the value in-token).
 func hasFlag(args []string, flag string) bool {
+	prefix := flag + "="
 	for _, a := range args {
-		if a == flag {
+		if a == flag || strings.HasPrefix(a, prefix) {
 			return true
 		}
 	}
 	return false
 }
+
+// flagValue resolves a value-carrying flag in either the separated
+// (`--key value`) or inline (`--key=value`) form. The separated form
+// wins when both appear.
 func flagValue(args []string, flag string) string {
-	for i := 0; i < len(args)-1; i++ {
-		if args[i] == flag {
+	inline := flag + "="
+	for i := range args {
+		if args[i] == flag && i+1 < len(args) {
 			return args[i+1]
+		}
+		if strings.HasPrefix(args[i], inline) {
+			return strings.TrimPrefix(args[i], inline)
 		}
 	}
 	return ""
@@ -625,6 +770,10 @@ func cliEmail(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 			fmt.Fprintf(&b, "[%s] %s: %s\n", m.CreatedAt.Format("2006-01-02 15:04"), m.AuthorID, m.Body)
 		}
 		return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	case "send":
+		return cliEmailSend(ctx, env, args)
+	case "reply":
+		return cliEmailReplyToMessage(ctx, env, args)
 	case "contacts":
 		query := first(args[1:])
 		return cliContacts(ctx, env, []string{query})
@@ -648,6 +797,233 @@ func cliContacts(ctx context.Context, env *CliEnv, args []string) (CliResult, er
 	var b strings.Builder
 	for _, c := range rows {
 		fmt.Fprintf(&b, "  %-20s %s\n", c.ID, c.Email)
+	}
+	return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+}
+
+// cliMemoryNote handles `memory note <body> [--about subject] [--kind kind]`
+// (cli.ts cmdMemory note parity — the embedding column is intentionally
+// omitted; retrieval degrades to pinned+recent, see embeddings gap).
+func cliMemoryNote(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	body := first(args[1:])
+	if body == "" {
+		return CliResult{Text: `usage: memory note <body> [--about subject] [--kind kind]`, ExitCode: 1}, nil
+	}
+	about := flagValue(args, "--about")
+	kind := flagValue(args, "--kind")
+	id, err := env.Store.MemoryNote(ctx, env.AgentID, env.CompanyID, body, about, kind, "")
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	_, _ = env.Store.Pool.Exec(ctx,
+		`INSERT INTO agent_log (id, agent_id, kind, body) VALUES ($1,$2,'note',$3)`,
+		"log-"+shortID(), env.AgentID, "noted: "+body[:min(len(body), 120)])
+	return CliResult{Text: "saved memory " + id, ExitCode: 0, Ok: true}, nil
+}
+
+// cliMemoryPinDelete handles `memory pin <id>` (toggle) and
+// `memory delete|rm <id>` (cli.ts cmdMemory pin/delete parity).
+func cliMemoryPinDelete(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	op := first(args)
+	id := second(args)
+	if id == "" {
+		return CliResult{Text: "usage: memory pin <id> | memory delete <id>", ExitCode: 1}, nil
+	}
+	pattern := "memory/%/" + id + ".md"
+	if op == "pin" {
+		var meta map[string]any
+		err := env.Store.Pool.QueryRow(ctx, `
+			UPDATE agent_workspace
+			   SET meta = COALESCE(meta, '{}'::jsonb)
+			            || jsonb_build_object('pinned', NOT COALESCE((meta->>'pinned')::boolean, false))
+			 WHERE agent_id = $1 AND path LIKE $2
+			 RETURNING meta`, env.AgentID, pattern).Scan(&meta)
+		if err != nil {
+			return CliResult{Text: fmt.Sprintf("no memory %s for %s", id, env.AgentID), ExitCode: 1}, nil
+		}
+		pinned, _ := meta["pinned"].(bool)
+		return CliResult{Text: fmt.Sprintf("pinned: %v", pinned), ExitCode: 0, Ok: true}, nil
+	}
+	tag, err := env.Store.Pool.Exec(ctx,
+		`DELETE FROM agent_workspace WHERE agent_id=$1 AND path LIKE $2`, env.AgentID, pattern)
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	if tag.RowsAffected() == 0 {
+		return CliResult{Text: fmt.Sprintf("no memory %s for %s", id, env.AgentID), ExitCode: 1}, nil
+	}
+	return CliResult{Text: "deleted " + id, ExitCode: 0, Ok: true}, nil
+}
+
+// cliEmailSend handles `email send --to <addr|id>[,...] --subject "..."
+// --body "..."` (cli.ts cmdEmailSend parity, mock-provider path): finds
+// or creates the kind='email' conversation with the recipients as
+// members, posts the message through EmailReply's provider plumbing
+// (RESEND_API_KEY unset → mock 'sent'), and lands the reply in-thread.
+func cliEmailSend(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	toRaw := flagValue(args, "--to")
+	subject := flagValue(args, "--subject")
+	body := flagValue(args, "--body")
+	if toRaw == "" || subject == "" || body == "" {
+		return CliResult{Text: `usage: email send --to <addr|id>[,...] --subject "..." --body "..."`, ExitCode: 1}, nil
+	}
+	recipients := splitCSV(toRaw)
+	if len(recipients) == 0 {
+		return CliResult{Text: "email send: no valid recipient in --to", ExitCode: 1}, nil
+	}
+	messageID, convoID, seq, status, err := env.Store.EmailSendNew(ctx, env.Redis, nil,
+		env.CompanyID, env.AgentID, recipients, subject, body)
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	_ = messageID
+	return CliResult{Text: fmt.Sprintf("sent to %s in %s (seq=%d status=%s)", strings.Join(recipients, ","), convoID, seq, status), ExitCode: 0, Ok: true}, nil
+}
+
+func splitCSV(raw string) []string {
+	out := []string{}
+	for _, p := range strings.Split(raw, ",") {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// cliEmailReplyToMessage handles `email reply <message_id> --body "..."`
+// (cli.ts cmdEmailReply parity): locates the original row's conversation,
+// verifies membership, then routes through EmailReply.
+func cliEmailReplyToMessage(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	replyTo := second(args)
+	body := flagValue(args, "--body")
+	if replyTo == "" || body == "" {
+		return CliResult{Text: `usage: email reply <message_id> --body "..."`, ExitCode: 1}, nil
+	}
+	var convoID string
+	err := env.Store.Pool.QueryRow(ctx, `
+		SELECT em.conversation_id FROM email_messages em
+		  JOIN conversations c ON c.id = em.conversation_id
+		 WHERE em.message_id = $1 AND em.company_id = $2`, replyTo, env.CompanyID).Scan(&convoID)
+	if err != nil {
+		return CliResult{Text: fmt.Sprintf("unknown email message %s", replyTo), ExitCode: 1}, nil
+	}
+	var members []string
+	if err := env.Store.Pool.QueryRow(ctx,
+		`SELECT members FROM conversations WHERE id=$1`, convoID).Scan(&members); err == nil {
+		member := false
+		for _, m := range members {
+			if m == env.AgentID {
+				member = true
+				break
+			}
+		}
+		if !member {
+			return CliResult{Text: fmt.Sprintf("%s is not a member of thread %s", env.AgentID, convoID), ExitCode: 1}, nil
+		}
+	}
+	messageID, seq, status, _, err := env.Store.EmailReply(ctx, env.Redis, nil, convoID, env.CompanyID, env.AgentID, body, true)
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	_ = messageID
+	return CliResult{Text: fmt.Sprintf("replied in %s (seq=%d status=%s)", convoID, seq, status), ExitCode: 0, Ok: true}, nil
+}
+
+
+
+// cliKanbanEditColumn handles `kanban edit-column|rename-column|
+// update-column <board_id> <column_id> [--title "..."] [--position N]`
+// (cli.ts:4803 parity). At least one of --title / --position required.
+func cliKanbanEditColumn(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	boardID := second(args)
+	columnID := third(args)
+	if boardID == "" || columnID == "" {
+		return CliResult{Text: fmt.Sprintf("usage: kanban %s <board_id> <column_id> [--title \"...\"] [--position N]", first(args)), ExitCode: 1}, nil
+	}
+	var companyID string
+	if err := env.Store.Pool.QueryRow(ctx,
+		`SELECT company_id FROM boards WHERE id=$1 LIMIT 1`, boardID).Scan(&companyID); err != nil || companyID != env.CompanyID {
+		return CliResult{Text: fmt.Sprintf("board %s not found", boardID), ExitCode: 1}, nil
+	}
+	title := flagValue(args, "--title")
+	posStr := flagValue(args, "--position")
+	if title == "" && posStr == "" {
+		return CliResult{Text: "nothing to update — pass --title or --position", ExitCode: 1}, nil
+	}
+	var res struct{ Title string; Position int }
+	if posStr != "" {
+		pos := flagInt(args, "--position")
+		if title != "" {
+			if err := env.Store.Pool.QueryRow(ctx,
+				`UPDATE board_columns SET title=$3, position=$4 WHERE id=$2 AND board_id=$1 RETURNING title, position`,
+				boardID, columnID, title[:min200(title)], pos).Scan(&res.Title, &res.Position); err != nil {
+				return CliResult{Text: fmt.Sprintf("column %s not in board %s", columnID, boardID), ExitCode: 1}, nil
+			}
+		} else {
+			if err := env.Store.Pool.QueryRow(ctx,
+				`UPDATE board_columns SET position=$3 WHERE id=$2 AND board_id=$1 RETURNING title, position`,
+				boardID, columnID, pos).Scan(&res.Title, &res.Position); err != nil {
+				return CliResult{Text: fmt.Sprintf("column %s not in board %s", columnID, boardID), ExitCode: 1}, nil
+			}
+		}
+	} else {
+		if err := env.Store.Pool.QueryRow(ctx,
+			`UPDATE board_columns SET title=$3 WHERE id=$2 AND board_id=$1 RETURNING title, position`,
+			boardID, columnID, title[:min200(title)]).Scan(&res.Title, &res.Position); err != nil {
+			return CliResult{Text: fmt.Sprintf("column %s not in board %s", columnID, boardID), ExitCode: 1}, nil
+		}
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"type": "board.cli", "kind": "column.updated",
+		"companyId": env.CompanyID, "boardId": boardID, "columnId": columnID, "actorId": env.AgentID,
+	})
+	_ = env.Redis.Publish(ctx, "cumora:boards", string(payload))
+	return CliResult{Text: fmt.Sprintf("updated column %s: %s (pos=%d)", columnID, res.Title, res.Position), ExitCode: 0, Ok: true}, nil
+}
+
+// cliKanbanMentions handles `kanban mentions [--peek]` (cli.ts:4896
+// parity): unread card mentions since the caller's board_mention_reads
+// cursor. Without --peek the cursor advances to NOW().
+func cliKanbanMentions(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	peek := hasFlag(args, "--peek")
+	var since time.Time
+	_ = env.Store.Pool.QueryRow(ctx,
+		`SELECT last_read_at FROM board_mention_reads WHERE user_id=$1`, env.AgentID).Scan(&since)
+	rows, err := env.Store.Pool.Query(ctx, `
+		SELECT c.id, c.title, b.title AS board_title, c.updated_at
+		  FROM board_cards c
+		  JOIN boards b ON b.id = c.board_id
+		 WHERE b.company_id = $1
+		   AND c.updated_at > $2
+		   AND c.mentions @> to_jsonb($3::text)
+		 ORDER BY c.updated_at DESC LIMIT 50`,
+		env.CompanyID, since, env.AgentID)
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	defer rows.Close()
+	type mrow struct{ id, title, boardTitle string }
+	var out []mrow
+	for rows.Next() {
+		var r mrow
+		var at time.Time
+		if err := rows.Scan(&r.id, &r.title, &r.boardTitle, &at); err == nil {
+			out = append(out, r)
+		}
+	}
+	if !peek {
+		_, _ = env.Store.Pool.Exec(ctx, `
+			INSERT INTO board_mention_reads (user_id, last_read_at) VALUES ($1, NOW())
+			 ON CONFLICT (user_id) DO UPDATE SET last_read_at = NOW()`, env.AgentID)
+	}
+	if len(out) == 0 {
+		return CliResult{Text: "(no new kanban mentions)", ExitCode: 0, Ok: true}, nil
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d new mention(s):\n", len(out))
+	for _, m := range out {
+		fmt.Fprintf(&b, "  [%s] %s — %s\n", m.boardTitle, m.id, m.title)
 	}
 	return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
 }

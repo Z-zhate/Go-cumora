@@ -303,3 +303,102 @@ func filterSelf(addrs []string, self map[string]bool) []string {
 	}
 	return out
 }
+
+// EmailSendNew composes a fresh outbound email (cli.ts cmdEmailSend
+// parity): creates (or reuses) a kind='email' conversation with the
+// sender + recipients as members, claims a sequence, inserts the
+// message + email_messages row, and finalizes through the provider
+// (RESEND_API_KEY unset → mock 'sent'). Returns the conversation so
+// callers can show the thread.
+func (s *Store) EmailSendNew(ctx context.Context, r RedisAccess, sender EmailSender, companyID, authorID string, toAddrs []string, subject, body string) (messageID, convoID string, sequence int64, transportStatus string, err error) {
+	if len(toAddrs) == 0 {
+		return "", "", 0, "", fmt.Errorf("no recipients")
+	}
+	slug, err := s.companySlug(ctx, companyID)
+	if err != nil {
+		return "", "", 0, "", err
+	}
+	fromAddr := fmt.Sprintf("%s.%s@%s", authorID, slug, "cumora.app")
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
+		subject = "(no subject)"
+	}
+
+	// Reuse the most recent thread containing exactly sender + first recipient.
+	convoID = ""
+	var id string
+	err = s.Pool.QueryRow(ctx, `
+		SELECT c.id FROM conversations c
+		 WHERE c.kind='email' AND c.company_id=$1
+		   AND c.members @> to_jsonb(ARRAY[$2::text]) AND c.members @> to_jsonb(ARRAY[$3::text])
+		 ORDER BY c.updated_at DESC LIMIT 1`, companyID, authorID, toAddrs[0]).Scan(&id)
+	if err == nil {
+		convoID = id
+	} else {
+		convoID = "conv-email-" + shortID()
+		members := append([]string{authorID}, toAddrs...)
+		if _, err := s.Pool.Exec(ctx, `
+			INSERT INTO conversations (id, company_id, kind, title, members)
+			VALUES ($1,$2,'email',$3,$4::jsonb)`, convoID, companyID, subject, members); err != nil {
+			return "", "", 0, "", err
+		}
+		if _, err := s.Pool.Exec(ctx, `
+			INSERT INTO conversation_counters (conversation_id, next_sequence) VALUES ($1, 1)
+			 ON CONFLICT (conversation_id) DO NOTHING`, convoID); err != nil {
+			return "", "", 0, "", err
+		}
+	}
+
+	seq, err := s.ClaimSequence(ctx, convoID)
+	if err != nil {
+		return "", convoID, 0, "", err
+	}
+	messageID = "msg-" + shortID()
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return "", convoID, 0, "", err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id)
+		VALUES ($1,$2,$3,'text',$4,$5,$6)`,
+		messageID, convoID, authorID, body, seq, companyID); err != nil {
+		return "", convoID, 0, "", err
+	}
+	toJSON, _ := json.Marshal(toAddrs)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO email_messages
+		  (message_id, conversation_id, company_id, direction, transport_status,
+		   smtp_message_id, in_reply_to, references_chain, subject, from_addr, to_addrs, cc_addrs)
+		VALUES ($1,$2,$3,'out','sending',$4,NULL,'[]'::jsonb,$5,$6,$7::jsonb,'[]'::jsonb)`,
+		messageID, convoID, companyID, messageID, subject, fromAddr, string(toJSON)); err != nil {
+		return "", convoID, 0, "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", convoID, 0, "", err
+	}
+
+	smtpID := messageID
+	transportStatus = "sent"
+	if sender == nil {
+		sender = MockEmailSender{}
+	}
+	if smtpID2, serr := sender.Send(ctx, fromAddr, subject, body, toAddrs, nil, "", "", messageID); serr != nil {
+		transportStatus = "failed"
+		_, _ = s.Pool.Exec(ctx,
+			`UPDATE email_messages SET transport_status='failed', transport_error=$2 WHERE message_id=$1`,
+			messageID, serr.Error())
+		return messageID, convoID, seq, transportStatus, nil
+	} else if smtpID2 != "" {
+		smtpID = smtpID2
+	}
+	_, _ = s.Pool.Exec(ctx,
+		`UPDATE email_messages SET transport_status='sent', smtp_message_id=$2 WHERE message_id=$1`,
+		messageID, smtpID)
+
+	payload, _ := json.Marshal(map[string]any{
+		"type": "message.new", "companyId": companyID, "conversationId": convoID,
+	})
+	_ = r.Publish(ctx, "cumora:msg.new", string(payload))
+	return messageID, convoID, seq, transportStatus, nil
+}

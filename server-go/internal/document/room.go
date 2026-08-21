@@ -14,6 +14,7 @@ package document
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -302,4 +303,36 @@ func (r *Room) apply(update []byte, origin Origin) ([]byte, error) {
 		}
 	}
 	return diff, nil
+}
+
+// ReadText renders the document's default XmlFragment as plain text
+// (rooms.ts readDocumentText parity: block-per-line, elements flattened
+// through their inline text). Tenant checks happen at the call site.
+func (m *Manager) ReadText(ctx context.Context, documentID string) string {
+	room, err := m.GetOrCreate(ctx, documentID)
+	if err != nil {
+		return ""
+	}
+	room.mu.Lock()
+	d := room.doc
+	room.mu.Unlock()
+
+	frag := ygo.NewXmlFragment(d, "default")
+	var b strings.Builder
+	frag.Range(func(idx uint64, child any) bool {
+		switch el := child.(type) {
+		case *ygo.XmlElement:
+			if s := inlineText(el); s != "" {
+				b.WriteString(s)
+			}
+			b.WriteString("\n")
+		case *ygo.XmlText:
+			if s := el.String(); s != "" {
+				b.WriteString(s)
+				b.WriteString("\n")
+			}
+		}
+		return true
+	})
+	return strings.TrimRight(b.String(), "\n")
 }

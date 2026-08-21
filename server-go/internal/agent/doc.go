@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 	"time"
 )
 
@@ -52,7 +54,7 @@ type DocCreateResult struct {
 // DocCreate creates a document under the tenant-scoped worklog claim,
 // with the 15-minute same-title duplicate gate. --force only works when
 // armed by a prior HELD (consumes the doc-create hold token).
-func DocCreate(ctx context.Context, s *Store, r RedisAccess, me, companyID, title, body string, force bool) (*DocCreateResult, error) {
+func DocCreate(ctx context.Context, s *Store, rooms *document.Manager, r RedisAccess, me, companyID, title, body string, force bool) (*DocCreateResult, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		title = "Untitled"
@@ -103,9 +105,25 @@ func DocCreate(ctx context.Context, s *Store, r RedisAccess, me, companyID, titl
 		docID, companyID, title[:min200(title)], me); err != nil {
 		return nil, err
 	}
-	// Body seeding goes through the ygo room (phase 3 — the CRDT
-	// document service); recorded for parity.
-	_ = body
+	// Body seeding: parse the Markdown-ish body into blocks and insert
+	// each as a paragraph in the room's default fragment (rooms.ts
+	// docCreate parity — the doc is born WITH its content, so a followup
+	// `cumora doc read` shows the seed text immediately).
+	if strings.TrimSpace(body) != "" {
+		if m := rooms; m != nil {
+			var ops []document.AgentEditOp
+			for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+				if strings.TrimSpace(line) != "" {
+					ops = append(ops, document.AgentEditOp{Kind: "append", Text: strings.TrimSpace(line)})
+				}
+			}
+			if len(ops) > 0 {
+				if _, err := m.ApplyAgentEdit(ctx, docID, me, ops); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	// publish CH_DOCS document.created (bus already lives on Redis).
 	payload, _ := json.Marshal(map[string]any{
 		"type": "doc.changed", "kind": "document.created",

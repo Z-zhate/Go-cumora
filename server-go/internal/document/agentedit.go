@@ -166,21 +166,37 @@ func (m *Manager) ApplyAgentEdit(ctx context.Context, documentID string, agentID
 				res.BlocksReplaced++
 			}
 		case "replace":
-			// First text node containing Find gets an in-place splice.
-			idx := findTextContaining(frag, op.Find)
-			if idx >= 0 {
-				child, _ := frag.Get(uint64(idx)).(*ygo.XmlText)
-				if child != nil {
-					s := child.String()
-					at := strings.Index(s, op.Find)
-					if at >= 0 {
-						child.Delete(txn, uint64(at), uint64(len(op.Find)))
-						if op.Replace != "" {
-							child.Insert(txn, uint64(at), op.Replace)
-						}
-						res.Replaced++
-					}
+			// In-place splice on the first text node containing Find —
+			// the node may be a bare fragment child OR a text run inside
+			// a paragraph element (rooms.ts replace is structure-blind:
+			// "text only, cannot change block structure").
+			replaced := false
+			frag.Range(func(idx uint64, child any) bool {
+				var texts []*ygo.XmlText
+				switch n := child.(type) {
+				case *ygo.XmlText:
+					texts = append(texts, n)
+				case *ygo.XmlElement:
+					texts = collectXmlTexts(n)
 				}
+				for _, tx := range texts {
+					s := tx.String()
+					at := strings.Index(s, op.Find)
+					if at < 0 {
+						continue
+					}
+					tx.Delete(txn, uint64(at), uint64(len(op.Find)))
+					if op.Replace != "" {
+						tx.Insert(txn, uint64(at), op.Replace)
+					}
+					res.Replaced++
+					replaced = true
+					return false
+				}
+				return true
+			})
+			if !replaced {
+				continue
 			}
 		}
 	}
@@ -307,4 +323,27 @@ func findTextContaining(frag *ygo.XmlFragment, needle string) int {
 		return true
 	})
 	return found
+}
+
+// collectXmlTexts gathers every XmlText descendant of an element
+// (depth-first), so replace can splice text nested inside paragraphs.
+func collectXmlTexts(el *ygo.XmlElement) []*ygo.XmlText {
+	var out []*ygo.XmlText
+	var walk func(n any)
+	walk = func(n any) {
+		switch node := n.(type) {
+		case *ygo.XmlText:
+			out = append(out, node)
+		case *ygo.XmlElement:
+			node.Range(func(_ uint64, child any) bool {
+				walk(child)
+				return true
+			})
+		}
+	}
+	el.Range(func(_ uint64, child any) bool {
+		walk(child)
+		return true
+	})
+	return out
 }

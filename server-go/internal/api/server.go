@@ -974,7 +974,7 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		s.handleConversationConvene(w, r, parts[0])
 		return
 	}
-	if len(parts) == 2 && (parts[1] == "title" || parts[1] == "pin" || parts[1] == "mute" || parts[1] == "members" || parts[1] == "leave" || parts[1] == "typing") && r.Method == http.MethodPost {
+	if len(parts) == 2 && (parts[1] == "title" || parts[1] == "pin" || parts[1] == "mute" || parts[1] == "members" || parts[1] == "leave" || parts[1] == "typing" || parts[1] == "project") && r.Method == http.MethodPost {
 		s.handleConversationAux(w, r, parts[0], parts[1])
 		return
 	}

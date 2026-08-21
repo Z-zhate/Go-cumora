@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 )
 
 func seedDocFixture(t *testing.T, s *Store, ctx context.Context) (agentA, agentB, companyID string) {
@@ -41,7 +43,7 @@ func TestDocCreateAndList(t *testing.T) {
 	s, r, ctx := testStack(t)
 	agentA, _, companyID := seedDocFixture(t, s, ctx)
 
-	res, err := DocCreate(ctx, s, r, agentA, companyID, "Q3 Plan", "", false)
+	res, err := DocCreate(ctx, s, document.NewManager(s.Pool), r, agentA, companyID, "Q3 Plan", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,10 +66,10 @@ func TestDocDuplicateGate(t *testing.T) {
 
 	// Agent A creates; agent B tries the same title (case/whitespace
 	// variant) within 15 minutes → HELD with exit-code-2 semantics.
-	if _, err := DocCreate(ctx, s, r, agentA, companyID, "Q3 Plan", "", false); err != nil {
+	if _, err := DocCreate(ctx, s, document.NewManager(s.Pool), r, agentA, companyID, "Q3 Plan", "", false); err != nil {
 		t.Fatal(err)
 	}
-	res, err := DocCreate(ctx, s, r, agentB, companyID, "  q3  plan  ", "", false)
+	res, err := DocCreate(ctx, s, document.NewManager(s.Pool), r, agentB, companyID, "  q3  plan  ", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +85,7 @@ func TestDocDuplicateGate(t *testing.T) {
 	// The HELD envelope armed the doc-create hold token: a considered
 	// --force acknowledges the shown state and passes (Node semantics —
 	// preemptive force is only ignored when no HELD has armed it).
-	res, err = DocCreate(ctx, s, r, agentB, companyID, "q3 plan", "", true)
+	res, err = DocCreate(ctx, s, document.NewManager(s.Pool), r, agentB, companyID, "q3 plan", "", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +109,7 @@ func TestDocInFlightClaim(t *testing.T) {
 	if _, err := ClaimWork(ctx, r, scope, agentA, "doc-create", "Shared Doc", time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	res, err := DocCreate(ctx, s, r, agentB, companyID, "Shared Doc", "", false)
+	res, err := DocCreate(ctx, s, document.NewManager(s.Pool), r, agentB, companyID, "Shared Doc", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,3 +118,68 @@ func TestDocInFlightClaim(t *testing.T) {
 	}
 }
 
+
+
+
+func TestDocReadAppendPrependReplaceRenameDelete(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	env := &CliEnv{Store: s, Redis: r, DocRooms: document.NewManager(s.Pool), AgentID: agentID, CompanyID: companyID}
+
+	res, err := cliDoc(ctx, env, []string{"create", "My Doc", "first body"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("create: %v %+v", err, res)
+	}
+	docID := strings.TrimSpace(strings.TrimPrefix(res.Text, "created "))
+
+	res, err = cliDoc(ctx, env, []string{"read", docID})
+	if err != nil || res.ExitCode != 0 || !strings.Contains(res.Text, "first body") {
+		t.Fatalf("read: %v %+v", err, res)
+	}
+	res, err = cliDoc(ctx, env, []string{"append", docID, "second line"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("append: %v %+v", err, res)
+	}
+	res, err = cliDoc(ctx, env, []string{"prepend", docID, "zeroth line"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("prepend: %v %+v", err, res)
+	}
+	res, _ = cliDoc(ctx, env, []string{"read", docID})
+	z := strings.Index(res.Text, "zeroth line")
+	f := strings.Index(res.Text, "first body")
+	sc := strings.Index(res.Text, "second line")
+	if z < 0 || f < 0 || sc < 0 || !(z < f && f < sc) {
+		t.Fatalf("order wrong: %q", res.Text)
+	}
+	res, err = cliDoc(ctx, env, []string{"replace", docID, "--find", "second line", "--replace", "final line"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("replace: %v %+v", err, res)
+	}
+	res, err = cliDoc(ctx, env, []string{"rename", docID, "Renamed"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("rename: %v %+v", err, res)
+	}
+	var title string
+	if err := s.Pool.QueryRow(ctx, `SELECT title FROM documents WHERE id=$1`, docID).Scan(&title); err != nil || title != "Renamed" {
+		t.Fatalf("title=%q err=%v", title, err)
+	}
+	human := "human-" + shortID()
+	if _, err := s.Pool.Exec(ctx, `UPDATE documents SET created_by=$2 WHERE id=$1`, docID, human); err != nil {
+		t.Fatal(err)
+	}
+	res, err = cliDoc(ctx, env, []string{"delete", docID})
+	if err != nil || res.ExitCode != 1 || !strings.Contains(res.Text, "only the creator") {
+		t.Fatalf("non-creator delete must fail: %v %+v", err, res)
+	}
+	if _, err := s.Pool.Exec(ctx, `UPDATE documents SET created_by=$2 WHERE id=$1`, docID, agentID); err != nil {
+		t.Fatal(err)
+	}
+	res, err = cliDoc(ctx, env, []string{"rm", docID})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("creator rm: %v %+v", err, res)
+	}
+	res, _ = cliDoc(ctx, env, []string{"read", docID})
+	if res.ExitCode == 0 {
+		t.Fatalf("deleted doc still readable: %+v", res)
+	}
+}

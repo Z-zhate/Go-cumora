@@ -6,6 +6,7 @@
 package main
 
 import (
+	"encoding/json"
 	"context"
 	"errors"
 	"flag"
@@ -100,6 +101,19 @@ func main() {
 		Redis:            rdb,
 		RuntimeJWTSecret: runtimeSecret,
 	}
+	// Membership system-message publisher (agents/membership.ts parity):
+	// join/leave audit rows fan out on the wake bus so the scheduler
+	// wakes members at message-creation time.
+	api.SetMembershipPublisher(func(ctx context.Context, companyID, convoID, messageID, authorID, body string, seq int64) {
+		b, _ := json.Marshal(map[string]any{
+			"type": "message.new", "companyId": companyID, "conversationId": convoID,
+			"message": map[string]any{
+				"id": messageID, "conversationId": convoID, "authorId": authorID,
+				"kind": "system", "body": body, "sequence": seq,
+			},
+		})
+		_ = rdb.Publish(ctx, "cumora:msg.new", string(b))
+	})
 	mainMux := srv.Handler()
 
 	// Route /runtime/* to the runtime server, everything else to REST/WS.

@@ -175,9 +175,42 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Find-or-create the user (identity / email / new).
+	// Waitlist / allowlist gate BEFORE user resolution (oauth.ts Path C):
+	// a brand-new identity is enqueued instead of provisioned when the
+	// waitlist is on and the email isn't an allow-listed admin.
+	enqueued := false
+	if s.oauthNewIdentity(r.Context(), st.Provider, profile) {
+		on, _ := s.waitlistEnabled(r.Context())
+		if on && !isAllowlistedAdminEmail(profile.Email) {
+			if err := s.enqueueWaitlistEntry(r.Context(), st.Provider, profile); err != nil {
+				http.Redirect(w, r, "/#error="+url.QueryEscape(err.Error()), http.StatusFound)
+				return
+			}
+			enqueued = true
+		}
+	}
+	if enqueued {
+		http.Redirect(w, r, "/#waitlist=1&email="+url.QueryEscape(profile.Email), http.StatusFound)
+		return
+	}
+
 	userID, err := s.findOrCreateOAuthUser(r.Context(), st.Provider, profile)
 	if err != nil {
 		http.Redirect(w, r, "/#error="+url.QueryEscape(err.Error()), http.StatusFound)
+		return
+	}
+
+	// Suspended-account gate (oauth.ts suspended branch): no session is
+	// minted; the renderer shows the "account suspended" screen.
+	var suspendedAt *time.Time
+	var suspReason *string
+	if err := s.Auth.Pool.QueryRow(r.Context(),
+		`SELECT suspended_at, suspension_reason FROM users WHERE id=$1`, userID).Scan(&suspendedAt, &suspReason); err == nil && suspendedAt != nil {
+		dest := "/#suspended=1&email=" + url.QueryEscape(profile.Email)
+		if suspReason != nil && *suspReason != "" {
+			dest += "&reason=" + url.QueryEscape(*suspReason)
+		}
+		http.Redirect(w, r, dest, http.StatusFound)
 		return
 	}
 	// Mint a session (sessions token_hash parity with login).
@@ -393,4 +426,58 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+
+// oauthNewIdentity reports whether this provider identity has never been
+// seen (no user_identities row) — the waitlist gate only applies to the
+// brand-new path.
+func (s *Server) oauthNewIdentity(ctx context.Context, provider string, p *oauthProfile) bool {
+	var linked string
+	err := s.Auth.Pool.QueryRow(ctx,
+		`SELECT user_id FROM user_identities WHERE provider=$1 AND provider_id=$2`,
+		provider, p.ProviderID).Scan(&linked)
+	return err != nil // no row → new identity
+}
+
+func (s *Server) waitlistEnabled(ctx context.Context) (bool, error) {
+	var v string
+	err := s.Auth.Pool.QueryRow(ctx,
+		`SELECT value FROM app_settings WHERE key='waitlist_enabled'`).Scan(&v)
+	return v == "true" || v == "1", err
+}
+
+// envAllowlistedAdmins parses the comma-separated allow-list from env
+// (admin.ts ALLOWLISTED_ADMIN_EMAILS parity).
+func envAllowlistedAdmins() []string {
+	raw := envOr("ALLOWLISTED_ADMIN_EMAILS", "")
+	out := []string{}
+	for _, e := range strings.Split(raw, ",") {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func isAllowlistedAdminEmail(email string) bool {
+	e := strings.ToLower(strings.TrimSpace(email))
+	for _, a := range envAllowlistedAdmins() {
+		if a == e {
+			return true
+		}
+	}
+	return false
+}
+
+// enqueueWaitlistEntry inserts a pending waitlist row for the new
+// identity (idempotent per provider+provider_id).
+func (s *Server) enqueueWaitlistEntry(ctx context.Context, provider string, p *oauthProfile) error {
+	_, err := s.Auth.Pool.Exec(ctx, `
+		INSERT INTO waitlist (id, provider, provider_id, email, display_name, avatar_url, status)
+		VALUES ($1,$2,$3,$4,$5,$6,'pending')
+		ON CONFLICT DO NOTHING`,
+		"wl-"+newOAuthState()[:12], provider, p.ProviderID, p.Email, p.DisplayName, nullableString(p.AvatarURL))
+	return err
 }

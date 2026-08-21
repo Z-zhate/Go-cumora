@@ -75,6 +75,26 @@ func (s *Server) handleConversationAux(w http.ResponseWriter, r *http.Request, c
 			return
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "title": title})
+	case "project":
+		var b struct {
+			ProjectID *string `json:"projectId"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			writeErr(w, 400, "projectId required (string or null to detach)")
+			return
+		}
+		pid, err := s.Convos.SetProject(r.Context(), s.Redis, companyID, userID, convoID, b.ProjectID)
+		if err != nil {
+			if err.Error() == "not found" {
+				writeErr(w, 404, err.Error())
+			} else if strings.Contains(err.Error(), "only members") {
+				writeErr(w, 403, err.Error())
+			} else {
+				writeErr(w, 400, err.Error())
+			}
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "projectId": pid})
 	case "pin":
 		var b struct {
 			Pinned *bool `json:"pinned"`

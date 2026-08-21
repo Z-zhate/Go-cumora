@@ -237,7 +237,9 @@ func TestRunTurnDrainsSteerIntoHistory(t *testing.T) {
 	hub.Push(agentID, SteerItem{MessageID: "steer-1", Body: "please focus on X", ArrivedAt: time.Now().Add(-2 * time.Second)})
 	echo.fn = func(history []string) string {
 		joined := strings.Join(history, "\n")
-		if strings.Contains(joined, "[steer") {
+		// New steer shape: [Mid-turn update — N new messages...] with the
+		// body tagged "@author (in conversation <id>)".
+		if strings.Contains(joined, "Mid-turn update") && strings.Contains(joined, "please focus on X") {
 			return "working on it"
 		}
 		return `{"tool":"noop"}`
@@ -268,7 +270,9 @@ type echoModel struct {
 }
 
 func (e *echoModel) Generate(_ context.Context, history []string) (string, error) {
-	if strings.Contains(strings.Join(history, "\n"), "[steer") {
+	joined := strings.Join(history, "\n")
+	// New steer shape: [Mid-turn update ...] header with tagged bodies.
+	if strings.Contains(joined, "Mid-turn update") {
 		e.sawSteer = true
 	}
 	return e.fn(history), nil
@@ -422,5 +426,57 @@ func TestTurnRunnerStreamErrorFailsHop(t *testing.T) {
 	}
 	if out.Status != "failed" || !strings.Contains(out.Summary, "overloaded") {
 		t.Fatalf("outcome: %+v", out)
+	}
+}
+
+func TestRenderSteerBatchVerbatimUnderThreshold(t *testing.T) {
+	tr := &TurnRunner{}
+	batch := []SteerItem{
+		{MessageID: "m1", Body: "first", AuthorName: "alice", ConversationID: "c-1"},
+		{MessageID: "m2", Body: "second", AuthorName: "bob", ConversationID: "c-2"},
+	}
+	lines := tr.renderSteerBatch(batch)
+	out := strings.Join(lines, "\n")
+	for _, want := range []string{
+		"2 new messages received while you were working",
+		"@alice (in conversation c-1)",
+		"@bob (in conversation c-2)",
+		"cumora reply <that exact id>",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("verbatim batch missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestRenderSteerBatchSummarizesOverThreshold(t *testing.T) {
+	calls := 0
+	tr := &TurnRunner{Summarizer: func(_ context.Context, dropped []string) (string, error) {
+		calls++
+		return fmt.Sprintf("digest of %d", len(dropped)), nil
+	}}
+	var batch []SteerItem
+	for i := range 5 {
+		batch = append(batch, SteerItem{MessageID: fmt.Sprintf("m%d", i), Body: "b", AuthorName: "u", ConversationID: "c"})
+	}
+	lines := tr.renderSteerBatch(batch)
+	out := strings.Join(lines, "\n")
+	if calls != 1 {
+		t.Fatalf("summarizer calls = %d, want 1", calls)
+	}
+	if !strings.Contains(out, "summarized") || !strings.Contains(out, "digest of 5") {
+		t.Fatalf("summary splice missing:\n%s", out)
+	}
+}
+
+func TestRenderSteerBatchSummarizerErrorFallsBack(t *testing.T) {
+	tr := &TurnRunner{Summarizer: func(_ context.Context, _ []string) (string, error) {
+		return "", fmt.Errorf("llm down")
+	}}
+	batch := []SteerItem{{MessageID: "m1", Body: "hello", AuthorName: "a", ConversationID: "c"}}
+	lines := tr.renderSteerBatch(batch)
+	out := strings.Join(lines, "\n")
+	if !strings.Contains(out, "@a (in conversation c)") || !strings.Contains(out, "hello") {
+		t.Fatalf("fallback lost verbatim content:\n%s", out)
 	}
 }

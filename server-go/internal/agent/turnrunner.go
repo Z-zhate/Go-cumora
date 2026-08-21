@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+// VerifierTimeout caps one completion-verification call
+// (turn.ts VERIFIER_TIMEOUT_MS = 10s).
+const VerifierTimeout = 10 * time.Second
+
 // MaxHops mirrors MAX_HOPS.
 const MaxHops = 200
 
@@ -45,6 +49,13 @@ type TurnRunner struct {
 	// from streaming models (EinoTurnModel.Stream). Called from the
 	// hop goroutine; keep handlers fast / non-blocking.
 	OnStreamDelta func(delta string)
+	// CompactionModel names the model whose context window drives the
+	// 75% soft trigger (contextWindowFor parity). Empty → no compaction.
+	CompactionModel string
+	// Summarizer, when set, upgrades stage-2 drop-and-marker into an
+	// LLM-summarized splice of the dropped tool exchanges, and condenses
+	// oversized mid-turn steer batches.
+	Summarizer func(ctx context.Context, dropped []string) (string, error)
 }
 
 // TurnOutcome is the run result.
@@ -93,6 +104,10 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 	var declared *TurnStatusOutput
 	sideEffects := []string{}
 	hops := 0
+	// Auto-relay tracking (turn.ts parity): plain assistant text that the
+	// model declared should be relayed via assistantTextAction='reply'.
+	pendingAssistantText := ""
+	postedReplyViaTool := false
 
 	for hop := 0; hop < MaxHops; hop++ {
 		hops = hop + 1
@@ -104,14 +119,35 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 		// at hop start (debounce + per-turn budgets inside the queue).
 		if tr.Steer != nil {
 			if q := tr.Steer.Queue(agentID); q.CanDrain(time.Now()) {
-				for _, item := range q.Drain() {
-					history = append(history, fmt.Sprintf("[steer msg:%s] %s", item.MessageID, truncate(item.Body, 400)))
+				batch := q.Drain()
+				for _, item := range batch {
 					sideEffects = append(sideEffects, "steer:"+item.MessageID)
 				}
+				history = append(history, tr.renderSteerBatch(batch)...)
 				q.ResetTurn()
 			}
 		}
 
+		// Auto-compaction (turn-compaction.ts parity): when the
+		// transcript crosses the model's soft threshold (75% of its
+		// context window), shrink it before the next hop — stage 1
+		// trims oversized tool outputs, stage 2 drops the oldest tool
+		// exchanges, and a wired Summarizer upgrades the drop into an
+		// LLM-summarized splice.
+		if tr.CompactionModel != "" {
+			budget := CompactThresholdFor(tr.CompactionModel)
+			stillOver := func(tokens int) bool { return tokens > budget }
+			var cr *CompactionResult
+			if tr.Summarizer != nil {
+				cr = CompactHistoryWithSummary(history, stillOver, func(dropped []string) (string, error) { return tr.Summarizer(ctx, dropped) })
+			} else {
+				cr = CompactHistory(history, stillOver)
+			}
+			if cr.TruncatedOutputCount > 0 || cr.DroppedPairCount > 0 {
+				history = cr.Lines
+				tr.recordHop(ctx, agentID, companyID, runID, convoID, hop+1, "compacted", "", time.Since(t0))
+			}
+		}
 		// ToolAware models (eino ResponsesModel) are preferred: native
 		// function_call items drive the multi-hop tool loop. Streaming
 		// models (Stream) come next: deltas forward through
@@ -163,6 +199,9 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 					}
 					break
 				}
+				if tc.Name == "reply" || tc.Name == "dm_with" {
+					postedReplyViaTool = true // model already delivered its text
+				}
 			}
 			if declared != nil {
 				break
@@ -191,12 +230,18 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 				}
 				break
 			}
+			if name == "reply" || name == "dm_with" {
+				postedReplyViaTool = true
+			}
 			continue
 		}
 
 		// Plain text: append and end (a terminal turn-status declaration
 		// may still be present from a prior hop).
 		history = append(history, reply)
+		if strings.TrimSpace(reply) != "" {
+			pendingAssistantText = reply
+		}
 		break
 	}
 
@@ -206,17 +251,49 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 	}
 
 	// Semantic completion verification when a terminal status was
-	// declared (silence ≠ done). The verifier may reject: continue.
-	if declared != nil && tr.Verifier != nil && IsTerminalTurnStatus(declared.Status) {
+	// declared (silence ≠ done). Gating (turn.ts shouldVerifyTerminal
+	// Completion): inbox non-empty + terminal status + the reply was NOT
+	// already posted via a reply tool + at least one side effect. Runs
+	// under a 10s timeout (VERIFIER_TIMEOUT_MS); timeout/error = pass.
+	if declared != nil && tr.Verifier != nil && IsTerminalTurnStatus(declared.Status) &&
+		len(inbox) > 0 && !postedReplyViaTool && len(sideEffects) > 0 {
 		statusJSON, _ := json.Marshal(declared)
 		prompt := BuildVerifierPrompt(strings.Join(history, "\n"), string(statusJSON), sideEffects)
-		raw, verr := tr.Verifier.GenerateJSON(ctx, prompt)
+		vctx, vcancel := context.WithTimeout(ctx, VerifierTimeout)
+		raw, verr := tr.Verifier.GenerateJSON(vctx, prompt)
+		vcancel()
 		if verr == nil {
 			if verdict, ok := ParseCompletionVerification(raw); ok && !verdict.Complete {
 				out.Status = "completed"
 				out.Summary = "completion rejected: " + verdict.Reason
 			}
 		}
+	}
+
+	// Auto-relay (turn.ts + auto-relay.ts parity): plain assistant text
+	// is not visible in Cumora; when the model declared
+	// assistantTextAction='reply' targeting one of the conversations that
+	// woke this turn — and did NOT already post via a reply tool — relay
+	// the text there. A rejected target fails the turn loudly.
+	if pendingAssistantText != "" && !postedReplyViaTool && declared != nil &&
+		declared.AssistantTextAction == "reply" && declared.ReplyConversationID != "" {
+		// The wake inbox belongs to convoID; the declared target must be
+		// one of the conversations that woke this turn (auto-relay.ts:
+		// "the runtime just checks that the target is in the woke set").
+		targetOK := declared.ReplyConversationID == convoID
+		if !targetOK {
+			return &TurnOutcome{
+				Status: "failed", RunID: runID, Hops: hops,
+				Summary: "Rejected declared assistant-text relay target",
+			}, nil
+		}
+		if _, err := tr.Store.SendMessage(ctx, declared.ReplyConversationID, agentID, pendingAssistantText); err != nil {
+			return &TurnOutcome{
+				Status: "failed", RunID: runID, Hops: hops,
+				Summary: fmt.Sprintf("Auto-relay reply failed: %v", err),
+			}, nil
+		}
+		tr.recordHop(ctx, agentID, companyID, runID, convoID, hops+1, "auto_relay", "", 0)
 	}
 
 	if tr.Fingerprints != nil {
@@ -254,6 +331,68 @@ func (tr *TurnRunner) streamTurn(ctx context.Context, m interface {
 		}
 	}
 	return b.String(), nil
+}
+
+// renderSteerBatch splices a drained steer batch into the hop history:
+// batches at or under SteerSummarizeThreshold go in VERBATIM (each item
+// tagged with its conversation so replies land in the right room);
+// larger batches are condensed via the Summarizer when wired (10s
+// timeout), falling back to verbatim on error — turn.ts
+// renderSteerBatchVerbatim / summarizeSteerBatch parity.
+func (tr *TurnRunner) renderSteerBatch(batch []SteerItem) []string {
+	if len(batch) == 0 {
+		return nil
+	}
+	tagged := func(s SteerItem) string {
+		author := s.AuthorName
+		if author == "" {
+			author = "user"
+		}
+		convo := s.ConversationID
+		if convo == "" {
+			convo = "(unknown conversation)"
+		}
+		body := s.Body
+		if len(body) > 400 {
+			body = body[:400]
+		}
+		return fmt.Sprintf("@%s (in conversation %s):\n%s", author, convo, body)
+	}
+	header := fmt.Sprintf("[Mid-turn update — %d new messages received while you were working]", len(batch))
+	tail := "Re-assess your current plan in light of these and continue. CRITICAL — each new message above is tagged \"(in conversation <id>)\". When you reply, use `cumora reply <that exact id> ...` so the response lands in the conversation it came FROM."
+
+	if len(batch) <= SteerSummarizeThreshold || tr.Summarizer == nil {
+		lines := []string{header, ""}
+		for _, s := range batch {
+			lines = append(lines, tagged(s), "")
+		}
+		lines = append(lines, tail)
+		return lines
+	}
+
+	flat := make([]string, 0, len(batch))
+	for _, s := range batch {
+		flat = append(flat, tagged(s))
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	summary, err := tr.Summarizer(sctx, flat)
+	if err != nil || strings.TrimSpace(summary) == "" {
+		// Summarizer failed → verbatim fallback.
+		lines := []string{header, ""}
+		for _, s := range batch {
+			lines = append(lines, tagged(s), "")
+		}
+		lines = append(lines, tail)
+		return lines
+	}
+	return []string{
+		fmt.Sprintf("[Mid-turn update — %d new messages received while you were working; summarized]", len(batch)),
+		"",
+		summary,
+		"",
+		tail,
+	}
 }
 
 func (tr *TurnRunner) recordHop(ctx context.Context, agentID, companyID, runID, convoID string, hop int, status, msgErr string, latency time.Duration) {

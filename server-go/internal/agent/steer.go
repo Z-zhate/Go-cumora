@@ -23,9 +23,13 @@ const (
 
 // SteerItem is one queued steer message.
 type SteerItem struct {
-	MessageID string
-	Body      string
-	ArrivedAt time.Time
+	MessageID      string
+	Body           string
+	ArrivedAt      time.Time
+	// AuthorName + ConversationID tag each item so a multi-conversation
+	// batch stays reply-routable (turn.ts renderSteerBatchVerbatim).
+	AuthorName     string
+	ConversationID string
 }
 
 // SteerQueue is one agent's steer state.

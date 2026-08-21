@@ -1,9 +1,15 @@
 # Cumora 后端 Go 迁移 — Final Handoff（dev_go）
 
-> 当前真实基线：`dev_go` @ `118ac00`（已推送 `origin/dev_go`）
+> 当前真实基线：`dev_go` @ `b37be16`（已推送 `origin/dev_go`）
 > 对比基线：`main` @ `902bce8`（origin/main，cumora baseline before Go migration）
 > 工作目录：`/home/cuczhangyi/workspace/go-cumora-dev_go`
 > 审计日期：2026-08-20；**深度对比复审：2026-08-21（六轮逐项对比，见 §8）**
+>
+> **§8.7 修复进度**：P0 风险四项已全部落地（commit `b37be16`）——
+> (a) heldUpToSeq 作废检查 ✅ `TestReplySendAnywayVoidAfterNewerPeer`；
+> (b) OG SSRF 防护 ✅ `ogURLAllowed` + `TestOgURLAllowed`；
+> (c) doc.mention.notify 全链路 ✅ ws.go `processDocMention`；
+> (d) calendar dispatcher worker ✅ `StartCalendarDispatcher` 已挂 main.go。
 
 ## 1. 审计结论
 

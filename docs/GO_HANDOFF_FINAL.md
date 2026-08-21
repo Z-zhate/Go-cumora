@@ -1,15 +1,16 @@
 # Cumora 后端 Go 迁移 — Final Handoff（dev_go）
 
-> 当前真实基线：`dev_go` @ `b37be16`（已推送 `origin/dev_go`）
+> 当前真实基线：`dev_go` @ `8fe4f54`（已推送 `origin/dev_go`）
 > 对比基线：`main` @ `902bce8`（origin/main，cumora baseline before Go migration）
 > 工作目录：`/home/cuczhangyi/workspace/go-cumora-dev_go`
 > 审计日期：2026-08-20；**深度对比复审：2026-08-21（六轮逐项对比，见 §8）**
 >
-> **§8.7 修复进度**：P0 风险四项已全部落地（commit `b37be16`）——
-> (a) heldUpToSeq 作废检查 ✅ `TestReplySendAnywayVoidAfterNewerPeer`；
-> (b) OG SSRF 防护 ✅ `ogURLAllowed` + `TestOgURLAllowed`；
-> (c) doc.mention.notify 全链路 ✅ ws.go `processDocMention`；
-> (d) calendar dispatcher worker ✅ `StartCalendarDispatcher` 已挂 main.go。
+> **§8.7 修复进度**：
+> - P0 风险四项全部落地（`b37be16`）：(a) heldUpToSeq 作废检查 ✅；(b) OG SSRF 防护 ✅；(c) doc.mention.notify 全链路 ✅；(d) calendar dispatcher worker ✅ 已挂 main.go。
+> - 高频 CLI 批次落地（`8fe4f54`）：doc read/append/prepend/replace/rename/delete（含 DocCreate body 种入 Yjs + Manager.ReadText）；memory note/pin/delete；email send/reply（EmailSendNew 新线程路径）；kanban edit-column/rename-column/mentions；argv 解析器 `--k=v` 兼容。
+> - REST 行为批次落地（同 `8fe4f54`）：conversations/:id/project 写路径；OAuth 三道闸（suspended/waitlist/allowlist）；capabilities R2 mode 切换；membership system 消息 + msg.new fan-out。
+>
+> **仍缺**：Resend/APNs/FCM/WebPush/sub2api 真 provider、idle/scanner 调度器、LLM compaction、auto-relay、busy→steer SSE 事件线、约 20 个低频 CLI 命令（详见 §8.3/§8.5/§8.6）。
 
 ## 1. 审计结论
 

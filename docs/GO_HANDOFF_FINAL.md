@@ -1,6 +1,6 @@
 # Cumora 后端 Go 迁移 — Final Handoff（dev_go）
 
-> 当前真实基线：`dev_go` @ `1aed8e5`（已推送 `origin/dev_go`）
+> 当前真实基线：`dev_go` @ `118ac00`（已推送 `origin/dev_go`）
 > 对比基线：`main` @ `e919c74`（`origin/main`）
 > 工作目录：`/home/cuczhangyi/workspace/go-cumora-dev_go`
 > 审计日期：2026-08-20
@@ -111,8 +111,8 @@ Node 权威文件：`turn.ts` 约 3,516 行，另有 `turn-compaction.ts`、`tur
 
 Go 当前已有自写 hop loop 和 Eino ResponsesModel adapter，但仍缺：
 
-- Eino ADK `TurnLoop`/`ChatModelAgent` 的正式生产装配
-- 75% soft / 95% hard context compaction 的完整摘要与回灌
+- Eino ADK `TurnLoop`/`ChatModelAgent` 的正式生产装配（已落地 TurnRunner 流式路径：`OnStreamDelta` 增量回调 + `streamTurn` 聚合；ToolAware 优先于 Stream 的显式 dispatch 顺序，native function_call 驱动多 hop tool loop）
+- 75% soft / 95% hard context compaction 的完整摘要与回灌（`compressPrompt` 两阶段截断已实现；完整摘要回灌仍缺）
 - OpenAI/Anthropic/Codex usage 字段的全量映射与真实模型双跑
 - image URL 失败后的剥图重试
 - 模型策略：real-task 才能用大模型、违规降级、告警
@@ -139,6 +139,13 @@ Go 已有可运行基础，但仍缺：
 - Codex/Claude 真机 provider 会话及 resume 兼容性验证
 - daemon 本地 triage 的完整小模型判断；当前有简化的非空 inbox 路径
 - 同回合 steering 完整合并到 engine session
+
+##### Daemon 状态机已就绪
+
+`internal/computer/daemon.go` 的 `BYOADaemon` 已带完整可观测状态机：`starting → attaching → listening → turning → polling / backoff → stopped`，线程安全 `State()` / `Stats()` 供 tray UI 读取。engine session 跨 turn 复用（持久 stream-json 会话），失败 turn 拆除会话下次冷启；连续失败爬 backoff 阶梯（5s→10s→20s→40s→80s 封顶），成功重置。`TestBYOADaemonStateMachine` 断言全生命周期转换。
+
+##### FUSE + agenda 已就绪
+
 - `fs-endpoints.ts` 全量 endpoints：`/runtime/fs/{list,read,write,unlink,stat}` 已落地（safeFsPath + WorkspaceListDir + WorkspaceStat + WorkspaceRead/Write/Delete 全部 wire 接通）
 - agenda 全收集 + 分类：cards (assigned-or-mentioned in non-Done cols) + events (lookbehind/lookahead window) + stalls 全源；`Decide(ctx, AgentAgenda) ActionableAgenda` 签名与 Node classifier 对齐；`ClassifyAndFilter` fail-open 路径与 agenda.ts:319 的 promise.all() 行为一致
 
@@ -148,12 +155,18 @@ Go 已有可运行基础，但仍缺：
 
 #### 4.4 RuntimeClient 与 `/runtime` 细节
 
-Node runtime 目录约 18 个文件，总体约 2,000+ 行；Go 已有大量 HTTP endpoint，但仍未证明完整方法面：
+Node runtime 目录约 18 个文件，总体约 2,000+ 行。
+
+##### AgentRuntimeClient 已就绪
+
+`internal/runtime/client.go` 的 `AgentRuntimeClient` 接口与 Node `client.ts` shape-for-shape 对齐（24 方法：persona/inbox/memory/context/climate/skills/faces/system prompt/status/typing/thinking claim/worklog dedup/human-active/run lifecycle/system notice/busy heartbeat），`InProcRuntimeClient` 提供进程内实现（真实 PG + Redis 直连，thinking claim 走 ZAddNX、worklog 走 SetNX+GetDel、busy 走 SET EX）。`TestInProcRuntimeClientLifecycle` 全方法面覆盖。HTTP 客户端实现仍缺（BYOA pod 远程模式）。
+
+仍缺：
 
 - persona、climate、skills、faces、roster 的完整 prompt 形状
-- agenda 的真实 cards/events/stalls 收集与 cerebellum actionable 分类（Go 当前存在简化 `actionable:false` 路径）
-- filesystem FUSE endpoint 全量 parity：`fs-endpoints.ts`、`fs-namespace.ts`
+- agenda 的 cerebellum 分类已对齐 Decide 签名；真实小模型分类器接线仍缺
 - `/runtime/cli` 全量 CLI 子命令，不只是已接通的核心子集
+- HttpRuntimeClient（远程 BYOA pod 模式）
 
 ### P1：生产 provider 与运维深度
 

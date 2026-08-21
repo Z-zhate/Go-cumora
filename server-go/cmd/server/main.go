@@ -67,6 +67,12 @@ func main() {
 	// target conversation, and stamps the dispatch history.
 	go workers.StartCalendarDispatcher(ctx, pool, rdb, time.Minute)
 
+	// Agent schedulers (index.ts boot parity): wake bus sink + idle
+	// heartbeat + background scanner. STEER_ENABLED gates the steer
+	// branch of the sink (incident kill-switch, no redeploy needed).
+	sink := &agent.WakeBusSink{Redis: rdb, SteerEnabled: envOr("STEER_ENABLED", "true") == "true"}
+	go agent.StartIdleScheduler(ctx, pool, rdb, sink, time.Minute)
+	go agent.StartScanner(ctx, pool, rdb, sink, 8*time.Minute)
 	store := &agent.Store{Pool: pool}
 	ledger := &agent.Ledger{Pool: pool}
 	presStore := &presence.Store{Pool: pool, Redis: rdb}

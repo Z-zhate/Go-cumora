@@ -249,3 +249,91 @@ func shouldDeliverToMutedAgent(agentID, conversationKind, body string, quotedAut
 	re := regexp.MustCompile(`(?i)(^|[^\w@])@` + regexp.QuoteMeta(agentID) + `(?:[^-\w]|$)`)
 	return re.MatchString(body)
 }
+
+// WakeBusSink is the production WakeSink: publishes each wake onto
+// cumora:wake:<agent> so the pod's SSE stream (attachWakeStream parity)
+// forwards it. When the agent holds a busy lease, the message body is
+// ALSO delivered as a steer event (scheduler.ts steering branch) — rate
+// limited per-agent, additive to the wake — plus a typing indicator on
+// the source conversation so the human sees immediate acknowledgement.
+type WakeBusSink struct {
+	Redis *infra.Redis
+	// SteerRatePerMin caps steer deliveries per rolling minute
+	// (scheduler.ts STEER_RATE_PER_MINUTE = 30). 0 → default.
+	SteerRatePerMin int64
+	// SteerEnabled is the STEER_ENABLED kill-switch; false = wake only.
+	SteerEnabled bool
+}
+
+// PublishWake writes one event envelope onto the agent's wake channel.
+func PublishWake(ctx context.Context, r *infra.Redis, agentID, kind string, payload map[string]any) error {
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	payload["kind"] = kind
+	payload["id"] = fmt.Sprintf("w-%d", time.Now().UnixNano())
+	payload["at"] = time.Now().UnixMilli()
+	b, _ := json.Marshal(payload)
+	return r.Publish(ctx, "cumora:wake:"+agentID, string(b))
+}
+
+func (w *WakeBusSink) consumeSteerToken(ctx context.Context, agentID string) bool {
+	limit := w.SteerRatePerMin
+	if limit <= 0 {
+		limit = 30
+	}
+	key := "cumora:steer-rate:" + agentID
+	now := time.Now()
+	window := now.Unix() / 60 // rolling 60s bucket key
+	bucket := fmt.Sprintf("%s:%d", key, window)
+	n, err := w.Redis.Incr(ctx, bucket)
+	if err != nil {
+		return false
+	}
+	if n == 1 {
+		_ = w.Redis.Expire(ctx, bucket, 2*time.Minute)
+	}
+	return n <= limit
+}
+
+// Wake implements WakeSink.
+func (w *WakeBusSink) Wake(ctx context.Context, agentID, reason, convoID string, steer *SteerWakePayload, triageNote string) error {
+	if w.Redis == nil {
+		return nil
+	}
+	payload := map[string]any{"reason": reason, "conversationId": convoID}
+	if triageNote != "" {
+		payload["triageNote"] = triageNote
+	}
+	if err := PublishWake(ctx, w.Redis, agentID, "wake", payload); err != nil {
+		return err
+	}
+
+	// Steering: busy lease held → also deliver the body as a steer event.
+	if !w.SteerEnabled || steer == nil || convoID == "" {
+		return nil
+	}
+	busy, _ := w.Redis.Get(ctx, "cumora:busy:"+agentID)
+	if busy == "" {
+		return nil // idle → plain wake is enough
+	}
+	if !w.consumeSteerToken(ctx, agentID) {
+		log.Printf("[scheduler] steer rate-limited for %s; falling back to wake-only", agentID)
+		return nil
+	}
+	if err := PublishWake(ctx, w.Redis, agentID, "steer", map[string]any{
+		"reason":         "steer",
+		"conversationId": convoID,
+		"messageId":      steer.MessageID,
+		"body":           steer.Body,
+		"authorName":     steer.AuthorName,
+	}); err != nil {
+		return err
+	}
+	// Visible ack: typing on the source convo until the reply lands.
+	typing, _ := json.Marshal(map[string]any{
+		"type": "typing", "conversationId": convoID, "agentId": agentID,
+		"done": false, "ts": time.Now().UnixMilli(),
+	})
+	return w.Redis.Publish(ctx, "cumora:typing", string(typing))
+}

@@ -165,6 +165,18 @@ func (r *Redis) Set(ctx context.Context, key, value string, ttl time.Duration) e
 	return r.rdb.Set(ctx, key, value, ttl).Err()
 }
 
+// SetNX writes key=value with TTL only if the key is unset (used by
+// the in-proc worklog claim path).
+func (r *Redis) SetNX(ctx context.Context, key, value string, ttl time.Duration) (bool, error) {
+	return r.rdb.SetNX(ctx, key, value, ttl).Result()
+}
+
+// GetDel atomically reads then deletes the key (worklog re-acquire
+// peek-then-keep pattern).
+func (r *Redis) GetDel(ctx context.Context, key string) (string, error) {
+	return r.rdb.GetDel(ctx, key).Result()
+}
+
 func (r *Redis) Incr(ctx context.Context, key string) (int64, error) {
 	return r.rdb.Incr(ctx, key).Result()
 }

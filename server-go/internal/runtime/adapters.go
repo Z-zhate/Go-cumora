@@ -18,11 +18,18 @@ type StoreAdapter struct {
 	// needs; the runtime Server.Redis may be the same instance.
 	Redis *infra.Redis
 }
-
 var _ Store = (*StoreAdapter)(nil)
 var _ CliRunner = (*StoreAdapter)(nil)
 var _ WorkOps = (*StoreAdapter)(nil)
 var _ TriageOps = (*StoreAdapter)(nil)
+
+// NewStoreAdapter wires the agent.Store + infra.Redis as the runtime
+// Store / RedisOps surface. The runtime Server uses the same
+// adapter for its /runtime/* endpoints; the InProcRuntimeClient uses
+// it as its Store implementation.
+func NewStoreAdapter(store *agent.Store, redis *infra.Redis, _ any) Store {
+	return &StoreAdapter{Store: store, Redis: redis}
+}
 
 func (a *StoreAdapter) LoadInbox(ctx context.Context, convoID string, limit int) ([]any, error) {
 	rows, err := a.Store.LoadInbox(ctx, convoID, limit)

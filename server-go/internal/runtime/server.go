@@ -128,6 +128,7 @@ type Store interface {
 	LoadClimate(ctx context.Context, agentID string) ([]ClimateWire, error)
 	LoadFaces(ctx context.Context, participantIDs []string) ([]FaceWire, error)
 	SkillFiles(ctx context.Context, agentID string) ([]SkillWire, error)
+	AgentCompany(ctx context.Context, agentID string) (string, error)
 	AgentStatuses(ctx context.Context, companyID string) ([]StatusWire, error)
 	WorkspaceListDir(ctx context.Context, agentID, dir string) ([]FuseEntryWire, error)
 	WorkspaceRead(ctx context.Context, agentID, path string) (string, error)
@@ -271,7 +272,9 @@ type Server struct {
 type RedisOps interface {
 	Publish(ctx context.Context, channel, payload string) error
 	Set(ctx context.Context, key, value string, ttl time.Duration) error
+	SetNX(ctx context.Context, key, value string, ttl time.Duration) (bool, error)
 	Get(ctx context.Context, key string) (string, error)
+	GetDel(ctx context.Context, key string) (string, error)
 	Del(ctx context.Context, keys ...string) error
 	Expire(ctx context.Context, key string, ttl time.Duration) error
 	Claim(ctx context.Context, key string, ttl time.Duration) bool

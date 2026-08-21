@@ -58,13 +58,22 @@ func TestBoardsListCreate(t *testing.T) {
 		t.Fatalf("columns: %d", cols)
 	}
 
-	// board.created event published.
-	msg, err := sub.ReceiveMessage(ctx)
-	if err != nil {
-		t.Fatal(err)
+	// board.created event published. Other board.cli events (card.created,
+	// card.comment.created from concurrent tests sharing the channel) may
+	// arrive first — drain until we see the one this test created.
+	var sawCreated bool
+	for range 20 {
+		msg, err := sub.ReceiveMessage(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(msg.Payload, `"kind":"board.created"`) && strings.Contains(msg.Payload, created.ID) {
+			sawCreated = true
+			break
+		}
 	}
-	if !strings.Contains(msg.Payload, `"kind":"board.created"`) || !strings.Contains(msg.Payload, created.ID) {
-		t.Fatalf("event: %s", msg.Payload)
+	if !sawCreated {
+		t.Fatalf("board.created event for %s never arrived", created.ID)
 	}
 
 	// List returns it trimmed.

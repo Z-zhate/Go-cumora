@@ -146,6 +146,49 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		return cliWorkspace(ctx, env, args)
 	case "poll":
 		return cliPoll(ctx, env, args)
+	case "ack":
+		return cliAck(ctx, env, args)
+	case "participants":
+		return cliParticipants(ctx, env, args)
+	case "conversations":
+		return cliConversations(ctx, env, args, "")
+	case "groups":
+		return cliConversations(ctx, env, args, "group")
+	case "directs":
+		return cliConversations(ctx, env, args, "direct")
+	case "members":
+		return cliMembers(ctx, env, args)
+	case "messages":
+		return cliMessages(ctx, env, args)
+	case "thread":
+		return cliThread(ctx, env, args)
+	case "topic":
+		return cliTopicRead(ctx, env, args)
+	case "topic-set":
+		return cliTopicSet(ctx, env, args)
+	case "rename":
+		return cliRename(ctx, env, args)
+	case "mute":
+		if first(args) == "list" || len(args) == 0 {
+			return cliMuteList(ctx, env, args)
+		}
+		return CliResult{Text: "usage: mute list", ExitCode: 1}, nil
+	case "leave":
+		return cliLeave(ctx, env, args)
+	case "invite":
+		return cliInvite(ctx, env, args)
+	case "kick":
+		return cliKick(ctx, env, args)
+	case "climate":
+		return cliClimateRead(ctx, env, args)
+	case "log":
+		return cliLog(ctx, env, args)
+	case "tools-log":
+		return cliToolsLog(ctx, env, args)
+	case "participants-status":
+		return cliStatusList(ctx, env, args)
+	case "search":
+		return cliSearch(ctx, env, args[1:])
 	case "email":
 		return cliEmail(ctx, env, args)
 	case "contacts":

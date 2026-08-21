@@ -1,6 +1,6 @@
 # Cumora 后端 Go 迁移 — Final Handoff（dev_go）
 
-> 当前真实基线：`dev_go` @ `8fe4f54`（已推送 `origin/dev_go`）
+> 当前真实基线：`dev_go` @ `1ee2dd4`（已推送 `origin/dev_go`）
 > 对比基线：`main` @ `902bce8`（origin/main，cumora baseline before Go migration）
 > 工作目录：`/home/cuczhangyi/workspace/go-cumora-dev_go`
 > 审计日期：2026-08-20；**深度对比复审：2026-08-21（六轮逐项对比，见 §8）**
@@ -10,7 +10,14 @@
 > - 高频 CLI 批次落地（`8fe4f54`）：doc read/append/prepend/replace/rename/delete（含 DocCreate body 种入 Yjs + Manager.ReadText）；memory note/pin/delete；email send/reply（EmailSendNew 新线程路径）；kanban edit-column/rename-column/mentions；argv 解析器 `--k=v` 兼容。
 > - REST 行为批次落地（同 `8fe4f54`）：conversations/:id/project 写路径；OAuth 三道闸（suspended/waitlist/allowlist）；capabilities R2 mode 切换；membership system 消息 + msg.new fan-out。
 >
-> **仍缺**：Resend/APNs/FCM/WebPush/sub2api 真 provider、idle/scanner 调度器、LLM compaction、auto-relay、busy→steer SSE 事件线、约 20 个低频 CLI 命令（详见 §8.3/§8.5/§8.6）。
+> **仍缺**：Resend/APNs/FCM/WebPush/sub2api 真 provider（P1，需线上凭据）。
+>
+> **§8.7 修复批次 3 已落地**（`b96b9c0` + `2bdd70c` + `1ee2dd4`）：
+> - 调度器三件套 ✅ idle scheduler（agenda 分类器闭环 + classifier_error 回退）、background scanner（24h 群活动简报 + 指纹去重）、busy→steer SSE 事件线（WakeBusSink + STEER_ENABLED 开关 + 30/min 限速 + typing ack）——均已挂 main.go。
+> - turn 机制四项 ✅ LLM compaction（CJK-aware 估算 + 三阶段 + per-model 75%/95% 预算）、auto-relay 执行（声明目标校验 + postedReplyViaTool 抑制）、verifier 门控+10s 超时、steer 批量摘要（≤3 条 verbatim 带会话标签，>3 条 Summarizer 浓缩）。
+> - 低频 CLI 约 20 个 ✅ ack/participants/conversations/groups/directs/members/messages/thread/topic/topic-set/rename/mute list/leave/invite/kick/climate/log/tools-log/participants-status/search。
+>
+> 注：TestRESTP99BaselineSmoke 对远程 PG 有网络抖动（单跑 1.16s 通过，全量负载下偶发 >2s），非代码回归。
 
 ## 1. 审计结论
 

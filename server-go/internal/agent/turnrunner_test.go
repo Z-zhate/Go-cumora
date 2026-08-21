@@ -273,3 +273,154 @@ func (e *echoModel) Generate(_ context.Context, history []string) (string, error
 	}
 	return e.fn(history), nil
 }
+
+// fakeStreamModel streams its reply in chunks through Stream().
+type fakeStreamModel struct {
+	chunks  []string
+	calls   int
+	failAt  int // -1 = never; abort with err at this chunk index
+	failErr error
+}
+
+func (m *fakeStreamModel) Generate(ctx context.Context, history []string) (string, error) {
+	return strings.Join(m.chunks, ""), nil
+}
+
+func (m *fakeStreamModel) Stream(_ context.Context, _ []string) (<-chan StreamChunk, error) {
+	m.calls++
+	ch := make(chan StreamChunk, len(m.chunks)+2)
+	go func() {
+		defer close(ch)
+		for i, c := range m.chunks {
+			if m.failAt >= 0 && i == m.failAt {
+				ch <- StreamChunk{Err: m.failErr}
+				return
+			}
+			ch <- StreamChunk{Text: c}
+		}
+		ch <- StreamChunk{Done: true}
+	}()
+	return ch, nil
+}
+
+func TestTurnRunnerStreamsDeltasAndPosts(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	human := "human-" + shortID()
+	convoID := "convo-" + shortID()
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		VALUES ($1,$2,'human','Human','H','#00f','avail') ON CONFLICT DO NOTHING`, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'direct','poc',$2::jsonb,$3)`,
+		convoID, fmt.Sprintf(`["%s","%s"]`, agentID, human), companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx,
+		`INSERT INTO conversation_counters (conversation_id,next_sequence) VALUES ($1,2)`, convoID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO messages (id,conversation_id,author_id,kind,body,sequence,company_id)
+		VALUES ($1,$2,$3,'text','say hi',1,$4)`,
+		"m-"+shortID(), convoID, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM llm_calls WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM agent_runs WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM messages WHERE conversation_id=$1`, convoID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM participants WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM companies WHERE id=$1`, companyID)
+	})
+
+	model := &fakeStreamModel{chunks: []string{"he", "llo", " world"}, failAt: -1}
+	verifier := &fakeVerifier{verdict: `{"complete":true,"reason":"ok","next_step":""}`}
+	var deltas []string
+	tr := &TurnRunner{
+		Store: s, Ledger: &Ledger{Pool: s.Pool}, Redis: r,
+		Model: model, Verifier: verifier,
+		Fingerprints: NewFingerprints(), Steer: NewSteerHub(),
+		OnStreamDelta: func(d string) { deltas = append(deltas, d) },
+	}
+
+	out, err := tr.RunTurn(ctx, agentID, convoID, companyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != "completed" {
+		t.Fatalf("outcome: %+v", out)
+	}
+	// Deltas forwarded in order; full reply aggregated.
+	if strings.Join(deltas, "") != "hello world" || len(deltas) != 3 {
+		t.Fatalf("deltas: %v", deltas)
+	}
+	// The aggregated reply is recorded on the hop ledger row (the
+	// message post itself lives with the caller, not the runner).
+	var latency int
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT latency_ms FROM llm_calls WHERE run_id=$1 ORDER BY created_at DESC LIMIT 1`,
+		out.RunID).Scan(&latency); err != nil {
+		t.Fatalf("hop ledger row missing: %v", err)
+	}
+	if model.calls != 1 {
+		t.Fatalf("stream calls = %d, want 1", model.calls)
+	}
+}
+
+func TestTurnRunnerStreamErrorFailsHop(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	human := "human-" + shortID()
+	convoID := "convo-" + shortID()
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		VALUES ($1,$2,'human','Human','H','#00f','avail') ON CONFLICT DO NOTHING`, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'direct','poc',$2::jsonb,$3)`,
+		convoID, fmt.Sprintf(`["%s","%s"]`, agentID, human), companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx,
+		`INSERT INTO conversation_counters (conversation_id,next_sequence) VALUES ($1,2)`, convoID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO messages (id,conversation_id,author_id,kind,body,sequence,company_id)
+		VALUES ($1,$2,$3,'text','hi',1,$4)`,
+		"m-"+shortID(), convoID, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM llm_calls WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM agent_runs WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM messages WHERE conversation_id=$1`, convoID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM participants WHERE company_id=$1`, companyID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM companies WHERE id=$1`, companyID)
+	})
+
+	model := &fakeStreamModel{
+		chunks:  []string{"par", "tial"},
+		failAt:  1,
+		failErr: fmt.Errorf("upstream overloaded"),
+	}
+	tr := &TurnRunner{
+		Store: s, Ledger: &Ledger{Pool: s.Pool}, Redis: r,
+		Model: model, Verifier: &fakeVerifier{},
+		Fingerprints: NewFingerprints(), Steer: NewSteerHub(),
+	}
+
+	out, err := tr.RunTurn(ctx, agentID, convoID, companyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != "failed" || !strings.Contains(out.Summary, "overloaded") {
+		t.Fatalf("outcome: %+v", out)
+	}
+}

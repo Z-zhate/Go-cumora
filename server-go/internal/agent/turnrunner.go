@@ -41,6 +41,10 @@ type TurnRunner struct {
 	Steer    *SteerHub
 	// Tools maps tool names to implementations (bash, set_turn_status).
 	Tools map[string]ToolFunc
+	// OnStreamDelta, when set, receives every incremental text chunk
+	// from streaming models (EinoTurnModel.Stream). Called from the
+	// hop goroutine; keep handlers fast / non-blocking.
+	OnStreamDelta func(delta string)
 }
 
 // TurnOutcome is the run result.
@@ -108,17 +112,25 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 			}
 		}
 
-		// ToolAware models (eino ResponsesModel) return native
-		// function_call items; fall back to the text/JSON protocol for
-		// plain TurnModel implementations.
+		// ToolAware models (eino ResponsesModel) are preferred: native
+		// function_call items drive the multi-hop tool loop. Streaming
+		// models (Stream) come next: deltas forward through
+		// OnStreamDelta and the full reply aggregates for the tool-call
+		// parse. Plain TurnModel implementations fall back to the
+		// text/JSON protocol.
 		var reply string
 		var nativeCalls []ToolCall
 		var err error
-		if ta, ok := tr.Model.(interface {
+		switch m := tr.Model.(type) {
+		case interface {
 			GenerateWithTools(ctx context.Context, history []string) (string, []ToolCall, error)
-		}); ok {
-			reply, nativeCalls, err = ta.GenerateWithTools(ctx, history)
-		} else {
+		}:
+			reply, nativeCalls, err = m.GenerateWithTools(ctx, history)
+		case interface {
+			Stream(ctx context.Context, history []string) (<-chan StreamChunk, error)
+		}:
+			reply, err = tr.streamTurn(ctx, m, history)
+		default:
 			reply, err = tr.Model.Generate(ctx, history)
 		}
 		status := "ok"
@@ -214,6 +226,34 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 		tr.Redis.ClearComposeAnchor(ctx, agentID, convoID)
 	}
 	return out, nil
+}
+
+// streamTurn consumes a streaming model: aggregates the full reply
+// text while forwarding each delta to OnStreamDelta (when wired).
+// A chunk carrying Err aborts with that error; Done closes cleanly.
+func (tr *TurnRunner) streamTurn(ctx context.Context, m interface {
+	Stream(ctx context.Context, history []string) (<-chan StreamChunk, error)
+}, history []string) (string, error) {
+	ch, err := m.Stream(ctx, history)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for chunk := range ch {
+		if chunk.Err != nil {
+			return "", chunk.Err
+		}
+		if chunk.Text != "" {
+			b.WriteString(chunk.Text)
+			if tr.OnStreamDelta != nil {
+				tr.OnStreamDelta(chunk.Text)
+			}
+		}
+		if chunk.Done {
+			break
+		}
+	}
+	return b.String(), nil
 }
 
 func (tr *TurnRunner) recordHop(ctx context.Context, agentID, companyID, runID, convoID string, hop int, status, msgErr string, latency time.Duration) {

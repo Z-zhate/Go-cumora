@@ -17,8 +17,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
-
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 )
 
@@ -66,10 +66,41 @@ type Registry struct {
 }
 
 
+// DaemonState is the observable lifecycle state (daemon.ts parity:
+// the desktop app surfaces this in the tray UI).
+type DaemonState string
+
+const (
+	StateStarting   DaemonState = "starting"   // constructed, not yet attached
+	StateAttaching  DaemonState = "attaching"  // SSE wake stream connecting
+	StateListening  DaemonState = "listening"  // stream live, waiting for wakes
+	StateTurning    DaemonState = "turning"    // engine running a turn
+	StatePolling    DaemonState = "polling"    // SSE dead, inbox-poll fallback
+	StateBackoff    DaemonState = "backoff"    // repeated failures, cooling down
+	StateStopped    DaemonState = "stopped"    // ctx cancelled / Close called
+)
+
+// backoff schedule for consecutive turn failures (daemon.ts
+// rate-limit backoff parity): 5s → 10s → 20s → 40s → 80s, capped.
+const (
+	daemonBackoffBase     = 5 * time.Second
+	daemonBackoffMax      = 80 * time.Second
+	daemonBackoffResetAfter = 3 // consecutive successes reset the ladder
+)
+
 // BYOADaemon is the runnable sidecarrier for one agent identity.
 type BYOADaemon struct {
 	cfg BYOADaemonConfig
 	hc  *http.Client
+
+	mu          sync.Mutex
+	state       DaemonState
+	engine      *ClaudeEngine  // persistent engine session (reused across turns)
+	consecFails int            // consecutive turn failures driving backoff
+	consecOKs   int            // consecutive successes (reset the ladder)
+	backoffFor  time.Duration  // current backoff delay
+	turnsDone   int
+	lastErr     string
 }
 
 // NewBYOADaemon builds the daemon (no network until Run).
@@ -80,7 +111,32 @@ func NewBYOADaemon(cfg BYOADaemonConfig) *BYOADaemon {
 	if cfg.PollInterval <= 0 {
 		cfg.PollInterval = 20 * time.Second
 	}
-	return &BYOADaemon{cfg: cfg, hc: &http.Client{Timeout: 60 * time.Second}}
+	return &BYOADaemon{cfg: cfg, hc: &http.Client{Timeout: 60 * time.Second}, state: StateStarting}
+}
+
+// State returns the current lifecycle state (thread-safe).
+func (d *BYOADaemon) State() DaemonState {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.state
+}
+
+// Stats returns the lifetime counters (thread-safe).
+func (d *BYOADaemon) Stats() (turns int, consecFails int, lastErr string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.turnsDone, d.consecFails, d.lastErr
+}
+
+// setState transitions the state machine and logs real transitions.
+func (d *BYOADaemon) setState(s DaemonState) {
+	d.mu.Lock()
+	changed := d.state != s
+	d.state = s
+	d.mu.Unlock()
+	if changed {
+		d.logf("[daemon] state → %s", s)
+	}
 }
 
 func (d *BYOADaemon) logf(format string, args ...any) {
@@ -95,26 +151,44 @@ func (d *BYOADaemon) logf(format string, args ...any) {
 func (d *BYOADaemon) Run(ctx context.Context) error {
 	coord := NewWakeCoordinator(DefaultCoordinatorConfig(), d.handleTurn)
 	defer coord.Close()
+	defer d.setState(StateStopped)
 
 	for {
 		if ctx.Err() != nil {
 			return nil
 		}
+		d.setState(StateAttaching)
 		d.logf("[daemon] attaching wake stream for %s", d.cfg.AgentID)
 		err := d.attachAndServe(ctx, coord)
 		if ctx.Err() != nil {
 			return nil
 		}
+		d.setState(StatePolling)
 		d.logf("[daemon] wake stream dropped (%v) — falling back to inbox poll", err)
 		// INBOX_POLL_MS fallback: poll the triage payload; non-empty
 		// inbox means work arrived while disconnected.
 		if err := d.pollOnce(ctx, coord); err != nil {
 			d.logf("[daemon] poll error: %v", err)
 		}
+		// Consecutive failures put the daemon into a backoff state so
+		// a downed server doesn't spin the poll loop (daemon.ts
+		// rate-limit backoff parity). Successes reset the ladder.
+		delay := d.cfg.PollInterval
+		d.mu.Lock()
+		if d.consecFails > 0 {
+			delay = d.backoffFor
+			if delay < d.cfg.PollInterval {
+				delay = d.cfg.PollInterval
+			}
+			d.mu.Unlock()
+			d.setState(StateBackoff)
+			d.mu.Lock()
+		}
+		d.mu.Unlock()
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(d.cfg.PollInterval):
+		case <-time.After(delay):
 		}
 	}
 }
@@ -135,8 +209,8 @@ func (d *BYOADaemon) attachAndServe(ctx context.Context, coord *WakeCoordinator)
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("wake-stream status %d", resp.StatusCode)
 	}
+	d.setState(StateListening)
 	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var event, data strings.Builder
 	for sc.Scan() {
 		line := sc.Text()
@@ -206,18 +280,52 @@ func (d *BYOADaemon) pollOnce(ctx context.Context, coord *WakeCoordinator) error
 	return coord.Submit(ctx, Wake{AgentID: d.cfg.AgentID, Reason: "inbox-poll"})
 }
 
-// handleTurn runs one debounced batch as a single local turn.
+// handleTurn runs one debounced batch as a single local turn. The
+// engine session is reused across turns (persistent stream-json
+// session, daemon.ts parity); a failed or dead session is torn down
+// and cold-started on the next turn. Consecutive failures drive the
+// Run-loop backoff ladder; successes reset it.
 func (d *BYOADaemon) handleTurn(ctx context.Context, agentID string, wakes []Wake) error {
 	if agentID != d.cfg.AgentID {
 		return nil
 	}
 	start := time.Now()
+	d.setState(StateTurning)
+	defer func() {
+		// The Run loop's next attach/poll cycle restores listening/polling.
+		if ctx.Err() == nil {
+			d.setState(StateListening)
+		}
+	}()
 	d.logf("[daemon] turn start: %d wakes", len(wakes))
+
+	fail := func(err error) error {
+		d.mu.Lock()
+		d.consecFails++
+		d.consecOKs = 0
+		d.lastErr = err.Error()
+		d.backoffFor = daemonBackoffBase << min(d.consecFails-1, 4)
+		if d.backoffFor > daemonBackoffMax {
+			d.backoffFor = daemonBackoffMax
+		}
+		fails := d.consecFails
+		d.mu.Unlock()
+		// A broken engine session must not poison the next turn:
+		// tear it down so the next turn cold-starts fresh.
+		d.mu.Lock()
+		if d.engine != nil {
+			_ = d.engine.Close()
+			d.engine = nil
+		}
+		d.mu.Unlock()
+		d.logf("[daemon] turn failed (%d consecutive): %v — backoff %s", fails, err, d.backoffFor)
+		return err
+	}
 
 	// Fetch the triage payload (persona + inbox + context).
 	payload, err := d.fetchTriagePayload(ctx)
 	if err != nil {
-		return err
+		return fail(err)
 	}
 	prompt := renderTurnPrompt(payload)
 	if strings.TrimSpace(prompt) == "" {
@@ -225,35 +333,54 @@ func (d *BYOADaemon) handleTurn(ctx context.Context, agentID string, wakes []Wak
 		return nil
 	}
 
-	// Run the local engine (persistent session; cold start on first).
-	engine, err := NewClaudeEngine(ClaudeEngineConfig{
-		Bin:  d.cfg.ClaudeBin,
-		Args: d.cfg.EngineArgs,
-		Home: d.cfg.Home,
-		OnHopUsage: func(r EngineHopReport) {
-			d.logf("[daemon] hop usage: %s in=%d out=%d tools=%d chars=%d", r.Model, r.Usage.InputTokens, r.Usage.OutputTokens, r.ToolUses, r.TextChars)
-		},
-		OnLog: func(line string) { d.logf("[claude] %s", line) },
-	})
-	if err != nil {
-		return fmt.Errorf("spawn engine: %w", err)
+	// Reuse the persistent engine session; spawn on first use.
+	d.mu.Lock()
+	engine := d.engine
+	d.mu.Unlock()
+	if engine == nil {
+		engine, err = NewClaudeEngine(ClaudeEngineConfig{
+			Bin:  d.cfg.ClaudeBin,
+			Args: d.cfg.EngineArgs,
+			Home: d.cfg.Home,
+			OnHopUsage: func(r EngineHopReport) {
+				d.logf("[daemon] hop usage: %s in=%d out=%d tools=%d chars=%d", r.Model, r.Usage.InputTokens, r.Usage.OutputTokens, r.ToolUses, r.TextChars)
+			},
+			OnLog: func(line string) { d.logf("[claude] %s", line) },
+		})
+		if err != nil {
+			return fail(fmt.Errorf("spawn engine: %w", err))
+		}
+		d.mu.Lock()
+		d.engine = engine
+		d.mu.Unlock()
 	}
-	defer engine.Close()
+
 	res, err := engine.Send(ctx, prompt)
 	if err != nil {
-		return err
+		return fail(err)
 	}
 	if res.ExitCode != 0 {
 		d.logf("[daemon] engine error: %s", res.Error)
+		// Engine-level failure counts toward backoff but the reply
+		// path stays silent (nothing to post).
+		_ = fail(fmt.Errorf("engine exit %d: %s", res.ExitCode, res.Error))
 		return nil
 	}
 	d.logf("[daemon] engine result (%d ms): %s", time.Since(start).Milliseconds(), truncateStr(res.Result, 120))
 
 	// Post the reply back through /runtime/cli.
 	if err := d.postReply(ctx, payload.ConvoID, res.Result); err != nil {
-		d.logf("[daemon] reply post failed: %v", err)
-		return err
+		return fail(fmt.Errorf("reply post: %w", err))
 	}
+
+	// Success: reset the backoff ladder.
+	d.mu.Lock()
+	d.turnsDone++
+	d.consecFails = 0
+	d.consecOKs++
+	d.lastErr = ""
+	d.backoffFor = 0
+	d.mu.Unlock()
 	if d.cfg.OnTurn != nil {
 		d.cfg.OnTurn(fmt.Sprintf("turn-%d", start.UnixMilli()), res)
 	}

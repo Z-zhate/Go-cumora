@@ -29,6 +29,7 @@ import (
 	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/presence"
 	"github.com/gorilla/websocket"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -169,6 +170,25 @@ func (s *Server) handleDocFrame(ctx context.Context, c *wsClient, msg map[string
 		} else {
 			s.DocRooms.BroadcastAwareness(documentID, c.originID, update)
 		}
+		return
+	}
+	if typ == "doc.mention.notify" {
+		rawIDs, _ := msg["mentionedIds"].([]any)
+		requested := make([]string, 0, len(rawIDs))
+		for _, v := range rawIDs {
+			if s2, ok := v.(string); ok && s2 != "" {
+				requested = append(requested, s2)
+			}
+		}
+		if len(requested) == 0 {
+			return
+		}
+		companyID, ok := s.docCompanyFor(ctx, documentID, c.userID)
+		if !ok {
+			return
+		}
+		s.processDocMention(ctx, documentID, companyID, c.userID, requested)
+		return
 	}
 }
 
@@ -332,4 +352,231 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = conn.Close()
+}
+
+type participantRow struct {
+	id   string
+	kind string
+	name string
+}
+
+// processDocMention persists + fans out @-mentions inside a doc
+// (ws.ts processDocMention parity). Filters the caller-supplied list
+// against tenant membership, dedups against the most recent mention-row
+// for the same (doc, mentioner, mentioned) tuple within 60s, writes an
+// agent_log breadcrumb for mentioned agents, and posts a real text
+// message so the mailbox scheduler wakes the agent with the doc id
+// verbatim in the body.
+func (s *Server) processDocMention(ctx context.Context, documentID, companyID, mentionerID string, requestedIDs []string) {
+	if s.Auth == nil || s.Auth.Pool == nil {
+		return
+	}
+	pool := s.Auth.Pool
+
+	// Resolve mentioned ids that actually belong to this tenant.
+		var valid []participantRow
+	rows, err := pool.Query(ctx, `
+		SELECT id, kind, COALESCE(name, id) FROM participants
+		 WHERE company_id = $1 AND id = ANY($2::text[])`, companyID, requestedIDs)
+	if err != nil {
+		return
+	}
+	for rows.Next() {
+		var p participantRow
+		if err := rows.Scan(&p.id, &p.kind, &p.name); err == nil {
+			valid = append(valid, p)
+		}
+	}
+	rows.Close()
+	if len(valid) == 0 {
+		return
+	}
+
+	// Doc metadata: title + pinned conversation.
+	var documentTitle string
+	var pinnedConvo *string
+	var docConvoID any
+	if err := pool.QueryRow(ctx,
+		`SELECT title, conversation_id FROM documents WHERE id=$1 AND company_id=$2`,
+		documentID, companyID).Scan(&documentTitle, &docConvoID); err != nil {
+		return
+	}
+	if cid, ok := docConvoID.(string); ok && cid != "" {
+		pinnedConvo = &cid
+	}
+
+	mentionerName := s.resolveDisplayName(ctx, mentionerID, companyID)
+
+	fresh := 0
+	for _, p := range valid {
+		var recentID string
+		err := pool.QueryRow(ctx, `
+			SELECT id FROM document_mentions
+			 WHERE document_id=$1 AND mentioner_id=$2 AND mentioned_id=$3
+			   AND created_at > NOW() - INTERVAL '60 seconds' LIMIT 1`,
+			documentID, mentionerID, p.id).Scan(&recentID)
+		if err == nil {
+			continue // dedup hit — editor per-keystroke chatter
+		}
+		fresh++
+		_, _ = pool.Exec(ctx, `
+			INSERT INTO document_mentions (id, document_id, company_id, mentioner_id, mentioned_id)
+			VALUES ($1,$2,$3,$4,$5)`,
+			"dm-"+shortWSTicket(), documentID, companyID, mentionerID, p.id)
+
+		if p.kind != "agent" {
+			continue
+		}
+		// agent_log breadcrumb (surfaces in `cumora log`).
+		_, _ = pool.Exec(ctx, `
+			INSERT INTO agent_log (id, agent_id, company_id, kind, body, ref)
+			VALUES ($1,$2,$3,'doc_mention',$4,$5::jsonb)`,
+			"log-"+shortWSTicket(), p.id, companyID,
+			fmt.Sprintf("%s @-mentioned you in doc %q", mentionerName, documentTitle),
+			fmt.Sprintf(`{"documentId":%q,"mentionerId":%q}`, documentID, mentionerID))
+
+		s.postDocMentionWake(ctx, pool, docMentionWake{
+			CompanyID: companyID, MentionerID: mentionerID, MentionerName: mentionerName,
+			AgentID: p.id, AgentName: p.name, DocumentID: documentID,
+			DocumentTitle: documentTitle, PinnedConversationID: pinnedConvo,
+		})
+	}
+	if fresh == 0 {
+		return
+	}
+
+	// Broadcast to company WS clients.
+	_ = s.Redis.Publish(ctx, "cumora:docs", mustJSON(map[string]any{
+		"type": "doc.mention", "companyId": companyID, "documentId": documentID,
+		"documentTitle": documentTitle, "mentionerId": mentionerID,
+		"mentionerName": mentionerName, "mentionedIds": validIDs(valid),
+	}))
+}
+
+func validIDs(rows []participantRow) []string {
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.id)
+	}
+	return out
+}
+
+type docMentionWake struct {
+	CompanyID            string
+	MentionerID          string
+	MentionerName        string
+	AgentID              string
+	AgentName            string
+	DocumentID           string
+	DocumentTitle        string
+	PinnedConversationID *string
+}
+
+// postDocMentionWake posts a text message authored by the mentioner into
+// (1) the pinned convo if both are members, else (2) the existing DM,
+// else (3) a fresh DM — then publishes message.new on the wake bus so the
+// scheduler wakes the agent with the doc id verbatim in the body.
+func (s *Server) postDocMentionWake(ctx context.Context, pool *pgxpool.Pool, w docMentionWake) {
+	conversationID := ""
+
+	// 1) Pinned convo if both mentioner + agent are members.
+	if w.PinnedConversationID != nil {
+		var members []string
+		if err := pool.QueryRow(ctx,
+			`SELECT members FROM conversations WHERE id=$1 AND company_id=$2`,
+			*w.PinnedConversationID, w.CompanyID).Scan(&members); err == nil {
+			has := func(id string) bool {
+				for _, m := range members {
+					if m == id {
+						return true
+					}
+				}
+				return false
+			}
+			if has(w.MentionerID) && has(w.AgentID) {
+				conversationID = *w.PinnedConversationID
+			}
+		}
+	}
+
+	// 2) Existing 2-member direct convo.
+	if conversationID == "" {
+		var id string
+		if err := pool.QueryRow(ctx, `
+			SELECT id FROM conversations
+			 WHERE kind='direct' AND company_id=$3
+			   AND members @> to_jsonb(ARRAY[$1::text]) AND members @> to_jsonb(ARRAY[$2::text])
+			   AND jsonb_array_length(members) = 2
+			 ORDER BY updated_at DESC LIMIT 1`,
+			w.MentionerID, w.AgentID, w.CompanyID).Scan(&id); err == nil {
+			conversationID = id
+		}
+	}
+
+	// 3) Fresh direct convo.
+	if conversationID == "" {
+		fresh := "direct-" + w.AgentID + "-" + shortWSTicket()[:6]
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO conversations (id, kind, title, subtitle, members, pinned, tag, company_id)
+			VALUES ($1,'direct',$2,NULL,$3::jsonb,FALSE,NULL,$4)`,
+			fresh, w.AgentName, []string{w.MentionerID, w.AgentID}, w.CompanyID); err != nil {
+			return
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO conversation_counters (conversation_id, next_sequence) VALUES ($1, 1)
+			 ON CONFLICT (conversation_id) DO NOTHING`, fresh); err != nil {
+			return
+		}
+		conversationID = fresh
+	}
+
+	// Sequence claim + message insert (same shape as SendMessage).
+	var seq int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO conversation_counters (conversation_id, next_sequence)
+		VALUES ($1, 2)
+		ON CONFLICT (conversation_id) DO UPDATE SET next_sequence = conversation_counters.next_sequence + 1
+		RETURNING next_sequence - 1`, conversationID).Scan(&seq); err != nil {
+		return
+	}
+	messageID := "m-" + shortWSTicket()
+	body := fmt.Sprintf("@%s heads-up — I @-mentioned you in the doc %q. Take a look with `cumora doc read %s`, then either reply here or edit the doc directly (`cumora doc append/replace %s ...`).",
+		w.AgentID, w.DocumentTitle, w.DocumentID, w.DocumentID)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id)
+		VALUES ($1,$2,$3,'text',$4,$5,$6)`,
+		messageID, conversationID, w.MentionerID, body, seq, w.CompanyID); err != nil {
+		return
+	}
+	_, _ = pool.Exec(ctx, `UPDATE conversations SET updated_at = NOW() WHERE id = $1`, conversationID)
+
+	if s.Redis != nil {
+		_ = s.Redis.Publish(ctx, "cumora:msg.new", mustJSON(map[string]any{
+			"type": "message.new", "companyId": w.CompanyID, "conversationId": conversationID,
+			"message": map[string]any{
+				"id": messageID, "conversationId": conversationID,
+				"authorId": w.MentionerID, "kind": "text", "body": body, "sequence": seq,
+			},
+		}))
+	}
+}
+
+func mustJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// resolveDisplayName resolves humans via users.display_name and agents
+// via participants.name; falls back to the raw id.
+func (s *Server) resolveDisplayName(ctx context.Context, id, companyID string) string {
+	var name string
+	if err := s.Auth.Pool.QueryRow(ctx,
+		`SELECT COALESCE(display_name, $1) FROM users WHERE id=$1`, id).Scan(&name); err == nil && name != "" && name != id {
+		return name
+	}
+	if err := s.Auth.Pool.QueryRow(ctx,
+		`SELECT COALESCE(name, $1) FROM participants WHERE id=$1 AND company_id=$2`, id, companyID).Scan(&name); err == nil && name != "" {
+		return name
+	}
+	return id
 }

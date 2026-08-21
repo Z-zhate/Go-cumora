@@ -61,6 +61,10 @@ func main() {
 	go workers.StartEmailGC(ctx, pool, 30*time.Minute)
 	go workers.StartTrialSweep(ctx, pool, time.Hour)
 	go workers.StartStaleAgentRunSweep(ctx, pool, 5*time.Minute, 30*time.Minute)
+	// Calendar dispatcher (calendar.ts startCalendarScheduler): scans
+	// active events every minute, fires agent_task prompts into the
+	// target conversation, and stamps the dispatch history.
+	go workers.StartCalendarDispatcher(ctx, pool, rdb, time.Minute)
 
 	store := &agent.Store{Pool: pool}
 	ledger := &agent.Ledger{Pool: pool}

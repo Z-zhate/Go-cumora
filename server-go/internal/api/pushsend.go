@@ -10,7 +10,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -84,9 +86,45 @@ func SendPush(ctx context.Context, pool *pgxpool.Pool, sender PushSender, userID
 // fetchOGPreview GETs the URL (http/https only, 5s timeout, 256KiB cap)
 // and extracts title + meta description for the /og endpoint. Fail-
 // open: any error returns a generic fallback so the gateway never 500s.
+//
+// SSRF guard (og.ts parity): scheme must be http(s), the hostname is
+// resolved and every resulting IP is checked against private / loopback /
+// link-local ranges BEFORE the request fires. This blocks metadata
+// endpoints (169.254.169.254), localhost, and hostname-literal rebinding
+// where the DNS answer is a private address that didn't show in the name.
+func ogURLAllowed(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	host := u.Hostname()
+	if host == "" {
+		return false
+	}
+	ips, err := net.LookupIP(host)
+	if err != nil || len(ips) == 0 {
+		return false
+	}
+	for _, ip := range ips {
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+			ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
+			return false
+		}
+	}
+	return true
+}
+
+// ogAllow is the SSRF gate; a var so tests can bypass it when serving
+// fixtures from httptest (which always binds loopback). Production
+// uses ogURLAllowed.
+var ogAllow = ogURLAllowed
+
 func fetchOGPreview(ctx context.Context, rawURL string) map[string]any {
 	fallback := map[string]any{"title": "", "description": ""}
 	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
+		return fallback
+	}
+	if !ogAllow(rawURL) {
 		return fallback
 	}
 	client := &http.Client{Timeout: 5 * time.Second}

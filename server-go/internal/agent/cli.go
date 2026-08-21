@@ -107,9 +107,22 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 		}
 	}
 
-	// Hold token: --send-anyway only armed by a prior HELD.
-	_, hadToken := r.ConsumeHold(ctx, me, "reply:"+convoID)
-	sendAnywayArmed := flags.SendAnyway && hadToken
+	// Hold token: --send-anyway only armed by a prior HELD. The token
+	// acknowledges the room AS SHOWN in that HELD envelope — up to peer
+	// seq heldUpToSeq. If the room has moved past it, the acknowledgement
+	// is VOID: the flag must never skip the gates for messages the agent
+	// has NOT been shown (cli.ts:1666 counting-game guard — a preemptive
+	// --send-anyway must not ship a stale reply past newer peers).
+	heldUpToSeq, hadToken := r.ConsumeHold(ctx, me, "reply:"+convoID)
+	sendAnywayArmed := false
+	if flags.SendAnyway && hadToken && heldUpToSeq > 0 {
+		newer, err := s.PeerMessagesAfter(ctx, convoID, me, heldUpToSeq, 1)
+		if err == nil && len(newer) == 0 {
+			sendAnywayArmed = true
+		} else if err != nil {
+			return nil, err
+		}
+	}
 
 	// Quote target must be in the same conversation (cli.ts:1522 cross-convo
 	// guard — a quote is a leak into another convo's content otherwise).

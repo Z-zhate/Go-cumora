@@ -353,3 +353,39 @@ func TestReplyQuoteCrossConvoRejected(t *testing.T) {
 		t.Fatalf("unexpected hold reason: %q", res.HeldReason)
 	}
 }
+
+// TestReplySendAnywayVoidAfterNewerPeer: a HELD token armed for
+// heldUpToSeq is VOID once the room moves past it — --send-anyway must
+// NOT skip the gates (cli.ts:1666 counting-game guard).
+func TestReplySendAnywayVoidAfterNewerPeer(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, humanID, convoID := seedReplyFixture(t, s.Pool, ctx)
+
+	// Arm a hold at peer seq 1 (the seeded hello) plus a matching seen
+	// cursor so gate ① has a baseline to compare against.
+	r.RecordHold(ctx, agentID, "reply:"+convoID, 1)
+	r.RecordSeen(ctx, agentID, convoID, 1)
+
+	// Room moves past it: human posts seq 2.
+	if _, err := s.SendMessage(ctx, convoID, humanID, "newer peer message"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Preemptive --send-anyway: the stale token must be void → gates
+	// still apply. Gate ① fires (agent has not been shown seq 2), so
+	// the reply is HELD, not posted.
+	res, err := Reply(ctx, s, r, agentID, convoID, "stale reply", ReplyFlags{SendAnyway: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 2 || res.Seq != 0 {
+		t.Fatalf("void token must still HOLD: %+v", res)
+	}
+	if !strings.Contains(res.HeldReason, "not been shown") {
+		t.Fatalf("expected gate-① hold reason, got %q", res.HeldReason)
+	}
+	// The voided run re-arms a fresh hold at the newer max seq.
+	if seq := r.GetSeen(ctx, agentID, convoID); seq != 2 {
+		t.Fatalf("seen cursor after hold = %d, want 2", seq)
+	}
+}

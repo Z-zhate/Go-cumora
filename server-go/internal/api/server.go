@@ -986,6 +986,13 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		s.handleSetTopic(w, r, parts[0])
 		return
 	}
+	// GET /conversations/:id/messages/:rootId/replies — the thread under
+	// one root message (router.ts:3959).
+	if len(parts) == 4 && parts[1] == "messages" && strings.HasSuffix(parts[3], "/replies") && r.Method == http.MethodGet {
+		rootID := strings.TrimSuffix(parts[3], "/replies")
+		s.handleMessageReplies(w, r, parts[0], rootID)
+		return
+	}
 	if len(parts) < 2 || parts[1] != "messages" {
 		writeErr(w, 404, "not found")
 		return
@@ -1142,4 +1149,56 @@ func shortID() string {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
+}
+
+
+// handleMessageReplies serves GET /conversations/:id/messages/:rootId/replies
+// (same membership bar as the parent /messages handler — replies live in
+// the same thread).
+func (s *Server) handleMessageReplies(w http.ResponseWriter, r *http.Request, convoID, rootID string) {
+	userID := r.Context().Value(userKey).(string)
+	companyID := r.Header.Get("x-company-id")
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	if s.Messages == nil {
+		writeErr(w, 500, "messages not configured")
+		return
+	}
+	var members []string
+	if err := s.Agent.Pool.QueryRow(r.Context(),
+		`SELECT members FROM conversations WHERE id = $1 AND company_id = $2`,
+		convoID, companyID).Scan(&members); err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
+	inMembers := false
+	for _, m := range members {
+		if m == userID {
+			inMembers = true
+			break
+		}
+	}
+	if !inMembers {
+		writeErr(w, 404, "not found")
+		return
+	}
+	limit := 80
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		var n int
+		if _, err := fmt.Sscanf(raw, "%d", &n); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	rows, err := s.Messages.ListReplies(r.Context(), convoID, companyID, rootID, limit)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, rows)
 }

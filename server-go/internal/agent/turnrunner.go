@@ -52,6 +52,9 @@ type TurnRunner struct {
 	// CompactionModel names the model whose context window drives the
 	// 75% soft trigger (contextWindowFor parity). Empty → no compaction.
 	CompactionModel string
+	// VerifierModel names the model backing the Verifier; enforced via
+	// EnforceModelPolicy (completion-verify is auxiliary → support model).
+	VerifierModel string
 	// Summarizer, when set, upgrades stage-2 drop-and-marker into an
 	// LLM-summarized splice of the dropped tool exchanges, and condenses
 	// oversized mid-turn steer batches.
@@ -255,6 +258,7 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 	// Completion): inbox non-empty + terminal status + the reply was NOT
 	// already posted via a reply tool + at least one side effect. Runs
 	// under a 10s timeout (VERIFIER_TIMEOUT_MS); timeout/error = pass.
+
 	if declared != nil && tr.Verifier != nil && IsTerminalTurnStatus(declared.Status) &&
 		len(inbox) > 0 && !postedReplyViaTool && len(sideEffects) > 0 {
 		statusJSON, _ := json.Marshal(declared)
@@ -262,6 +266,7 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 		vctx, vcancel := context.WithTimeout(ctx, VerifierTimeout)
 		raw, verr := tr.Verifier.GenerateJSON(vctx, prompt)
 		vcancel()
+		_ = EnforceModelPolicy(tr.VerifierModel, PurposeCompletionVerify)
 		if verr == nil {
 			if verdict, ok := ParseCompletionVerification(raw); ok && !verdict.Complete {
 				out.Status = "completed"

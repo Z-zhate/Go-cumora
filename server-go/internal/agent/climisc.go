@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -703,4 +704,397 @@ func postMembershipSystemMsgCLI(ctx context.Context, pool *pgxpool.Pool, company
 		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id)
 		VALUES ($1,$2,$3,'system',$4,$5,$6)`,
 		msgID, convoID, authorID, text, seq, companyID)
+}
+
+// cliFollow handles `follow <conversation_id>` — unmute (cmdFollow
+// parity: deletes the conversation_mutes row; a no-op when not muted).
+func cliFollow(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	id := first(args)
+	if id == "" {
+		return CliResult{Text: "usage: follow <conversation_id>", ExitCode: 1}, nil
+	}
+	tag, err := env.Store.Pool.Exec(ctx, `
+		DELETE FROM conversation_mutes mu USING conversations c
+		 WHERE mu.user_id=$1 AND mu.conversation_id=$2
+		   AND c.id = mu.conversation_id AND c.company_id=$3`,
+		env.AgentID, id, env.CompanyID)
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	if tag.RowsAffected() > 0 {
+		return CliResult{Text: fmt.Sprintf("Following %s again. New messages will resume normal inbox delivery.", id), ExitCode: 0, Ok: true}, nil
+	}
+	return CliResult{Text: fmt.Sprintf("%s was not muted; normal delivery is already active.", id), ExitCode: 0, Ok: true}, nil
+}
+
+// cliConveningInfo handles `convening <conversation_id>` — the
+// right-pane Why-this-group payload (cmdConvening parity).
+func cliConveningInfo(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	id := first(args)
+	if id == "" {
+		return CliResult{Text: "usage: convening <conversation_id>", ExitCode: 1}, nil
+	}
+	var pulledBy, headline, subhead string
+	var whoAndWhy json.RawMessage
+	var status string
+	err := env.Store.Pool.QueryRow(ctx, `
+		SELECT pulled_by_id, headline_lead, subhead, who_and_why, status
+		  FROM convening_info WHERE conversation_id=$1`, id).Scan(
+		&pulledBy, &headline, &subhead, &whoAndWhy, &status)
+	if err != nil {
+		return CliResult{Text: "no convening info for " + id, ExitCode: 1}, nil
+	}
+	out, _ := json.MarshalIndent(map[string]any{
+		"pulledBy": pulledBy, "headline": headline,
+		"subhead": subhead, "whoAndWhy": whoAndWhy, "status": status,
+	}, "", "  ")
+	return CliResult{Text: string(out), ExitCode: 0, Ok: true}, nil
+}
+
+// cliAvatarShow handles `avatar show <participant_id>` — the portrait URL.
+func cliAvatarShow(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	op := first(args)
+	target := second(args)
+	if op == "" || (op != "show" && op != "regen" && op != "set") {
+		return CliResult{Text: "usage:\n  avatar show <participant_id>\n  avatar regen [--as <id>]\n  avatar set <image_url> [--as <id>]", ExitCode: 1}, nil
+	}
+	switch op {
+	case "show":
+		if target == "" {
+			return CliResult{Text: "usage: avatar show <participant_id>", ExitCode: 1}, nil
+		}
+		var url *string
+		if err := env.Store.Pool.QueryRow(ctx,
+			`SELECT avatar_url FROM participants WHERE id=$1 AND company_id=$2`, target, env.CompanyID).Scan(&url); err != nil {
+			return CliResult{Text: "unknown participant: " + target, ExitCode: 1}, nil
+		}
+		if url == nil || *url == "" {
+			return CliResult{Text: "(no avatar set)", ExitCode: 0, Ok: true}, nil
+		}
+		return CliResult{Text: *url, ExitCode: 0, Ok: true}, nil
+	case "set":
+		urlArg := second(args)
+		if urlArg == "" {
+			return CliResult{Text: "usage: avatar set <image_url>", ExitCode: 1}, nil
+		}
+		if _, err := env.Store.Pool.Exec(ctx,
+			`UPDATE participants SET avatar_url=$3 WHERE id=$1 AND company_id=$2`,
+			env.AgentID, env.CompanyID, urlArg); err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		return CliResult{Text: "avatar set", ExitCode: 0, Ok: true}, nil
+	default: // regen — image generation is not configured on this tier.
+		return CliResult{Text: "avatar generation not configured on this host", ExitCode: 1}, nil
+	}
+}
+
+// cliShip handles `ship [list | show <feature_id>]` — the shipping board
+// summary read from shipping_features + shipping_verifications.
+func cliShip(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	op := first(args)
+	if op == "" || op == "list" {
+		rows, err := env.Store.Pool.Query(ctx, `
+			SELECT f.id, f.title, f.status,
+			       (SELECT COUNT(*) FROM shipping_verifications v WHERE v.feature_id=f.id AND v.required)::int,
+			       (SELECT COUNT(*) FROM shipping_verifications v WHERE v.feature_id=f.id AND v.required AND v.status='passed')::int
+			  FROM shipping_features f
+			 WHERE f.company_id=$1
+			 ORDER BY CASE f.status WHEN 'shipping' THEN 0 WHEN 'building' THEN 1 ELSE 2 END, f.updated_at DESC
+			 LIMIT 30`, env.CompanyID)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		defer rows.Close()
+		var b strings.Builder
+		n := 0
+		for rows.Next() {
+			var id, title, status string
+			var req, passed int
+			if err := rows.Scan(&id, &title, &status, &req, &passed); err == nil {
+				fmt.Fprintf(&b, "  %-20s %-10s %d/%d squares  %s\n", id[:min(20, len(id))], status, passed, req, title)
+				n++
+			}
+		}
+		if n == 0 {
+			return CliResult{Text: "(no shipping features)", ExitCode: 0, Ok: true}, nil
+		}
+		return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	}
+	if op == "show" {
+		featID := second(args)
+		if featID == "" {
+			return CliResult{Text: "usage: ship show <feature_id>", ExitCode: 1}, nil
+		}
+			var title, status string
+		if err := env.Store.Pool.QueryRow(ctx,
+			`SELECT title, status FROM shipping_features WHERE id=$1 AND company_id=$2`, featID, env.CompanyID).Scan(&title, &status); err != nil {
+			return CliResult{Text: "unknown feature: " + featID, ExitCode: 1}, nil
+		}
+		return CliResult{Text: fmt.Sprintf("%s (%s): %s", featID, status, title), ExitCode: 0, Ok: true}, nil
+	}
+	return CliResult{Text: "usage: ship [list|show <id>]", ExitCode: 1}, nil
+}
+
+// cliTasks handles `tasks [list]`, `tasks add "<title>"`, `tasks done|drop <id>`
+// — the agent's personal task list (agent_tasks).
+func cliTasks(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	op := first(args)
+	switch op {
+	case "", "list":
+		status := flagValue(args, "--status")
+		where := `agent_id=$1`
+		qargs := []any{env.AgentID}
+		if status != "" {
+			qargs = append(qargs, status)
+			where += fmt.Sprintf(" AND status=$%d", len(qargs))
+		}
+		rows, err := env.Store.Pool.Query(ctx,
+			`SELECT id, title, status FROM agent_tasks WHERE `+where+` ORDER BY status ASC, updated_at DESC LIMIT 50`, qargs...)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		defer rows.Close()
+		var b strings.Builder
+		n := 0
+		for rows.Next() {
+			var id, title, st string
+			if err := rows.Scan(&id, &title, &st); err == nil {
+				fmt.Fprintf(&b, "  [%s] %s  %s\n", st, id, title)
+				n++
+			}
+		}
+		if n == 0 {
+			return CliResult{Text: "(no tasks)", ExitCode: 0, Ok: true}, nil
+		}
+		return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	case "add":
+		title := strings.Join(args[1:], " ")
+		if title == "" {
+			return CliResult{Text: `usage: tasks add "<title>"`, ExitCode: 1}, nil
+		}
+		id := "task-" + shortID()
+		if _, err := env.Store.Pool.Exec(ctx,
+			`INSERT INTO agent_tasks (id, agent_id, title) VALUES ($1,$2,$3)`,
+			id, env.AgentID, title[:min200(title)]); err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		return CliResult{Text: "added task " + id, ExitCode: 0, Ok: true}, nil
+	case "done", "drop":
+		id := second(args)
+		if id == "" {
+			return CliResult{Text: "usage: tasks " + op + " <task_id>", ExitCode: 1}, nil
+		}
+		st := map[string]string{"done": "done", "drop": "dropped"}[op]
+		tag, err := env.Store.Pool.Exec(ctx,
+			`UPDATE agent_tasks SET status=$3, updated_at=NOW() WHERE id=$1 AND agent_id=$2`,
+			id, env.AgentID, st)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		if tag.RowsAffected() == 0 {
+			return CliResult{Text: "unknown task: " + id, ExitCode: 1}, nil
+		}
+		return CliResult{Text: op + " " + id, ExitCode: 0, Ok: true}, nil
+	default:
+		return CliResult{Text: "usage: tasks [list|add \"<title>\"|done <id>|drop <id>]", ExitCode: 1}, nil
+	}
+}
+
+// cliTopWhoami handles top-level `whoami` — the identity card
+// (cmdWhoami parity; email whoami lives under `email whoami`).
+func cliTopWhoami(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	var id, kind, name, status string
+	var role *string
+	var bio *string
+	err := env.Store.Pool.QueryRow(ctx, `
+		SELECT id, kind, name, COALESCE(role,''), status, COALESCE(bio,'')
+		  FROM participants WHERE id=$1 AND company_id=$2`, env.AgentID, env.CompanyID).Scan(
+		&id, &kind, &name, &role, &status, &bio)
+	if err != nil {
+		return CliResult{Text: "unknown agent " + env.AgentID, ExitCode: 1}, nil
+	}
+	out, _ := json.MarshalIndent(map[string]any{
+		"id": id, "kind": kind, "name": name,
+		"role": role, "status": status, "bio": bio,
+		"companyId": env.CompanyID,
+	}, "", "  ")
+	return CliResult{Text: string(out), ExitCode: 0, Ok: true}, nil
+}
+
+// cliReact handles `react <message_id> <emoji>` — toggles a reaction via
+// the same store path POST /messages/:id/reactions uses.
+func cliReact(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	messageID := first(args)
+	emoji := second(args)
+	if messageID == "" || emoji == "" {
+		return CliResult{Text: "usage: react <message_id> <emoji>", ExitCode: 1}, nil
+	}
+	// Same membership gate + toggle semantics as ReactionStore.Toggle.
+	var members []string
+	err := env.Store.Pool.QueryRow(ctx, `
+		SELECT c.members FROM messages m
+		  JOIN conversations c ON c.id = m.conversation_id
+		 WHERE m.id=$1 AND c.company_id=$2 LIMIT 1`, messageID, env.CompanyID).Scan(&members)
+	if err != nil {
+		return CliResult{Text: "message not found", ExitCode: 1}, nil
+	}
+	if !containsStr(members, env.AgentID) {
+		return CliResult{Text: "message not found", ExitCode: 1}, nil
+	}
+	var existing int
+	if err := env.Store.Pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM message_reactions
+		 WHERE message_id=$1 AND user_id=$2 AND emoji=$3`,
+		messageID, env.AgentID, emoji).Scan(&existing); err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	action := "added"
+	if existing > 0 {
+		if _, err := env.Store.Pool.Exec(ctx,
+			`DELETE FROM message_reactions WHERE message_id=$1 AND user_id=$2 AND emoji=$3`,
+			messageID, env.AgentID, emoji); err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		action = "removed"
+	} else {
+		if _, err := env.Store.Pool.Exec(ctx,
+			`INSERT INTO message_reactions (message_id, user_id, emoji) VALUES ($1,$2,$3)`,
+			messageID, env.AgentID, emoji); err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+	}
+	return CliResult{Text: fmt.Sprintf("%s %s on %s", action, emoji, messageID), ExitCode: 0, Ok: true}, nil
+}
+
+// PullGroupCooldownHours mirrors scanner_helper.ts PULL_COOLDOWN_HOURS.
+const PullGroupCooldownHours = 6
+
+// cliPullGroup handles `pull-group "<title>" --members a,b,c --reason "..."
+// --say "..."` (tPullGroup + startPulledGroup parity): creates a
+// kind='group' conversation tagged 'fresh-pulled', enforces the 6h
+// human-interrupting cooldown, seeds the convening_info panel row,
+// posts the opening message, and publishes group.pulled + message.new.
+func cliPullGroup(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	title := first(args)
+	membersFlag := flagValue(args, "--members")
+	reason := flagValue(args, "--reason")
+	opening := flagValue(args, "--say")
+	if title == "" {
+		return CliResult{Text: `usage: pull-group "<title>" --members a,b,c --reason "..." --say "..."`, ExitCode: 1}, nil
+	}
+	members := splitCSV(membersFlag)
+	if len(members) == 0 {
+		return CliResult{Text: "pull-group requires --members a,b,c", ExitCode: 1}, nil
+	}
+	if reason == "" || opening == "" {
+		return CliResult{Text: `pull-group requires --reason "..." and --say "..."`, ExitCode: 1}, nil
+	}
+	if !containsStr(members, env.AgentID) {
+		members = append(members, env.AgentID)
+	}
+
+	// Does this pull interrupt any human?
+	var hasHuman bool
+	if err := env.Store.Pool.QueryRow(ctx, `
+		SELECT EXISTS (
+		  SELECT 1 FROM participants p
+		   WHERE p.id = ANY($1::text[]) AND p.kind <> 'agent'
+		) AS has_human`, members).Scan(&hasHuman); err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+
+	// Restraint: per-agent cooldown only for human-interrupting pulls.
+	if hasHuman {
+		var id, ctitle string
+		var at interface{}
+		err := env.Store.Pool.QueryRow(ctx, `
+			SELECT c.id, c.title, c.created_at
+			  FROM conversations c
+			 WHERE c.kind='group'
+			   AND c.pulled_by ->> 'agentId' = $1
+			   AND c.created_at > NOW() - ($2 || ' hours')::interval
+			   AND EXISTS (
+			     SELECT 1 FROM jsonb_array_elements_text(c.members) m
+			       LEFT JOIN participants p ON p.id = m AND p.company_id = c.company_id
+			      WHERE p.kind <> 'agent'
+			   )
+			 ORDER BY c.created_at DESC LIMIT 1`,
+			env.AgentID, fmt.Sprint(PullGroupCooldownHours)).Scan(&id, &ctitle, &at)
+		if err == nil {
+			return CliResult{Text: fmt.Sprintf(
+				"pull-group rate-limited: you (%s) already pulled %q recently (id: %s). Cooldown is %dh for pulls that include a human. Send a message in that group, or @mention people in an existing conversation, instead of pulling a fresh one. (If you'd like a peer-only thread, pull a group with agent members only — those bypass the cooldown.)",
+				env.AgentID, ctitle, id, PullGroupCooldownHours), ExitCode: 1}, nil
+		}
+	}
+
+	convoID := "pulled-" + shortID()[:8]
+	pulledByJSON, _ := json.Marshal(map[string]any{
+		"agentId": env.AgentID, "at": time.Now().UTC().Format(time.RFC3339), "reason": reason,
+	})
+	if _, err := env.Store.Pool.Exec(ctx, `
+		INSERT INTO conversations (id, kind, title, subtitle, members, pinned, tag, pulled_by, company_id)
+		VALUES ($1,'group',$2,$3,$4::jsonb,FALSE,'fresh-pulled',$5::jsonb,$6)`,
+		convoID, title[:min200(title)],
+		fmt.Sprintf("cross-project · %d", len(members)),
+		members, string(pulledByJSON), env.CompanyID); err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	if _, err := env.Store.Pool.Exec(ctx,
+		`INSERT INTO conversation_counters (conversation_id, next_sequence) VALUES ($1, 2)`, convoID); err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	// convening_info row for the Why-this-group right pane.
+	whoAndWhy, _ := json.Marshal(func() []map[string]any {
+		out := make([]map[string]any, 0, len(members))
+		for _, m := range members {
+			out = append(out, map[string]any{"pid": m, "reason": ""})
+		}
+		return out
+	}())
+	evidence, _ := json.Marshal([]string{opening[:min(200, len(opening))]})
+	asks, _ := json.Marshal([]string{})
+	trigger, _ := json.Marshal(map[string]any{"kind": "agent_pull", "reason": reason})
+	if _, err := env.Store.Pool.Exec(ctx, `
+		INSERT INTO convening_info
+		  (conversation_id, pulled_by_id, headline_lead, headline_tail, subhead,
+		   who_and_why, evidence, asks, trigger, reasoning)
+		VALUES ($1,$2,$3,'',$4,$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb,'[]'::jsonb)`,
+		convoID, env.AgentID, title[:min200(title)], reason,
+		string(whoAndWhy), string(evidence), string(asks), string(trigger)); err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+
+	// Opening message authored by the instigator.
+	var seq int64
+	if err := env.Store.Pool.QueryRow(ctx, `
+		INSERT INTO conversation_counters (conversation_id, next_sequence)
+		VALUES ($1, 2)
+		ON CONFLICT (conversation_id) DO UPDATE SET next_sequence = conversation_counters.next_sequence + 1
+		RETURNING next_sequence - 1`, convoID).Scan(&seq); err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	msgID := "m-" + shortID()
+	if _, err := env.Store.Pool.Exec(ctx, `
+		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id)
+		VALUES ($1,$2,$3,'text',$4,$5,$6)`,
+		msgID, convoID, env.AgentID, opening, seq, env.CompanyID); err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+
+	// Publish group.pulled then message.new so the scheduler wakes every member.
+	gp, _ := json.Marshal(map[string]any{
+		"type": "group.pulled", "companyId": env.CompanyID,
+		"conversationId": convoID, "title": title, "actorId": env.AgentID,
+	})
+	_ = env.Redis.Publish(ctx, "cumora:group.pulled", string(gp))
+	mn, _ := json.Marshal(map[string]any{
+		"type": "message.new", "companyId": env.CompanyID, "conversationId": convoID,
+		"message": map[string]any{
+			"id": msgID, "conversationId": convoID, "authorId": env.AgentID,
+			"kind": "text", "body": opening, "sequence": seq,
+		},
+	})
+	_ = env.Redis.Publish(ctx, "cumora:msg.new", string(mn))
+
+	return CliResult{Text: fmt.Sprintf("pulled %s into %s (members: %s)", title, convoID, strings.Join(members, ",")), ExitCode: 0, Ok: true}, nil
 }

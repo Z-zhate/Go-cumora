@@ -7,6 +7,7 @@ package api
 
 import (
 	"context"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/metrics"
 	"net/http"
 	"time"
 )
@@ -54,7 +55,7 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte("# cumora metrics (go)\n"))
+	_, _ = w.Write([]byte(metrics.Render()))
 }
 
 func envMetricsToken() string {

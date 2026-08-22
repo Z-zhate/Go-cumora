@@ -114,3 +114,91 @@ func TestLowFrequencyCLICommands(t *testing.T) {
 		}
 	}
 }
+
+func TestPullGroupAndShipTasks(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	human := "human-" + shortID()
+	if _, err := s.Pool.Exec(ctx,
+		`INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status) VALUES ($1,$2,'human','H','H','#00f','avail')`,
+		human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	env := &CliEnv{Store: s, Redis: r, AgentID: agentID, CompanyID: companyID}
+
+	fresh := "fresh-" + shortID()
+	if _, err := s.Pool.Exec(ctx,
+		`INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status) VALUES ($1,$2,'agent','Fresh','F','#0f0','avail')`,
+		fresh, companyID); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := cliPullGroup(ctx, env, []string{
+		"triage huddle", "--members", fresh + "," + human,
+		"--reason", "flaky tests", "--say", "let's triage the flaky tests now",
+	})
+	if err != nil || res.ExitCode != 0 || !strings.Contains(res.Text, "pulled") {
+		t.Fatalf("pull-group: %v %q", err, res.Text)
+	}
+	var convoID string
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT id FROM conversations WHERE tag='fresh-pulled' AND company_id=$1 ORDER BY created_at DESC LIMIT 1`,
+		companyID).Scan(&convoID); err != nil {
+		t.Fatal(err)
+	}
+	// Convening info row exists.
+	if res, err := cliConveningInfo(ctx, env, []string{convoID}); err != nil || !strings.Contains(res.Text, "flaky tests") {
+		t.Fatalf("convening: %v %q", err, res.Text)
+	}
+	// Second human-including pull inside cooldown → refused.
+	res, err = cliPullGroup(ctx, env, []string{
+		"another huddle", "--members", fresh + "," + human,
+		"--reason", "again", "--say", "again",
+	})
+	if err == nil && res.ExitCode == 0 {
+		t.Fatalf("cooldown must refuse second pull: %+v", res)
+	}
+	if !strings.Contains(res.Text, "rate-limited") {
+		t.Fatalf("expected rate-limit text: %q", res.Text)
+	}
+
+	// tasks add/list/done.
+	if res, err := cliTasks(ctx, env, []string{"add", "write the report"}); err != nil || !strings.Contains(res.Text, "added task") {
+		t.Fatalf("tasks add: %v %q", err, res.Text)
+	}
+	var taskID string
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT id FROM agent_tasks WHERE agent_id=$1 LIMIT 1`, agentID).Scan(&taskID); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := cliTasks(ctx, env, []string{"list"})
+	if !strings.Contains(out.Text, "write the report") {
+		t.Fatalf("tasks list: %q", out.Text)
+	}
+	if res, err := cliTasks(ctx, env, []string{"done", taskID}); err != nil || !strings.Contains(res.Text, "done") {
+		t.Fatalf("tasks done: %v %q", err, res.Text)
+	}
+
+	// ship list (empty ok).
+	if _, err := cliShip(ctx, env, nil); err != nil {
+		t.Fatalf("ship: %v", err)
+	}
+
+	// follow on an unmuted convo is a no-op success.
+	if res, err := cliFollow(ctx, env, []string{convoID}); err != nil || !strings.Contains(res.Text, "not muted") {
+		t.Fatalf("follow: %v %q", err, res.Text)
+	}
+
+	// react toggles a reaction on the opening message.
+	var msgID string
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT id FROM messages WHERE conversation_id=$1 ORDER BY sequence ASC LIMIT 1`, convoID).Scan(&msgID); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := cliReact(ctx, env, []string{msgID, "👀"}); err != nil || !strings.Contains(res.Text, "added") {
+		t.Fatalf("react add: %v %q", err, res.Text)
+	}
+	if res, err := cliReact(ctx, env, []string{msgID, "👀"}); err != nil || !strings.Contains(res.Text, "removed") {
+		t.Fatalf("react remove: %v %q", err, res.Text)
+	}
+}

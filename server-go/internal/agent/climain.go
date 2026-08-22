@@ -120,6 +120,17 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 			// card add <board_id> "<title>" --column <col_id> [--description ...] [--assign ...]
 			return cliCardAdd(ctx, env, args)
 		}
+		if op == "unclaim" {
+			// card unclaim <card_id> — clears the assignee.
+			id := second(args)
+			if id == "" {
+				return CliResult{Text: "usage: card unclaim <card_id>", ExitCode: 1}, nil
+			}
+			if err := env.Store.CardAssign(ctx, env.CompanyID, id, "null"); err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return CliResult{Text: "unclaimed card " + id, ExitCode: 0, Ok: true}, nil
+		}
 		arg1, arg2 := second(args), third(args)
 		text, err := Card(ctx, env.Store, env.Redis, env.Sink, env.AgentID, env.CompanyID, op, arg1, arg2, false)
 		if err != nil {
@@ -189,10 +200,32 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		return cliStatusList(ctx, env, args)
 	case "search":
 		return cliSearch(ctx, env, args[1:])
+	case "follow":
+		return cliFollow(ctx, env, args)
+	case "convening":
+		return cliConveningInfo(ctx, env, args)
+	case "avatar":
+		return cliAvatarShow(ctx, env, args)
+	case "ship":
+		return cliShip(ctx, env, args)
+	case "tasks":
+		return cliTasks(ctx, env, args)
+	case "react":
+		return cliReact(ctx, env, args)
+	case "pull-group":
+		return cliPullGroup(ctx, env, args)
+	case "palette":
+		return CliResult{Text: "image generation not configured on this host", ExitCode: 1}, nil
 	case "email":
 		return cliEmail(ctx, env, args)
 	case "contacts":
 		return cliContacts(ctx, env, args)
+	case "whoami":
+		return cliTopWhoami(ctx, env, args)
+	case "ws":
+		// `ws` is the Node alias for workspace introspection over the CLI;
+		// in the Go tier it maps to the same workspace surface.
+		return cliWorkspace(ctx, env, args)
 	default:
 		log("unknown cumora subcommand %q", cmd)
 		return CliResult{Text: fmt.Sprintf("unknown cumora subcommand %q", cmd), ExitCode: 1}, nil

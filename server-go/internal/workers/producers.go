@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cuczhangyi/go-cumora/server-go/internal/metrics"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -98,9 +99,11 @@ func RunEmailRetryTickWithSender(ctx context.Context, pool *pgxpool.Pool, sender
 				return sent, claimed, err
 			}
 			sent++
+			metrics.Inc("email.retry.ok", nil)
 			continue
 		}
 		// Failure: schedule the next attempt (or terminal if past the cap).
+		metrics.Inc("email.retry.fail", nil)
 		var nextRetry any
 		if nextAttempts < len(emailBackoffSteps) {
 			nextRetry = time.Now().Add(emailBackoffSteps[nextAttempts])

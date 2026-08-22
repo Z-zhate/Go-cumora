@@ -137,3 +137,39 @@ func (s *MessageStore) List(ctx context.Context, convoID, companyID string, befo
 	}
 	return out, nil
 }
+
+// ListReplies returns the direct replies to one root message, ascending
+// (GET /conversations/:id/messages/:rootId/replies parity).
+func (s *MessageStore) ListReplies(ctx context.Context, convoID, companyID, rootID string, limit int) ([]MessageRow, error) {
+	if limit < 1 {
+		limit = 80
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT
+			m.id, m.conversation_id, m.author_id, m.kind, m.body, m.sequence,
+			m.tool, m.attachment, m.poll,
+			'[]'::jsonb AS poll_tallies,
+			m.quoted_message_id, m.created_at,
+			NULL::jsonb AS email
+		  FROM messages m
+		 WHERE m.conversation_id = $1 AND m.company_id = $2 AND m.quoted_message_id = $3
+		 ORDER BY m.sequence ASC LIMIT $4`, convoID, companyID, rootID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MessageRow{}
+	for rows.Next() {
+		var r MessageRow
+		if err := rows.Scan(&r.ID, &r.ConversationID, &r.AuthorID, &r.Kind, &r.Body,
+			&r.Sequence, &r.Tool, &r.Attachment, &r.Poll, &r.PollTallies,
+			&r.QuotedMessageID, &r.CreatedAt, &r.Email); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

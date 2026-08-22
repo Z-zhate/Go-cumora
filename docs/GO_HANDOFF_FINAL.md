@@ -12,6 +12,13 @@
 >
 > **仍缺**：Resend/APNs/FCM/WebPush/sub2api 真 provider（P1，需线上凭据）。
 >
+> **§8.7 修复批次 4 已落地**（`86886f1`，六轮复检后修复）：
+> - REST：GET /conversations/:id/messages/:rootId/replies 补齐。
+> - CLI 收尾：follow、convening、avatar show/set/regen、ship list/show、tasks add/list/done/drop、react、pull-group（6h 冷却 + convening_info + 双频道发布）、顶层 whoami、ws 别名、card unclaim —— §8.3 清单全部关闭。
+> - internal/metrics 计数器注册表 + /metrics 真实渲染 + email.retry.ok/fail 接线。
+> - model-policy.ts parity：EnforceModelPolicy 咽喉（real-task 白名单 + 辅助用途强制 support 模型），接入 turn runner verifier 调用点。
+> - promptconsts.go：AgentVoiceRules / GlanceYieldRules / SkypeEmoticonRules 从 Node 源逐字移植。
+>
 > **§8.7 修复批次 3 已落地**（`b96b9c0` + `2bdd70c` + `1ee2dd4`）：
 > - 调度器三件套 ✅ idle scheduler（agenda 分类器闭环 + classifier_error 回退）、background scanner（24h 群活动简报 + 指纹去重）、busy→steer SSE 事件线（WakeBusSink + STEER_ENABLED 开关 + 30/min 限速 + typing ack）——均已挂 main.go。
 > - turn 机制四项 ✅ LLM compaction（CJK-aware 估算 + 三阶段 + per-model 75%/95% 预算）、auto-relay 执行（声明目标校验 + postedReplyViaTool 抑制）、verifier 门控+10s 超时、steer 批量摘要（≤3 条 verbatim 带会话标签，>3 条 Summarizer 浓缩）。

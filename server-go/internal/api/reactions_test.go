@@ -31,10 +31,10 @@ func TestReactionToggle(t *testing.T) {
 	}
 
 	srv := &Server{
-		Auth:     &Store{Pool: pool},
-		Agent:    &agent.Store{Pool: pool},
+		Auth:      &Store{Pool: pool},
+		Agent:     &agent.Store{Pool: pool},
 		Reactions: &ReactionStore{Pool: pool, Redis: r},
-		Redis:    r,
+		Redis:     r,
 	}
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()

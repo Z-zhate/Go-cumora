@@ -32,6 +32,7 @@ func seedMemoryFixtureWithUsers(t *testing.T, s *Store, ctx context.Context) (ag
 func TestEmailWhoamiAndContacts(t *testing.T) {
 	s, r, ctx := testStack(t)
 	agentID, companyID, _ := seedMemoryFixtureWithUsers(t, s, ctx)
+	t.Setenv("EMAIL_DOMAIN", "cumora.invalid")
 	env := &CliEnv{Store: s, Redis: r, Sink: nil, AgentID: agentID, CompanyID: companyID}
 
 	res, err := cliEmail(ctx, env, []string{"whoami"})

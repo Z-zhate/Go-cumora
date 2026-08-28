@@ -103,4 +103,3 @@ func TestGlanceJSON(t *testing.T) {
 		t.Fatalf("seen = %d, want 3", got)
 	}
 }
-

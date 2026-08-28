@@ -46,7 +46,7 @@ func TestNextOccurrenceOnOrAfter(t *testing.T) {
 
 	// Weekly with byweekday: seed Monday, scan from Wednesday same week →
 	// next allowed weekday hit.
-	monday := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC) // Monday
+	monday := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC)                    // Monday
 	wr := &RecurrenceRule{Freq: "weekly", Interval: 1, ByWeekday: []int{1, 3}} // Mon+Wed
 	got = NextOccurrenceOnOrAfter(monday, wr, monday.Add(2*24*time.Hour))      // Wed 10:00
 	if got == nil || got.Weekday() != time.Wednesday {
@@ -146,4 +146,6 @@ func TestCalendarTickDispatchesDueEvent(t *testing.T) {
 	}
 }
 
-func fmtInt(n int64) string { return strings.TrimSpace(strings.ReplaceAll(time.Unix(0, n).Format("150405.000000000"), ".", "")) }
+func fmtInt(n int64) string {
+	return strings.TrimSpace(strings.ReplaceAll(time.Unix(0, n).Format("150405.000000000"), ".", ""))
+}

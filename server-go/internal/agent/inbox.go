@@ -31,23 +31,23 @@ type QuotedMessageSummary struct {
 
 // InboxRow is one unread message (wire shape parity with InboxRow).
 type InboxRow struct {
-	ID                string                 `json:"id"`
-	ConversationID    string                 `json:"conversation_id"`
-	CompanyID         *string                `json:"company_id"`
-	ConversationTitle string                 `json:"conversation_title"`
-	ConversationKind  string                 `json:"conversation_kind"`
-	ConversationTopic *string                `json:"conversation_topic"`
-	AuthorID          string                 `json:"author_id"`
-	AuthorKind        *string                `json:"author_kind"`
-	AuthorName        string                 `json:"author_name"`
-	Body              string                 `json:"body"`
-	Kind              string                 `json:"kind"`
-	Sequence          int64                  `json:"sequence"`
-	CreatedAt         time.Time              `json:"created_at"`
-	Attachment        json.RawMessage        `json:"attachment"`
-	QuotedMessageID   *string                `json:"quoted_message_id"`
-	Quoted            *QuotedMessageSummary  `json:"quoted"`
-	Poll              json.RawMessage        `json:"poll,omitempty"`
+	ID                string                `json:"id"`
+	ConversationID    string                `json:"conversation_id"`
+	CompanyID         *string               `json:"company_id"`
+	ConversationTitle string                `json:"conversation_title"`
+	ConversationKind  string                `json:"conversation_kind"`
+	ConversationTopic *string               `json:"conversation_topic"`
+	AuthorID          string                `json:"author_id"`
+	AuthorKind        *string               `json:"author_kind"`
+	AuthorName        string                `json:"author_name"`
+	Body              string                `json:"body"`
+	Kind              string                `json:"kind"`
+	Sequence          int64                 `json:"sequence"`
+	CreatedAt         time.Time             `json:"created_at"`
+	Attachment        json.RawMessage       `json:"attachment"`
+	QuotedMessageID   *string               `json:"quoted_message_id"`
+	Quoted            *QuotedMessageSummary `json:"quoted"`
+	Poll              json.RawMessage       `json:"poll,omitempty"`
 }
 
 // LoadAgentInbox returns the agent's unread messages (the loadInbox

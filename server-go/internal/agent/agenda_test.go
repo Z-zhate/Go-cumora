@@ -152,7 +152,6 @@ func TestLoadAgendaCardsAndEvents(t *testing.T) {
 		t.Fatalf("seed event: %v", err)
 	}
 
-
 	// Cross-tenant: a different company must see neither.
 
 	otherAgent, otherCompany, _, _ := seedStallFixture(t, s, ctx)

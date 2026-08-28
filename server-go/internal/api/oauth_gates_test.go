@@ -21,8 +21,6 @@ func oauthGatePool(t *testing.T) (*pgxpool.Pool, string) {
 	return pool, fmt.Sprintf("%d", time.Now().UnixNano())
 }
 
-
-
 func TestOAuthSuspendedGate(t *testing.T) {
 	pool, ns := oauthGatePool(t)
 	ctx := context.Background()

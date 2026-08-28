@@ -104,12 +104,15 @@ func TestConcurrentReplyZeroDuplicates(t *testing.T) {
 			t.Fatalf("sequence gap: msgs[%d] = %d, want %d", i, m.sequence, i+1)
 		}
 	}
-	// HELD envelopes must all be verbatim-duplicate rejections (the
-	// only gate that trips under identical-submit concurrency).
+	// Concurrent sends can legitimately trip gate ① after another agent
+	// advances the room while this agent's seen cursor is stale. It is a
+	// valid HELD outcome, not a duplicate or lost-message failure.
 	heldCount := 0
 	for h := range held {
 		heldCount++
-		if !strings.Contains(h, "verbatim duplicate") && !strings.Contains(h, "you already posted") {
+		if !strings.Contains(h, "verbatim duplicate") &&
+			!strings.Contains(h, "you already posted") &&
+			!strings.Contains(h, "you have not been shown newer messages") {
 			t.Fatalf("unexpected held reason: %s", h)
 		}
 	}

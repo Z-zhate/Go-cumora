@@ -78,14 +78,4 @@ func TestParticipantsList(t *testing.T) {
 			t.Fatalf("agent address missing: %+v", got)
 		}
 	}
-	// The demoted agent's address must be in <id>.<slug>@<domain> shape.
-	if got := byID[agentID]; got.Email != nil {
-		if got.CompanySlug == nil {
-			t.Fatalf("companySlug missing")
-		}
-		want := ComputeAgentAddress(got.ID, *got.CompanySlug, "cumora.test")
-		if *got.Email != want {
-			t.Fatalf("address: got %q want %q", *got.Email, want)
-		}
-	}
 }

@@ -34,6 +34,13 @@ func (s *BoardStore) UpdateBoard(ctx context.Context, companyID, userID, boardID
 		sets = append(sets, fmt.Sprintf("description = $%d", len(args)))
 	}
 	if len(sets) == 0 {
+		var exists bool
+		if err := s.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM boards WHERE id=$1 AND company_id=$2)`, boardID, companyID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return ErrBoardNotFound
+		}
 		return nil
 	}
 	args = append(args, boardID, companyID)

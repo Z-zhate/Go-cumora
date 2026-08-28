@@ -174,14 +174,8 @@ func Doc(ctx context.Context, s *Store, companyID string, asJSON bool) (string, 
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d document(s):\n\n", len(rows))
 	for _, d := range rows {
-		id := d.ID
-		if len(id) > 24 {
-			id = id[:24]
-		}
-		if len(id) < 24 {
-			id += strings.Repeat(" ", 24-len(id))
-		}
-		fmt.Fprintf(&b, "  %s %s\n", id, d.Title)
+		// Node pads to 24 but never truncates (cli.ts cmdDoc ls).
+		fmt.Fprintf(&b, "  %-24s %s\n", d.ID, d.Title)
 	}
-	return b.String(), nil
+	return strings.TrimSuffix(b.String(), "\n"), nil
 }

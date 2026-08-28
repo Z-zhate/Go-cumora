@@ -14,19 +14,22 @@ import (
 
 // MessageRow is one transcript message (API shape).
 type MessageRow struct {
-	ID               string          `json:"id"`
-	ConversationID   string          `json:"conversationId"`
-	AuthorID         string          `json:"authorId"`
-	Kind             string          `json:"kind"`
-	Body             string          `json:"body"`
-	Sequence         int64           `json:"sequence"`
-	Tool             json.RawMessage `json:"tool"`
-	Attachment       json.RawMessage `json:"attachment"`
-	Poll             json.RawMessage `json:"poll"`
-	PollTallies      []PollTallyRow  `json:"pollTallies"`
-	QuotedMessageID  *string         `json:"quotedMessageId"`
-	CreatedAt        time.Time       `json:"createdAt"`
-	Email            *EmailMsgRow    `json:"email"`
+	ID              string          `json:"id"`
+	ConversationID  string          `json:"conversationId"`
+	AuthorID        string          `json:"authorId"`
+	Kind            string          `json:"kind"`
+	Body            string          `json:"body"`
+	Sequence        int64           `json:"sequence"`
+	Tool            json.RawMessage `json:"tool"`
+	Attachment      json.RawMessage `json:"attachment"`
+	Poll            json.RawMessage `json:"poll"`
+	PollTallies     []PollTallyRow  `json:"pollTallies"`
+	QuotedMessageID *string         `json:"quotedMessageId"`
+	Quoted          json.RawMessage `json:"quoted"`
+	Reactions       []ReactionAgg   `json:"reactions"`
+	ReplyCount      int             `json:"replyCount"`
+	CreatedAt       time.Time       `json:"createdAt"`
+	Email           *EmailMsgRow    `json:"email"`
 }
 
 // PollTallyRow is one option's rollup in a message.
@@ -38,17 +41,17 @@ type PollTallyRow struct {
 
 // EmailMsgRow is the typed email payload for kind='email' rows.
 type EmailMsgRow struct {
-	Subject          string   `json:"subject"`
-	From             string   `json:"from"`
-	To               []string `json:"to"`
-	CC               []string `json:"cc"`
-	Direction        string   `json:"direction"`
-	TransportStatus  string   `json:"transportStatus"`
-	TransportError   *string  `json:"transportError"`
-	SMTPMessageID    *string  `json:"smtpMessageId"`
-	InReplyTo        *string  `json:"inReplyTo"`
-	HasHTML          bool     `json:"hasHtml"`
-	AutoSubmitted    bool     `json:"autoSubmitted"`
+	Subject         string   `json:"subject"`
+	From            string   `json:"from"`
+	To              []string `json:"to"`
+	CC              []string `json:"cc"`
+	Direction       string   `json:"direction"`
+	TransportStatus string   `json:"transportStatus"`
+	TransportError  *string  `json:"transportError"`
+	SMTPMessageID   *string  `json:"smtpMessageId"`
+	InReplyTo       *string  `json:"inReplyTo"`
+	HasHTML         bool     `json:"hasHtml"`
+	AutoSubmitted   bool     `json:"autoSubmitted"`
 }
 
 // MessageStore is the DB surface.
@@ -85,6 +88,12 @@ func (s *MessageStore) List(ctx context.Context, convoID, companyID string, befo
 			    ) pv
 			), '[]'::jsonb) AS poll_tallies,
 			m.quoted_message_id, m.created_at,
+			(SELECT jsonb_build_object('id', qm.id, 'authorId', qm.author_id, 'kind', qm.kind, 'body', LEFT(qm.body,240), 'sequence', qm.sequence)
+			   FROM messages qm WHERE qm.id=m.quoted_message_id AND qm.conversation_id=m.conversation_id) AS quoted,
+			COALESCE((SELECT jsonb_agg(jsonb_build_object('emoji', x.emoji, 'count', x.cnt, 'users', x.users))
+			   FROM (SELECT emoji, COUNT(*)::int AS cnt, array_agg(user_id ORDER BY user_id) AS users
+			           FROM message_reactions WHERE message_id=m.id GROUP BY emoji ORDER BY cnt DESC, emoji ASC) x), '[]'::jsonb) AS reactions,
+			(SELECT COUNT(*)::int FROM messages rm WHERE rm.quoted_message_id=m.id) AS reply_count,
 			(
 			  SELECT jsonb_build_object(
 			    'subject', em.subject, 'from', em.from_addr, 'to', em.to_addrs,
@@ -92,9 +101,7 @@ func (s *MessageStore) List(ctx context.Context, convoID, companyID string, befo
 			    'transportStatus', em.transport_status, 'transportError', em.transport_error,
 			    'smtpMessageId', em.smtp_message_id, 'inReplyTo', em.in_reply_to,
 			    'hasHtml', em.html IS NOT NULL, 'autoSubmitted', em.auto_submitted
-			  )
-			    FROM email_messages em
-			   WHERE em.message_id = m.id
+			  ) FROM email_messages em WHERE em.message_id = m.id
 			) AS email
 		  FROM messages m
 		 WHERE m.conversation_id = $1 AND m.company_id = $2`
@@ -112,17 +119,23 @@ func (s *MessageStore) List(ctx context.Context, convoID, companyID string, befo
 	}
 	defer rows.Close()
 	// The query fetches newest-first; flip to the ascending contract.
-	var out []MessageRow
+	out := []MessageRow{}
 	for rows.Next() {
 		var r MessageRow
-		var tallies json.RawMessage
-		var email json.RawMessage
+		var tallies, quoted, reactions, email json.RawMessage
 		if err := rows.Scan(&r.ID, &r.ConversationID, &r.AuthorID, &r.Kind, &r.Body, &r.Sequence,
-			&r.Tool, &r.Attachment, &r.Poll, &tallies, &r.QuotedMessageID, &r.CreatedAt, &email); err != nil {
+			&r.Tool, &r.Attachment, &r.Poll, &tallies, &r.QuotedMessageID, &r.CreatedAt,
+			&r.Quoted, &r.Reactions, &r.ReplyCount, &email); err != nil {
 			return nil, err
 		}
 		if len(tallies) > 0 && string(tallies) != "null" {
 			_ = json.Unmarshal(tallies, &r.PollTallies)
+		}
+		if len(quoted) > 0 && string(quoted) != "null" {
+			r.Quoted = append(json.RawMessage(nil), quoted...)
+		}
+		if len(reactions) > 0 && string(reactions) != "null" {
+			_ = json.Unmarshal(reactions, &r.Reactions)
 		}
 		if len(email) > 0 && string(email) != "null" {
 			_ = json.Unmarshal(email, &r.Email)

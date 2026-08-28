@@ -37,13 +37,8 @@ func (c *InProcRuntimeClient) LoadPersona(ctx context.Context, agentID string) (
 	if p == nil {
 		return nil, nil
 	}
-	return &Persona{
-		ID:        p.ID,
-		CompanyID: p.CompanyID,
-		Name:      p.Name,
-		Role:      p.Role,
-		Status:    p.Status,
-	}, nil
+	role := p.Role
+	return &Persona{ID: p.ID, CompanyID: p.CompanyID, Name: p.Name, Role: &role, Style: p.Style, Model: p.Model}, nil
 }
 
 func (c *InProcRuntimeClient) GetConversationCompanyID(ctx context.Context, convoID string) (string, error) {
@@ -97,25 +92,7 @@ func (c *InProcRuntimeClient) LoadMemory(ctx context.Context, agentID, queryText
 }
 
 func (c *InProcRuntimeClient) LoadContext(ctx context.Context, agentID string, convoIDs []string) ([]ContextRow, error) {
-	rows, err := c.Store.LoadAgentContext(ctx, convoIDs)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]ContextRow, 0, len(rows))
-	for _, r := range rows {
-		cr := ContextRow{ConversationID: r.ConversationID}
-		for _, m := range r.Messages {
-			cr.Messages = append(cr.Messages, ContextMessage{
-				ID:       m.ID,
-				Sequence: m.Sequence,
-				AuthorID: m.AuthorID,
-				Body:     m.Body,
-				Kind:     m.Kind,
-			})
-		}
-		out = append(out, cr)
-	}
-	return out, nil
+	return c.Store.LoadAgentContext(ctx, agentID, convoIDs)
 }
 
 func (c *InProcRuntimeClient) LoadClimate(ctx context.Context, agentID string) ([]ClimateRow, error) {

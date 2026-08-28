@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -16,8 +16,8 @@ import (
 
 // recordingSender captures sends.
 type recordingSender struct {
-	mu     sync.Mutex
-	sends  []string
+	mu    sync.Mutex
+	sends []string
 }
 
 func (r *recordingSender) Send(_ context.Context, platform, token string, p PushPayload) error {
@@ -37,7 +37,10 @@ func TestSendPushDeliversToEnabledDevices(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO users (id,email,display_name) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, userID, userID+"@p.test", "p"); err != nil {
 		t.Fatal(err)
 	}
-	for i, row := range []struct{ platform, token string; disabled any }{
+	for i, row := range []struct {
+		platform, token string
+		disabled        any
+	}{
 		{"ios", "tok-1", nil},
 		{"web", "tok-2", nil},
 		{"android", "tok-3", time.Now()},
@@ -58,13 +61,13 @@ func TestSendPushDeliversToEnabledDevices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 2 {
-		t.Fatalf("delivered = %d, want 2", n)
+	if n != 1 {
+		t.Fatalf("delivered = %d, want 1 enabled iOS device (Node skips web and disabled android)", n)
 	}
 	sender.mu.Lock()
 	defer sender.mu.Unlock()
-	if len(sender.sends) != 2 {
-		t.Fatalf("sends = %v", sender.sends)
+	if len(sender.sends) != 1 {
+		t.Fatalf("sends = %v, want one enabled iOS delivery", sender.sends)
 	}
 	var lastSeen *time.Time
 	if err := pool.QueryRow(ctx, `SELECT last_seen_at FROM push_devices WHERE token=$1`, "tok-1").Scan(&lastSeen); err != nil {

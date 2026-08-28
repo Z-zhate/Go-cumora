@@ -155,7 +155,9 @@ func TestWSResetOnBootDemotesStaleAvail(t *testing.T) {
 		agentID, companyID); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM participants WHERE id=$1 AND company_id=$2`, agentID, companyID) })
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM participants WHERE id=$1 AND company_id=$2`, agentID, companyID)
+	})
 	if _, err := store.ResetOnBoot(context.Background()); err != nil {
 		t.Fatal(err)
 	}

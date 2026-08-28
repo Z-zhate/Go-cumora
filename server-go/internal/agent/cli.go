@@ -32,14 +32,10 @@ type ReplyFlags struct {
 
 // ReplyResult is the outcome: either posted (Seq) or held/blocked.
 type ReplyResult struct {
-	Seq int64 // posted sequence; 0 when held/blocked
-	// ExitCode mirrors the cumora CLI contract: 1 = error (monologue
-	// gate), 2 = HELD (dedup gates), 0 = ok.
-	ExitCode int
-	// HeldReason is non-empty when the reply was held/blocked.
-	HeldReason string
-	// HeldUpToSeq is the peer seq the HELD envelope showed (arms the
-	// hold token for a considered --send-anyway re-run).
+	Seq         int64
+	MessageID   string
+	ExitCode    int
+	HeldReason  string
 	HeldUpToSeq int64
 }
 
@@ -158,8 +154,8 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 				r.RecordSeen(ctx, me, convoID, lastPeer.Sequence)
 				r.RecordHold(ctx, me, "reply:"+convoID, lastPeer.Sequence)
 				return heldResult(fmt.Sprintf("verbatim duplicate of the immediately-prior peer post (seq=%d)", lastPeer.Sequence), lastPeer.Sequence), nil
+			}
 		}
-	}
 	}
 	// Gate ③ (authoritative, atomic): sequence claim + in-tx verbatim
 	// re-check. --send-anyway / --continue never bypass it.
@@ -180,7 +176,9 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 	r.RecordSeen(ctx, me, convoID, seq)
 	r.ClearHold(ctx, me, "reply:"+convoID)
 	r.ClearComposeAnchor(ctx, me, convoID)
-	return &ReplyResult{Seq: seq}, nil
+	var messageID string
+	_ = s.Pool.QueryRow(ctx, `SELECT id FROM messages WHERE conversation_id=$1 AND author_id=$2 AND sequence=$3 LIMIT 1`, convoID, me, seq).Scan(&messageID)
+	return &ReplyResult{Seq: seq, MessageID: messageID}, nil
 }
 func heldResult(reason string, upToSeq int64) *ReplyResult {
 	return &ReplyResult{ExitCode: 2, HeldReason: reason, HeldUpToSeq: upToSeq}

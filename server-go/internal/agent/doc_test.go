@@ -118,19 +118,16 @@ func TestDocInFlightClaim(t *testing.T) {
 	}
 }
 
-
-
-
 func TestDocReadAppendPrependReplaceRenameDelete(t *testing.T) {
 	s, r, ctx := testStack(t)
 	agentID, companyID := seedMemoryFixture(t, s, ctx)
 	env := &CliEnv{Store: s, Redis: r, DocRooms: document.NewManager(s.Pool), AgentID: agentID, CompanyID: companyID}
 
-	res, err := cliDoc(ctx, env, []string{"create", "My Doc", "first body"})
+	res, err := cliDoc(ctx, env, []string{"create", "My Doc", "--body", "first body"})
 	if err != nil || res.ExitCode != 0 {
 		t.Fatalf("create: %v %+v", err, res)
 	}
-	docID := strings.TrimSpace(strings.TrimPrefix(res.Text, "created "))
+	docID := strings.TrimSpace(strings.SplitN(strings.TrimPrefix(res.Text, "created document "), ":", 2)[0])
 
 	res, err = cliDoc(ctx, env, []string{"read", docID})
 	if err != nil || res.ExitCode != 0 || !strings.Contains(res.Text, "first body") {

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
-	"github.com/jackc/pgx/v5"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/workers"
 )
 
 // Update applies a partial event patch and returns the updated event.
@@ -235,60 +235,40 @@ func (s *CalendarStore) Dispatches(ctx context.Context, companyID, userID, event
 // Personal events are recorded as skipped. Agent tasks post into the
 // explicit target conversation, or the newest conversation containing
 // both creator and assignee, using the shared atomic message writer.
-func (s *CalendarStore) RunNow(ctx context.Context, companyID, userID, eventID string, a *agent.Store) (map[string]any, error) {
-	var e struct {
-		ID, CompanyID, CreatedBy, Kind, Title         string
-		AssigneeID, TargetConversationID, AgentPrompt *string
-	}
-	if err := s.Pool.QueryRow(ctx, fmt.Sprintf(`SELECT id,company_id,created_by,kind,title,assignee_id,target_conversation_id,agent_prompt FROM calendar_events WHERE id=$1 AND company_id=$2 AND %s`, calendarVisibilityClause(3, 2)), eventID, companyID, userID).Scan(&e.ID, &e.CompanyID, &e.CreatedBy, &e.Kind, &e.Title, &e.AssigneeID, &e.TargetConversationID, &e.AgentPrompt); err != nil {
+func (s *CalendarStore) RunNow(ctx context.Context, companyID, userID, eventID string, _ *agent.Store) (map[string]any, error) {
+	var e workers.CalendarEventRow
+	var recurrence []byte
+	if err := s.Pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT id,company_id,created_by,kind,title,description,assignee_id,
+		       target_conversation_id,agent_prompt,start_at,end_at,all_day,
+		       recurrence,status,last_fired_at
+		  FROM calendar_events WHERE id=$1 AND company_id=$2 AND %s`, calendarVisibilityClause(3, 2)), eventID, companyID, userID).
+		Scan(&e.ID, &e.CompanyID, &e.CreatedBy, &e.Kind, &e.Title, &e.Description, &e.AssigneeID, &e.TargetConvoID, &e.AgentPrompt, &e.StartAt, &e.EndAt, &e.AllDay, &recurrence, &e.Status, &e.LastFiredAt); err != nil {
 		return nil, fmt.Errorf("event not found")
 	}
-	now := time.Now().UTC()
-	scheduledFor := now.Truncate(time.Minute)
-	dispatchID := fmt.Sprintf("cd-%x", time.Now().UnixNano())
-	var claimed string
-	if err := s.Pool.QueryRow(ctx, `INSERT INTO calendar_dispatches(id,event_id,company_id,scheduled_for,status) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(event_id,scheduled_for) DO NOTHING RETURNING id`, dispatchID, eventID, companyID, scheduledFor).Scan(&claimed); err != nil {
-		if err == pgx.ErrNoRows {
-			return map[string]any{"status": "duplicate"}, nil
+	if len(recurrence) > 0 && string(recurrence) != "null" {
+		var rule workers.RecurrenceRule
+		if json.Unmarshal(recurrence, &rule) == nil {
+			e.Recurrence = &rule
 		}
+	}
+	if _, err := workers.RunCalendarDispatch(ctx, s.Pool, s.Redis, e, time.Now().UTC()); err != nil {
 		return nil, err
 	}
-	if e.Kind != "agent_task" || e.AssigneeID == nil || *e.AssigneeID == "" {
-		_, _ = s.Pool.Exec(ctx, `UPDATE calendar_dispatches SET status='skipped',error=$2 WHERE id=$1`, claimed, "personal event or no assignee")
-		s.publishCalendar(ctx, "event.dispatched", eventID, companyID, userID)
-		return map[string]any{"status": "skipped"}, nil
+	var status string
+	var conversationID, messageID, dispatchError *string
+	if err := s.Pool.QueryRow(ctx, `SELECT status,conversation_id,message_id,error FROM calendar_dispatches WHERE event_id=$1 AND company_id=$2 ORDER BY scheduled_for DESC LIMIT 1`, eventID, companyID).Scan(&status, &conversationID, &messageID, &dispatchError); err != nil {
+		return nil, err
 	}
-	if a == nil {
-		_, _ = s.Pool.Exec(ctx, `UPDATE calendar_dispatches SET status='failed',error=$2 WHERE id=$1`, claimed, "agent store unavailable")
-		return map[string]any{"status": "failed", "error": "agent store unavailable"}, nil
+	out := map[string]any{"status": status}
+	if conversationID != nil {
+		out["conversationId"] = *conversationID
 	}
-	convo := e.TargetConversationID
-	if convo == nil || *convo == "" {
-		var c string
-		if err := s.Pool.QueryRow(ctx, `SELECT id FROM conversations WHERE company_id=$1 AND members @> jsonb_build_array($2::text) AND members @> jsonb_build_array($3::text) ORDER BY updated_at DESC LIMIT 1`, companyID, e.CreatedBy, *e.AssigneeID).Scan(&c); err == nil {
-			convo = &c
-		}
+	if messageID != nil {
+		out["messageId"] = *messageID
 	}
-	if convo == nil || *convo == "" {
-		_, _ = s.Pool.Exec(ctx, `UPDATE calendar_dispatches SET status='skipped',error=$2 WHERE id=$1`, claimed, "no target conversation")
-		return map[string]any{"status": "skipped", "error": "no target conversation"}, nil
+	if dispatchError != nil {
+		out["error"] = *dispatchError
 	}
-	body := fmt.Sprintf("Calendar event: %s", e.Title)
-	if e.AgentPrompt != nil && *e.AgentPrompt != "" {
-		body += "\n\n" + *e.AgentPrompt
-	}
-	seq, err := a.SendMessage(ctx, *convo, *e.AssigneeID, body)
-	if err != nil {
-		msg := err.Error()
-		_, _ = s.Pool.Exec(ctx, `UPDATE calendar_dispatches SET status='failed',error=$2,conversation_id=$3 WHERE id=$1`, claimed, msg, *convo)
-		return map[string]any{"status": "failed", "error": msg, "conversationId": *convo}, nil
-	}
-	var messageID string
-	if err := s.Pool.QueryRow(ctx, `SELECT id FROM messages WHERE conversation_id=$1 AND author_id=$2 AND sequence=$3`, *convo, *e.AssigneeID, seq).Scan(&messageID); err != nil {
-		messageID = fmt.Sprintf("seq-%d", seq)
-	}
-	_, _ = s.Pool.Exec(ctx, `UPDATE calendar_events SET last_fired_at=NOW(), updated_at=NOW() WHERE id=$1`, eventID)
-	_, _ = s.Pool.Exec(ctx, `UPDATE calendar_dispatches SET status='dispatched',conversation_id=$2,message_id=$3 WHERE id=$1`, claimed, *convo, messageID)
-	s.publishCalendar(ctx, "event.dispatched", eventID, companyID, userID)
-	return map[string]any{"status": "dispatched", "messageId": messageID, "conversationId": *convo}, nil
+	return out, nil
 }

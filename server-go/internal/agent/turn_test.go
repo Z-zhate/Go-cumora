@@ -272,7 +272,7 @@ func TestTurnRetryThenSucceed(t *testing.T) {
 		agentID, convoID, companyID, "run-1", TurnOptions{MaxRetries: 3})
 	if err != nil {
 		t.Fatalf("retry: %v", err)
-}
+	}
 	if seq == 0 {
 		t.Fatal("seq=0 after successful retry")
 	}
@@ -297,5 +297,3 @@ func TestTurnFailoverSentinel(t *testing.T) {
 		t.Fatalf("expected 1 call (no retry on failover), got %d", m.calls)
 	}
 }
-
-

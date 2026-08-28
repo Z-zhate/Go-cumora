@@ -2,6 +2,8 @@ package agent
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -77,3 +79,23 @@ func TestSkillLifecycle(t *testing.T) {
 	}
 }
 
+func TestSkillHubInstall(t *testing.T) {
+	s, _, ctx := testStack(t)
+	agentID, _ := seedMemoryFixture(t, s, ctx)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/skills/remote-skill" {
+			t.Fatalf("path: %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(SkillManifest{Name: "remote-skill", Description: "remote test skill", Files: []SkillManifestFile{{Path: "SKILL.md", Body: "---\nname: remote-skill\ndescription: remote test skill\n---\n"}, {Path: "scripts/run.py", Body: "print('ok')"}}})
+	}))
+	defer server.Close()
+	name, count, err := s.SkillInstall(ctx, agentID, server.URL+"/skills/remote-skill", "")
+	if err != nil || name != "remote-skill" || count != 2 {
+		t.Fatalf("install: name=%q count=%d err=%v", name, count, err)
+	}
+	body, err := s.SkillRead(ctx, agentID, name, "scripts/run.py")
+	if err != nil || body != "print('ok')" {
+		t.Fatalf("installed file: %q %v", body, err)
+	}
+}

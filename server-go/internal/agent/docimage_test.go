@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func TestCLIDocImageInsertAndDelete(t *testing.T) {
 	// Create a doc via DocCreate (worklog-gated path).
 	store := &Store{Pool: pool}
 	env := &CliEnv{Store: store, Redis: rdb, AgentID: agentID, CompanyID: companyID, DocRooms: document.NewManager(pool)}
-	res, err := RunCLI(ctx, env, []string{"doc", "create", "Illustrated", "hello target block"})
+	res, err := RunCLI(ctx, env, []string{"doc", "create", "Illustrated", "--body", "hello target block"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestCLIDocImageInsertAndDelete(t *testing.T) {
 		t.Fatalf("doc create: %+v", res)
 	}
 	// Find the doc id from the create output ("created <id>").
-	docID := strings_TrimPrefix(res.Text, "created ")
+	docID := strings.TrimSpace(strings.SplitN(strings_TrimPrefix(res.Text, "created document "), ":", 2)[0])
 	if docID == res.Text || docID == "" {
 		t.Fatalf("doc create output: %q", res.Text)
 	}

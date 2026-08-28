@@ -1,9 +1,10 @@
 // Card mutation + comments REST surface (router.ts parity):
-//   PATCH  /boards/:bid/cards/:cid            — partial update/move/reorder
-//   DELETE /boards/:bid/cards/:cid            — drop (comments cascade)
-//   GET    /boards/:bid/cards/:cid/comments   — ordered comment list
-//   POST   /boards/:bid/cards/:cid/comments   — append (mentions parsed)
-//   DELETE /boards/:bid/cards/:cid/comments/:mid — author-only delete
+//
+//	PATCH  /boards/:bid/cards/:cid            — partial update/move/reorder
+//	DELETE /boards/:bid/cards/:cid            — drop (comments cascade)
+//	GET    /boards/:bid/cards/:cid/comments   — ordered comment list
+//	POST   /boards/:bid/cards/:cid/comments   — append (mentions parsed)
+//	DELETE /boards/:bid/cards/:cid/comments/:mid — author-only delete
 package api
 
 import (
@@ -113,7 +114,7 @@ func (s *BoardStore) UpdateCard(ctx context.Context, companyID, userID, boardID,
 		add(string(mj), "mentions", "::jsonb")
 	}
 	if len(sets) == 0 {
-		return map[string]any{"ok": true, "mentions": nil}, nil
+		return map[string]any{"ok": true}, nil
 	}
 	args = append(args, cardID, boardID)
 	if _, err := s.Pool.Exec(ctx, fmt.Sprintf(`
@@ -130,22 +131,18 @@ func (s *BoardStore) UpdateCard(ctx context.Context, companyID, userID, boardID,
 		if columnChanged {
 			kind = "card.moved"
 		}
-		var mentionArg any
+		event := map[string]any{"type": "board.changed", "companyId": companyID, "kind": kind, "boardId": boardID, "cardId": cardID, "actorId": userID}
 		if proseChanged {
-			mentionArg = mentions
+			event["mentions"] = mentions
 		}
-		payload, _ := json.Marshal(map[string]any{
-			"type": "board.changed", "companyId": companyID, "kind": kind,
-			"boardId": boardID, "cardId": cardID, "actorId": userID,
-			"mentions": mentionArg,
-		})
+		payload, _ := json.Marshal(event)
 		_ = s.Redis.Publish(ctx, "cumora:boards", string(payload))
 	}
-	var mentionOut any
+	out := map[string]any{"ok": true}
 	if proseChanged {
-		mentionOut = mentions
+		out["mentions"] = mentions
 	}
-	return map[string]any{"ok": true, "mentions": mentionOut}, nil
+	return out, nil
 }
 
 // DeleteCard drops the card (comments cascade via FK). 404 when absent.

@@ -25,16 +25,63 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userKey).(string)
-	var out struct {
+	var u struct {
 		ID, Email, DisplayName string
-		EmailVerifiedAt        *time.Time `json:"emailVerifiedAt"`
-		IsAdmin                bool       `json:"isAdmin"`
+		EmailVerifiedAt        *time.Time
+		IsAdmin                bool
 	}
-	if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT id,email,display_name,email_verified_at,is_admin FROM users WHERE id=$1`, userID).Scan(&out.ID, &out.Email, &out.DisplayName, &out.EmailVerifiedAt, &out.IsAdmin); err != nil {
+	if err := s.Auth.Pool.QueryRow(r.Context(), `
+		SELECT id,email,display_name,email_verified_at,is_admin FROM users WHERE id=$1`, userID).
+		Scan(&u.ID, &u.Email, &u.DisplayName, &u.EmailVerifiedAt, &u.IsAdmin); err != nil {
 		writeErr(w, 404, "user not found")
 		return
 	}
-	writeJSON(w, 200, map[string]any{"id": out.ID, "email": out.Email, "displayName": out.DisplayName, "emailVerifiedAt": out.EmailVerifiedAt, "isAdmin": out.IsAdmin})
+	type company struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+		Role string `json:"role"`
+		Tier string `json:"tier"`
+	}
+	companies := make([]company, 0)
+	rows, err := s.Auth.Pool.Query(r.Context(), `
+		SELECT c.id,c.name,c.slug,cm.role,COALESCE(cu.tier,'free')
+		  FROM company_members cm JOIN companies c ON c.id=cm.company_id
+		  LEFT JOIN users cu ON cu.id=cm.user_id
+		 WHERE cm.user_id=$1 ORDER BY cm.joined_at ASC`, userID)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var c company
+			if rows.Scan(&c.ID, &c.Name, &c.Slug, &c.Role, &c.Tier) == nil {
+				companies = append(companies, c)
+			}
+		}
+	}
+	providers := make([]string, 0)
+	identityRows, err := s.Auth.Pool.Query(r.Context(), `SELECT provider FROM user_identities WHERE user_id=$1 ORDER BY provider`, userID)
+	if err == nil {
+		defer identityRows.Close()
+		for identityRows.Next() {
+			var provider string
+			if identityRows.Scan(&provider) == nil {
+				providers = append(providers, provider)
+			}
+		}
+	}
+	active := ""
+	if len(companies) > 0 {
+		active = companies[0].ID
+	}
+	writeJSON(w, 200, map[string]any{
+		"user": map[string]any{
+			"id": u.ID, "email": u.Email, "name": u.DisplayName,
+			"emailVerified": u.EmailVerifiedAt != nil, "isAdmin": u.IsAdmin,
+			"providers": providers,
+		},
+		"companies": companies, "activeCompanyId": active,
+		"serverCapabilities": map[string]any{"invitationEmail": false},
+	})
 }
 
 func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {

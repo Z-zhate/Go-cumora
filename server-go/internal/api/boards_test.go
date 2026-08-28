@@ -19,10 +19,10 @@ func TestBoardsListCreate(t *testing.T) {
 	defer sub.Close()
 
 	srv := &Server{
-		Auth:  &Store{Pool: pool},
-		Agent: &agent.Store{Pool: pool},
+		Auth:   &Store{Pool: pool},
+		Agent:  &agent.Store{Pool: pool},
 		Boards: &BoardStore{Pool: pool, Redis: r},
-		Redis: r,
+		Redis:  r,
 	}
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()

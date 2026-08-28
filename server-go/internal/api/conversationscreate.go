@@ -1,7 +1,8 @@
 // Conversation create + topic REST surface (router.ts parity):
-//   POST /conversations          — create a group (members validated in
-//                                  tenant, caller always included, ≥2)
-//   POST /conversations/:id/topic — set/clear topic (any member)
+//
+//	POST /conversations          — create a group (members validated in
+//	                               tenant, caller always included, ≥2)
+//	POST /conversations/:id/topic — set/clear topic (any member)
 package api
 
 import (

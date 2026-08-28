@@ -14,9 +14,9 @@ import (
 // freeTierCompanyLimit / agentLimit / humanMemberLimit mirror the Node
 // constants.
 const (
-	freeTierCompanyLimit  = 3
-	freeTierAgentLimit    = 10
-	freeTierHumanLimit    = 5
+	freeTierCompanyLimit = 3
+	freeTierAgentLimit   = 10
+	freeTierHumanLimit   = 5
 )
 
 // userTier returns the user's tier ("free" default).

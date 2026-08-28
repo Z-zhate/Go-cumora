@@ -7,38 +7,42 @@ package agent
 import (
 	"encoding/json"
 	"os"
+	"sort"
 	"strings"
 )
 
 // TokenUsage mirrors costs.ts TokenUsage (cache-aware breakdown).
 type TokenUsage struct {
-	InputTokens        int `json:"inputTokens"`
-	CachedInputTokens  int `json:"cachedInputTokens"`
+	InputTokens         int `json:"inputTokens"`
+	CachedInputTokens   int `json:"cachedInputTokens"`
 	CacheCreationTokens int `json:"cacheCreationTokens"`
-	OutputTokens       int `json:"outputTokens"`
+	OutputTokens        int `json:"outputTokens"`
 }
 
 // ModelPrice mirrors cost.ts ModelPrice (per-M priced shards).
 type ModelPrice struct {
-	InPer1M          float64 `json:"inPer1M"`
-	CachedInPer1M    float64 `json:"cachedInPer1M"`
-	CacheWritePer1M  float64 `json:"cacheWritePer1M"`
-	OutPer1M         float64 `json:"outPer1M"`
-	Verified         bool    `json:"verified"`
+	InPer1M         float64 `json:"inPer1M"`
+	CachedInPer1M   float64 `json:"cachedInPer1M"`
+	CacheWritePer1M float64 `json:"cacheWritePer1M"`
+	OutPer1M        float64 `json:"outPer1M"`
+	Verified        bool    `json:"verified"`
 }
 
 // PriceRef is the operator-supplied override shape (from env JSON).
 type PriceRef struct {
-	InPer1M          *float64 `json:"inPer1M"`
-	CachedInPer1M    *float64 `json:"cachedInPer1M"`
-	CacheWritePer1M  *float64 `json:"cacheWritePer1M"`
-	OutPer1M         *float64 `json:"outPer1M"`
+	InPer1M         *float64 `json:"inPer1M"`
+	CachedInPer1M   *float64 `json:"cachedInPer1M"`
+	CacheWritePer1M *float64 `json:"cacheWritePer1M"`
+	OutPer1M        *float64 `json:"outPer1M"`
 }
 
-// seeded prices — ALL estimated (verified=false) per cost.ts.
 var seedPrices = map[string]ModelPrice{
-	"claude-sonnet": {InPer1M: 3, CachedInPer1M: 0.3, CacheWritePer1M: 3.75, OutPer1M: 15},
-	"claude-haiku":  {InPer1M: 1, CachedInPer1M: 0.1, CacheWritePer1M: 1.25, OutPer1M: 5},
+	"gpt-5.5":         {InPer1M: 2.5, CachedInPer1M: 0.25, CacheWritePer1M: 2.5, OutPer1M: 10},
+	"gpt-5.4-mini":    {InPer1M: 0.25, CachedInPer1M: 0.025, CacheWritePer1M: 0.25, OutPer1M: 2},
+	"claude-opus-4-1": {InPer1M: 15, CachedInPer1M: 1.5, CacheWritePer1M: 18.75, OutPer1M: 75},
+	"claude-opus":     {InPer1M: 5, CachedInPer1M: 0.5, CacheWritePer1M: 6.25, OutPer1M: 25},
+	"claude-sonnet":   {InPer1M: 3, CachedInPer1M: 0.3, CacheWritePer1M: 3.75, OutPer1M: 15},
+	"claude-haiku":    {InPer1M: 1, CachedInPer1M: 0.1, CacheWritePer1M: 1.25, OutPer1M: 5},
 }
 
 var fallbackPrice = ModelPrice{InPer1M: 3, CachedInPer1M: 0.3, CacheWritePer1M: 3.75, OutPer1M: 15, Verified: false}
@@ -104,6 +108,33 @@ func PriceFor(model string) ModelPrice {
 		}
 	}
 	return fallbackPrice
+}
+
+// ModelPriceTable mirrors Node modelPriceTable and is used by observability.
+func ModelPriceTable() []map[string]any {
+	ov := loadEnvOverrides()
+	keys := make([]string, 0, len(ov)+len(seedPrices))
+	for k := range ov {
+		keys = append(keys, k)
+	}
+	for k := range seedPrices {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]map[string]any, 0, len(keys))
+	seen := map[string]bool{}
+	for _, key := range keys {
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		p := seedPrices[key]
+		if x, ok := ov[key]; ok {
+			p = x
+		}
+		out = append(out, map[string]any{"model": key, "inPer1M": p.InPer1M, "cachedInPer1M": p.CachedInPer1M, "cacheWritePer1M": p.CacheWritePer1M, "outPer1M": p.OutPer1M, "estimated": !p.Verified})
+	}
+	return out
 }
 
 // EffectiveCostUsd computes the cache-aware USD for one model call;

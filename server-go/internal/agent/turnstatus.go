@@ -21,9 +21,9 @@ func ValidTurnStatus(s string) bool {
 
 // TurnStatusOutput is the parsed set_turn_status payload.
 type TurnStatusOutput struct {
-	Status             string
-	Reason             string
-	NextStep           string
+	Status              string
+	Reason              string
+	NextStep            string
 	AssistantTextAction string // none | reply | drop
 	ReplyConversationID string
 }

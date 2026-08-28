@@ -19,9 +19,9 @@ type PollUpdatedEvent struct {
 	MessageID      string `json:"messageId"`
 	CompanyID      string `json:"companyId,omitempty"`
 	Poll           struct {
-		Question     string `json:"question"`
-		Mode         string `json:"mode"`
-		Options      []struct {
+		Question string `json:"question"`
+		Mode     string `json:"mode"`
+		Options  []struct {
 			ID   string `json:"id"`
 			Text string `json:"text"`
 		} `json:"options"`
@@ -122,18 +122,18 @@ func HandlePollUpdated(ctx context.Context, s *Store, r *infra.Redis, sink WakeS
 		totalVotes += t.Count
 	}
 	brief := map[string]any{
-		"messageId":     ev.MessageID,
+		"messageId":      ev.MessageID,
 		"conversationId": ev.ConversationID,
-		"question":      ev.Poll.Question,
-		"mode":          ev.Poll.Mode,
-		"status":        map[bool]string{true: "closed", false: "open"}[isClose],
-		"closedReason":  ev.Poll.ClosedReason,
-		"expiresAt":     ev.Poll.ExpiresAt,
-		"totalVotes":    totalVotes,
-		"tallies":       ev.Tallies,
-		"pending":       pending,
-		"actorId":       ev.ActorID,
-		"phase":         map[bool]string{true: "close", false: "vote"}[isClose],
+		"question":       ev.Poll.Question,
+		"mode":           ev.Poll.Mode,
+		"status":         map[bool]string{true: "closed", false: "open"}[isClose],
+		"closedReason":   ev.Poll.ClosedReason,
+		"expiresAt":      ev.Poll.ExpiresAt,
+		"totalVotes":     totalVotes,
+		"tallies":        ev.Tallies,
+		"pending":        pending,
+		"actorId":        ev.ActorID,
+		"phase":          map[bool]string{true: "close", false: "vote"}[isClose],
 	}
 	_ = names
 	if err := sink.Wake(ctx, authorID, "poll.updated", ev.ConversationID, nil, briefJSON(brief)); err != nil {

@@ -2,6 +2,7 @@ package computer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -363,5 +364,69 @@ func TestExecKubectlRunnerMissingBinary(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "kubectl") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestPVCGCParserAndPlanner(t *testing.T) {
+	raw := []byte(`{"items":[{"metadata":{"name":"agent-alpha-chrome","creationTimestamp":"2026-01-01T00:00:00Z","annotations":{"cumora.dev/agent-id":"agent-alpha"}}},{"metadata":{"name":"agent-beta-chrome","creationTimestamp":"2026-01-02T00:00:00Z"}}]}`)
+	pvcs, err := ParsePVCInfos(raw)
+	if err != nil || len(pvcs) != 2 {
+		t.Fatalf("parse pvcs: %+v %v", pvcs, err)
+	}
+	if pvcs[0].AgentID != "agent-alpha" || pvcs[1].AgentID != "beta" {
+		t.Fatalf("agent ids: %+v", pvcs)
+	}
+	now := time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC)
+	departed := now.Add(-time.Hour)
+	old := now.Add(-31 * 24 * time.Hour)
+	candidates := PlanPVCGC(pvcs, map[string]PVCRecency{"agent-alpha": {DepartedAt: &departed}, "beta": {LastWakeAt: &old}}, now, 30*24*time.Hour)
+	if len(candidates) != 2 {
+		t.Fatalf("candidates: %+v", candidates)
+	}
+}
+
+func TestDefaultAgentManifests(t *testing.T) {
+	pvc := map[string]any{}
+	if err := json.Unmarshal(ChromeProfilePVCManifest("Agent/One", "500Mi", ""), &pvc); err != nil {
+		t.Fatal(err)
+	}
+	meta := pvc["metadata"].(map[string]any)
+	if meta["name"] != "agent-agent-one-chrome" {
+		t.Fatalf("pvc name: %#v", meta["name"])
+	}
+	ann := meta["annotations"].(map[string]any)
+	if ann["cumora.dev/agent-id"] != "Agent/One" {
+		t.Fatalf("annotation: %#v", ann)
+	}
+	pod := map[string]any{}
+	if err := json.Unmarshal(AgentPodManifest(PodManifestOptions{AgentID: "Agent/One", RuntimeToken: "tok", UsePVC: true}), &pod); err != nil {
+		t.Fatal(err)
+	}
+	podMeta := pod["metadata"].(map[string]any)
+	if podMeta["name"] != "agent-agent-one" {
+		t.Fatalf("pod name: %#v", podMeta["name"])
+	}
+}
+
+func TestSafePodNamesMatchDNSLengthRules(t *testing.T) {
+	longID := strings.Repeat("X", 100)
+	if got := SafePodName(longID); len(got) != 63 {
+		t.Fatalf("pod name length=%d, want 63 (%q)", len(got), got)
+	}
+	if got := ChromeProfilePVCName(longID); len(got) != 63 {
+		t.Fatalf("pvc name length=%d, want 63 (%q)", len(got), got)
+	}
+	if got := SafePodName("Agent/One"); got != "agent-agent-one" {
+		t.Fatalf("safe pod name=%q", got)
+	}
+}
+
+func TestParsePodHealth(t *testing.T) {
+	h := ParsePodHealth([]byte(`{"status":{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"Unschedulable"}],"containerStatuses":[{"state":{"waiting":{"reason":"ImagePullBackOff"}}}]}}`))
+	if h.Phase != "Pending" || !h.Unschedulable || stuckPodReason(h) != "ImagePullBackOff" {
+		t.Fatalf("health: %+v", h)
+	}
+	if got := ParsePodHealth([]byte("bad")); got.Phase != "" || len(got.WaitingReasons) != 0 {
+		t.Fatalf("malformed health: %+v", got)
 	}
 }

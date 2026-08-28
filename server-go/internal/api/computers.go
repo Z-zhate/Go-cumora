@@ -51,6 +51,18 @@ func (s *Server) handleComputers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleComputerItem(w http.ResponseWriter, r *http.Request) {
+	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/computers/"), "/")
+	parts := strings.Split(path, "/")
+	validRepair := len(parts) == 2 && parts[0] != "" && parts[1] == "repair" && r.Method == http.MethodPost
+	validRevoke := len(parts) == 1 && parts[0] != "" && r.Method == http.MethodDelete
+	if !validRepair && !validRevoke {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if _, ok := r.Context().Value(userKey).(string); !ok {
+		s.withAuth(s.handleComputerItem)(w, r)
+		return
+	}
 	userID := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
 	if companyID == "" {
@@ -70,9 +82,7 @@ func (s *Server) handleComputerItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, err.Error())
 		return
 	}
-	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/computers/"), "/")
-	parts := strings.Split(path, "/")
-	if len(parts) == 2 && parts[1] == "repair" && r.Method == http.MethodPost {
+	if validRepair {
 		code, ok, err := s.Computers.IssueRepairCode(r.Context(), companyID, parts[0])
 		if err != nil {
 			writeErr(w, 500, err.Error())
@@ -85,20 +95,16 @@ func (s *Server) handleComputerItem(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"code": code, "expiresInSeconds": nil})
 		return
 	}
-	if len(parts) == 1 && r.Method == http.MethodDelete {
-		ok, err := s.Computers.RevokeComputer(r.Context(), companyID, parts[0])
-		if err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		if !ok {
-			writeErr(w, 404, "computer not found or not revocable")
-			return
-		}
-		writeJSON(w, 200, map[string]any{"ok": true})
+	ok, err := s.Computers.RevokeComputer(r.Context(), companyID, parts[0])
+	if err != nil {
+		writeErr(w, 500, err.Error())
 		return
 	}
-	writeErr(w, 404, "not found")
+	if !ok {
+		writeErr(w, 404, "computer not found or not revocable")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleComputerPair(w http.ResponseWriter, r *http.Request) {
@@ -197,21 +203,40 @@ func (s *Server) handleAgentsMux(w http.ResponseWriter, r *http.Request) {
 		case "rehire":
 			s.withAuth(func(w http.ResponseWriter, r *http.Request) { s.handleAgentRehire(w, r, id) })(w, r)
 		default:
-			writeErr(w, 404, "not found")
+			http.Error(w, "not found", http.StatusNotFound)
 		}
 		return
 	}
 	if len(parts) == 3 && parts[1] == "avatar" && parts[2] == "generate" {
 		s.withAuth(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
-				writeErr(w, 405, "method not allowed")
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			userID := r.Context().Value(userKey).(string)
+			companyID := r.Header.Get("x-company-id")
+			if companyID == "" {
+				writeErr(w, 400, "x-company-id required")
+				return
+			}
+			if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+				writeErr(w, 403, err.Error())
+				return
+			}
+			var exists bool
+			if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM participants WHERE id=$1 AND company_id=$2 AND kind='agent' AND departed_at IS NULL)`, parts[0], companyID).Scan(&exists); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			if !exists {
+				writeErr(w, 404, "agent not found")
 				return
 			}
 			writeErr(w, 503, "avatar generation not configured")
 		})(w, r)
 		return
 	}
-	writeErr(w, 404, "not found")
+	http.Error(w, "not found", http.StatusNotFound)
 }
 
 func (s *Server) handleAgentComputer(w http.ResponseWriter, r *http.Request, agentID string) {

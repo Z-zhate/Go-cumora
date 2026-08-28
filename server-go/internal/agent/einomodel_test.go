@@ -61,7 +61,7 @@ func (h *mockResponsesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	}
 	resp["usage"] = map[string]any{
 		"input_tokens": 12, "output_tokens": 7, "total_tokens": 19,
-		"input_tokens_details": map[string]any{"cached_tokens": 0},
+		"input_tokens_details":  map[string]any{"cached_tokens": 0},
 		"output_tokens_details": map[string]any{"reasoning_tokens": 3},
 	}
 	w.Header().Set("Content-Type", "application/json")

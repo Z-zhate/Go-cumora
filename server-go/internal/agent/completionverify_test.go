@@ -7,11 +7,11 @@ import (
 
 func TestParseCompletionVerification(t *testing.T) {
 	cases := []struct {
-		name string
-		raw  string
-		ok   bool
+		name     string
+		raw      string
+		ok       bool
 		complete bool
-		reason string
+		reason   string
 	}{
 		{"plain json", `{"complete":true,"reason":"done","next_step":""}`, true, true, "done"},
 		{"incomplete", `{"complete":false,"reason":"missing deliverable","next_step":"post the summary"}`, true, false, "missing deliverable"},

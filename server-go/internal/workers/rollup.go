@@ -17,7 +17,7 @@ import (
 const rollupLockKey = 7_643_178_926_211
 
 const (
-	steadyWindowHours = 3      // trailing recompute window + clock-skew slack
+	steadyWindowHours = 3       // trailing recompute window + clock-skew slack
 	maxBackfillHours  = 95 * 24 // dashboard range is 90d; cap backfill
 	retentionHours    = 95 * 24 // drop buckets older than this
 )

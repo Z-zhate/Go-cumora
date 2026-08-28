@@ -17,11 +17,20 @@ import (
 func (s *Server) handleCardGlobal(w http.ResponseWriter, r *http.Request) {
 	uid := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
-	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
-	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
 	cardID := strings.TrimPrefix(r.URL.Path, "/cards/")
 	cardID = strings.TrimSuffix(cardID, "/")
-	if cardID == "" || strings.Contains(cardID, "/") { writeErr(w, 404, "not found"); return }
+	if cardID == "" || strings.Contains(cardID, "/") {
+		writeErr(w, 404, "not found")
+		return
+	}
 	var boardID, columnID, title, boardTitle, columnTitle, createdBy, boardCreatedBy string
 	var description, boardDesc *string
 	var position, columnPosition int
@@ -40,9 +49,12 @@ func (s *Server) handleCardGlobal(w http.ResponseWriter, r *http.Request) {
 	).Scan(&cardID, &boardID, &columnID, &title, &description, &position, &createdBy, &cardCreatedAt, &cardUpdatedAt,
 		&boardTitle, &boardDesc, &boardCreatedBy, &boardCreatedAt, &boardUpdatedAt,
 		&columnTitle, &columnPosition, &columnCreatedAt, &commentCount); err != nil {
-		writeErr(w, 404, "not found"); return
+		writeErr(w, 404, "not found")
+		return
 	}
-	if boardCreatedBy == "" { boardCreatedBy = createdBy }
+	if boardCreatedBy == "" {
+		boardCreatedBy = createdBy
+	}
 	writeJSON(w, 200, map[string]any{
 		"board": map[string]any{
 			"id": boardID, "title": boardTitle, "description": boardDesc,
@@ -62,15 +74,24 @@ func (s *Server) handleCardGlobal(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleEmailSend(w http.ResponseWriter, r *http.Request) {
 	uid := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
-	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
-	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil { writeErr(w, 403, err.Error()); return }
-	var body struct {
-		To      []string               `json:"to"`
-		Cc      []string               `json:"cc"`
-		Subject string                 `json:"subject"`
-		Body    string                 `json:"body"`
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil { writeErr(w, 400, "invalid body"); return }
+	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	var body struct {
+		To      []string `json:"to"`
+		Cc      []string `json:"cc"`
+		Subject string   `json:"subject"`
+		Body    string   `json:"body"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, "invalid body")
+		return
+	}
 	body.Subject = strings.TrimSpace(body.Subject)
 	body.Body = strings.TrimSpace(body.Body)
 	if len(body.To) == 0 || body.Subject == "" || body.Body == "" {
@@ -86,15 +107,24 @@ func (s *Server) handleEmailSend(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleEmailHTML(w http.ResponseWriter, r *http.Request) {
 	uid := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
-	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
-	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), uid, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
 	messageID := strings.TrimPrefix(r.URL.Path, "/email/")
 	messageID = strings.TrimSuffix(messageID, "/html")
 	messageID = strings.TrimSuffix(messageID, "/")
-	if strings.Contains(messageID, "/") { writeErr(w, 404, "not found"); return }
+	if strings.Contains(messageID, "/") {
+		writeErr(w, 404, "not found")
+		return
+	}
 	var html *string
 	if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT html FROM email_messages WHERE message_id=$1 AND company_id=$2`, messageID, companyID).Scan(&html); err != nil || html == nil {
-		writeJSON(w, 200, map[string]any{"html": nil})
+		writeErr(w, 404, "not found")
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -14,12 +14,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
-	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 )
 
 // BYOADaemonConfig wires the daemon to its server + local engine.
@@ -65,26 +65,25 @@ type Registry struct {
 	Redis agent.RedisAccess
 }
 
-
 // DaemonState is the observable lifecycle state (daemon.ts parity:
 // the desktop app surfaces this in the tray UI).
 type DaemonState string
 
 const (
-	StateStarting   DaemonState = "starting"   // constructed, not yet attached
-	StateAttaching  DaemonState = "attaching"  // SSE wake stream connecting
-	StateListening  DaemonState = "listening"  // stream live, waiting for wakes
-	StateTurning    DaemonState = "turning"    // engine running a turn
-	StatePolling    DaemonState = "polling"    // SSE dead, inbox-poll fallback
-	StateBackoff    DaemonState = "backoff"    // repeated failures, cooling down
-	StateStopped    DaemonState = "stopped"    // ctx cancelled / Close called
+	StateStarting  DaemonState = "starting"  // constructed, not yet attached
+	StateAttaching DaemonState = "attaching" // SSE wake stream connecting
+	StateListening DaemonState = "listening" // stream live, waiting for wakes
+	StateTurning   DaemonState = "turning"   // engine running a turn
+	StatePolling   DaemonState = "polling"   // SSE dead, inbox-poll fallback
+	StateBackoff   DaemonState = "backoff"   // repeated failures, cooling down
+	StateStopped   DaemonState = "stopped"   // ctx cancelled / Close called
 )
 
 // backoff schedule for consecutive turn failures (daemon.ts
 // rate-limit backoff parity): 5s → 10s → 20s → 40s → 80s, capped.
 const (
-	daemonBackoffBase     = 5 * time.Second
-	daemonBackoffMax      = 80 * time.Second
+	daemonBackoffBase       = 5 * time.Second
+	daemonBackoffMax        = 80 * time.Second
 	daemonBackoffResetAfter = 3 // consecutive successes reset the ladder
 )
 
@@ -95,10 +94,10 @@ type BYOADaemon struct {
 
 	mu          sync.Mutex
 	state       DaemonState
-	engine      *ClaudeEngine  // persistent engine session (reused across turns)
-	consecFails int            // consecutive turn failures driving backoff
-	consecOKs   int            // consecutive successes (reset the ladder)
-	backoffFor  time.Duration  // current backoff delay
+	engine      *ClaudeEngine // persistent engine session (reused across turns)
+	consecFails int           // consecutive turn failures driving backoff
+	consecOKs   int           // consecutive successes (reset the ladder)
+	backoffFor  time.Duration // current backoff delay
 	turnsDone   int
 	lastErr     string
 }
@@ -268,13 +267,14 @@ func (d *BYOADaemon) pollOnce(ctx context.Context, coord *WakeCoordinator) error
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("triage payload status %d", resp.StatusCode)
 	}
-	var payload struct {
-		Inbox []any `json:"inbox"`
-	}
+	var payload triagePayload
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return err
 	}
-	if len(payload.Inbox) == 0 {
+	if payload.Verdict != nil && !payload.Verdict.Actionable {
+		return nil
+	}
+	if len(payload.Inbox) == 0 && payload.Input == "" {
 		return nil
 	}
 	return coord.Submit(ctx, Wake{AgentID: d.cfg.AgentID, Reason: "inbox-poll"})
@@ -388,9 +388,15 @@ func (d *BYOADaemon) handleTurn(ctx context.Context, agentID string, wakes []Wak
 }
 
 type triagePayload struct {
-	AgentID string           `json:"agentId"`
-	Inbox   []map[string]any `json:"inbox"`
-	ConvoID string
+	AgentID      string           `json:"agentId"`
+	Inbox        []map[string]any `json:"inbox"`
+	Input        string           `json:"input"`
+	Instructions string           `json:"instructions"`
+	FailClosed   bool             `json:"failClosed"`
+	ConvoID      string
+	Verdict      *struct {
+		Actionable bool `json:"actionable"`
+	} `json:"verdict,omitempty"`
 }
 
 func (d *BYOADaemon) fetchTriagePayload(ctx context.Context) (*triagePayload, error) {
@@ -410,6 +416,31 @@ func (d *BYOADaemon) fetchTriagePayload(ctx context.Context) (*triagePayload, er
 	var p triagePayload
 	if err := json.NewDecoder(resp.Body).Decode(&p); err != nil {
 		return nil, err
+	}
+	if p.Verdict != nil && !p.Verdict.Actionable {
+		return &p, nil
+	}
+	if p.Verdict != nil && p.Verdict.Actionable || (p.Verdict == nil && p.Input != "" && len(p.Inbox) == 0) {
+		inboxReq, err := http.NewRequestWithContext(ctx, http.MethodGet, d.cfg.RuntimeBase+"/runtime/inbox?probe=1", nil)
+		if err != nil {
+			return nil, err
+		}
+		inboxReq.Header.Set("Authorization", "Bearer "+d.cfg.Token)
+		inboxResp, err := d.hc.Do(inboxReq)
+		if err != nil {
+			return nil, err
+		}
+		defer inboxResp.Body.Close()
+		if inboxResp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("inbox status %d", inboxResp.StatusCode)
+		}
+		var snapshot struct {
+			Rows []map[string]any `json:"rows"`
+		}
+		if err := json.NewDecoder(inboxResp.Body).Decode(&snapshot); err != nil {
+			return nil, err
+		}
+		p.Inbox = snapshot.Rows
 	}
 	// First unread conversation (the wake target).
 	for _, m := range p.Inbox {

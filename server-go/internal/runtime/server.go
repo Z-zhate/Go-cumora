@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -117,7 +118,7 @@ type Store interface {
 	LoadPersona(ctx context.Context, agentID string) (*PersonaWire, error)
 	ConversationCompanyID(ctx context.Context, convoID string) (string, error)
 	IsConversationMember(ctx context.Context, convoID, agentID, companyID string) (bool, error)
-	LoadAgentContext(ctx context.Context, convoIDs []string) ([]ContextWire, error)
+	LoadAgentContext(ctx context.Context, agentID string, convoIDs []string) ([]ContextWire, error)
 	RecordAgentEvent(ctx context.Context, runID, agentID, companyID, kind, level, title string, data map[string]any, stage string) error
 	TouchAgentRun(ctx context.Context, runID string) error
 	FinishAgentRun(ctx context.Context, runID, status, summary, errorMsg string, toolCallCount, tokenCount int, model string) error
@@ -130,6 +131,7 @@ type Store interface {
 	SkillFiles(ctx context.Context, agentID string) ([]SkillWire, error)
 	AgentCompany(ctx context.Context, agentID string) (string, error)
 	AgentStatuses(ctx context.Context, companyID string) ([]StatusWire, error)
+	BuildTeamRosterText(ctx context.Context, companyID, selfID string) (string, error)
 	WorkspaceListDir(ctx context.Context, agentID, dir string) ([]FuseEntryWire, error)
 	WorkspaceRead(ctx context.Context, agentID, path string) (string, error)
 	WorkspaceWrite(ctx context.Context, agentID, path, body, companyID string) error
@@ -137,39 +139,66 @@ type Store interface {
 	WorkspaceStat(ctx context.Context, agentID, path string) (FuseStatWire, error)
 }
 
-// PersonaWire mirrors agent.PersonaRow.
+// PersonaWire mirrors Node's normalized persona row.
 type PersonaWire struct {
 	ID        string  `json:"id"`
 	CompanyID string  `json:"companyId"`
 	Name      string  `json:"name"`
-	Role      *string `json:"role"`
-	Status    string  `json:"status"`
+	Role      string  `json:"role"`
+	Status    string  `json:"-"`
+	Style     string  `json:"style"`
+	Model     *string `json:"model"`
 }
 
-// InboxWire is one unread inbox row (triage payload surface).
+// InboxWire mirrors Node runtime inbox row serialization.
 type InboxWire struct {
-	ID             string `json:"id"`
-	ConversationID string `json:"conversation_id"`
-	AuthorID       string `json:"author_id"`
-	AuthorName     string `json:"author_name"`
-	Body           string `json:"body"`
-	Kind           string `json:"kind"`
-	Sequence       int64  `json:"sequence"`
+	ID                string                      `json:"id"`
+	ConversationID    string                      `json:"conversation_id"`
+	CompanyID         *string                     `json:"company_id"`
+	ConversationTitle string                      `json:"conversation_title"`
+	ConversationKind  string                      `json:"conversation_kind"`
+	ConversationTopic *string                     `json:"conversation_topic"`
+	AuthorID          string                      `json:"author_id"`
+	AuthorKind        *string                     `json:"author_kind"`
+	AuthorName        string                      `json:"author_name"`
+	Body              string                      `json:"body"`
+	Kind              string                      `json:"kind"`
+	Sequence          int64                       `json:"sequence"`
+	CreatedAt         time.Time                   `json:"created_at"`
+	Attachment        json.RawMessage             `json:"attachment"`
+	QuotedMessageID   *string                     `json:"quoted_message_id"`
+	Quoted            *agent.QuotedMessageSummary `json:"quoted"`
 }
 
-// ContextWire mirrors agent.ContextRow.
+// ContextWire mirrors Node ContextRow (one message per row).
 type ContextWire struct {
-	ConversationID string         `json:"conversation_id"`
-	Messages       []MessageWire  `json:"messages"`
+	ID                string                `json:"id"`
+	ConversationID    string                `json:"conversation_id"`
+	CompanyID         *string               `json:"company_id"`
+	ConversationTitle string                `json:"conversation_title"`
+	ConversationKind  string                `json:"conversation_kind"`
+	ConversationTopic *string               `json:"conversation_topic"`
+	AuthorID          string                `json:"author_id"`
+	AuthorKind        *string               `json:"author_kind"`
+	AuthorName        string                `json:"author_name"`
+	Body              string                `json:"body"`
+	Kind              string                `json:"kind"`
+	Sequence          int64                 `json:"sequence"`
+	CreatedAt         any                   `json:"created_at"`
+	Attachment        json.RawMessage       `json:"attachment"`
+	QuotedMessageID   *string               `json:"quoted_message_id"`
+	Quoted            json.RawMessage       `json:"quoted"`
+	ProjectName       *string               `json:"project_name"`
+	IsUnread          bool                  `json:"is_unread"`
+	IsSelf            bool                  `json:"is_self"`
+	Reactions         []ContextReactionWire `json:"reactions"`
+	HumanReactedAt    any                   `json:"human_reacted_at"`
+	HumanLastReadAt   any                   `json:"human_last_read_at"`
 }
 
-// MessageWire is the wire message slice used by context.
-type MessageWire struct {
-	ID       string `json:"id"`
-	Sequence int64  `json:"sequence"`
-	AuthorID string `json:"author_id"`
-	Body     string `json:"body"`
-	Kind     string `json:"kind"`
+type ContextReactionWire struct {
+	Emoji string   `json:"emoji"`
+	Users []string `json:"users"`
 }
 
 // MemoryWire is one memory row (memory/query).
@@ -178,16 +207,17 @@ type MemoryWire struct {
 	About     string `json:"about"`
 	Kind      string `json:"kind"`
 	Body      string `json:"body"`
+	Pinned    bool   `json:"pinned"`
 	CreatedAt any    `json:"created_at"`
 }
 
 // ClimateWire is one agent_climate row.
 type ClimateWire struct {
-	AboutID   string `json:"about_id"`
+	AboutID   string  `json:"about_id"`
 	Affinity  float64 `json:"affinity"`
 	Trust     float64 `json:"trust"`
-	LastNote  string `json:"last_note"`
-	UpdatedAt any    `json:"updated_at"`
+	LastNote  string  `json:"last_note"`
+	UpdatedAt any     `json:"updated_at"`
 }
 
 // FaceWire is one participant portrait row.
@@ -235,23 +265,23 @@ type Ledger interface {
 // LlmCallWire is the /runtime/llm-calls request body (parity with the
 // Node endpoint's usage payload).
 type LlmCallWire struct {
-	RunID         string `json:"runId"`
+	RunID          string `json:"runId"`
 	ConversationID string `json:"conversationId"`
-	Purpose       string `json:"purpose"`
-	Source        string `json:"source"`
-	Model         string `json:"model"`
-	Status        string `json:"status"`
-	Error         string `json:"error"`
-	LatencyMs     int    `json:"latencyMs"`
-	Usage         struct {
-		InputTokens        int `json:"inputTokens"`
-		CachedInputTokens  int `json:"cachedInputTokens"`
-		OutputTokens       int `json:"outputTokens"`
-		ReasoningTokens    int `json:"reasoningTokens"`
+	Purpose        string `json:"purpose"`
+	Source         string `json:"source"`
+	Model          string `json:"model"`
+	Status         string `json:"status"`
+	Error          string `json:"error"`
+	LatencyMs      int    `json:"latencyMs"`
+	Usage          struct {
+		InputTokens       int `json:"inputTokens"`
+		CachedInputTokens int `json:"cachedInputTokens"`
+		OutputTokens      int `json:"outputTokens"`
+		ReasoningTokens   int `json:"reasoningTokens"`
 	} `json:"usage"`
 }
 
-// Server is the minimal /runtime HTTP server.
+// Server is the /runtime HTTP server.
 type Server struct {
 	Secret string
 	Store  Store
@@ -259,12 +289,11 @@ type Server struct {
 	CLI    CliRunner
 	Work   WorkOps
 	Triage TriageOps
-	// Redis powers the wake-stream SSE, thinking claims, worklog, busy
-	// heartbeat, typing, and seen/compose-anchor paths (satisfied by
-	// *infra.Redis). Optional: when nil those endpoints return 503.
-	Redis RedisOps
-	// Now is injectable for token-expiry tests.
-	Now func() time.Time
+	// AgendaModel is the small-model-compatible provider used by /agenda.
+	// It is optional so the runtime remains available without credentials.
+	AgendaModel agent.TurnModel
+	Redis       RedisOps
+	Now         func() time.Time
 }
 
 // RedisOps is the Redis surface the runtime endpoints need (satisfied
@@ -275,9 +304,9 @@ type RedisOps interface {
 	SetNX(ctx context.Context, key, value string, ttl time.Duration) (bool, error)
 	Get(ctx context.Context, key string) (string, error)
 	GetDel(ctx context.Context, key string) (string, error)
-	Del(ctx context.Context, keys ...string) error
-	Expire(ctx context.Context, key string, ttl time.Duration) error
-	Claim(ctx context.Context, key string, ttl time.Duration) bool
+	ConsumeTurnToken(ctx context.Context, agentID string, perMin int64) bool
+	Incr(ctx context.Context, key string) (int64, error)
+	Subscribe(ctx context.Context, channels ...string) *redis.PubSub
 	ZAddNX(ctx context.Context, key string, score float64, member string) (bool, error)
 	ZRem(ctx context.Context, key, member string) (int64, error)
 	ZRangeWithScores(ctx context.Context, key string) ([]redis.Z, error)
@@ -288,8 +317,9 @@ type RedisOps interface {
 	RecordComposeAnchor(ctx context.Context, agentID, convoID string, tsMs int64)
 	GetComposeAnchor(ctx context.Context, agentID, convoID string) int64
 	ClearComposeAnchor(ctx context.Context, agentID, convoID string)
-	ConsumeTurnToken(ctx context.Context, agentID string, perMin int64) bool
-	Subscribe(ctx context.Context, channels ...string) *redis.PubSub
+	Claim(ctx context.Context, key string, ttl time.Duration) bool
+	Expire(ctx context.Context, key string, ttl time.Duration) error
+	Del(ctx context.Context, keys ...string) error
 }
 
 // CliRunner executes a cumora subcommand for the pinned agent (the
@@ -330,6 +360,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/runtime/wake-stream", s.withAgent(s.handleWakeStream))
 	mux.HandleFunc("/runtime/cli", s.withAgent(s.handleCli))
 	mux.HandleFunc("/runtime/persona", s.withAgent(s.handlePersona))
+	mux.HandleFunc("/runtime/system-prompt", s.withAgent(s.handleSystemPrompt))
 	mux.HandleFunc("/runtime/conversation/company-id", s.withAgent(s.handleConversationCompanyID))
 	mux.HandleFunc("/runtime/inbox", s.withAgent(s.handleInbox))
 	mux.HandleFunc("/runtime/inbox-triage/payload", s.withAgent(s.handleInboxTriagePayload))
@@ -416,18 +447,96 @@ func (s *Server) handleLlmCalls(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 405, "method not allowed")
 		return
 	}
-	var call LlmCallWire
-	if err := json.NewDecoder(r.Body).Decode(&call); err != nil {
+	var body struct {
+		Source         string `json:"source"`
+		RunID          string `json:"runId"`
+		ConversationID string `json:"conversationId"`
+		Purpose        string `json:"purpose"`
+		Model          string `json:"model"`
+		Status         string `json:"status"`
+		Error          string `json:"error"`
+		LatencyMs      int    `json:"latencyMs"`
+		Usage          struct {
+			InputTokens       int `json:"inputTokens"`
+			CachedInputTokens int `json:"cachedInputTokens"`
+			OutputTokens      int `json:"outputTokens"`
+			ReasoningTokens   int `json:"reasoningTokens"`
+		} `json:"usage"`
+		Hops []struct {
+			RunID          string `json:"runId"`
+			ConversationID string `json:"conversationId"`
+			Purpose        string `json:"purpose"`
+			Model          string `json:"model"`
+			Status         string `json:"status"`
+			Error          string `json:"error"`
+			LatencyMs      int    `json:"latencyMs"`
+			Usage          *struct {
+				InputTokens       int `json:"inputTokens"`
+				CachedInputTokens int `json:"cachedInputTokens"`
+				OutputTokens      int `json:"outputTokens"`
+				ReasoningTokens   int `json:"reasoningTokens"`
+			} `json:"usage"`
+		} `json:"hops"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, "bad body")
 		return
 	}
 	c := claimsFrom(r.Context())
-	if err := s.Ledger.Record(r.Context(), c.Sub, c.CompanyID, call); err != nil {
-		writeErr(w, 500, err.Error())
+	if len(body.Hops) == 0 && body.Model != "" {
+		call := LlmCallWire{RunID: body.RunID, ConversationID: body.ConversationID, Purpose: body.Purpose, Source: body.Source, Model: body.Model, Status: body.Status, Error: body.Error, LatencyMs: body.LatencyMs}
+		call.Usage.InputTokens = body.Usage.InputTokens
+		call.Usage.CachedInputTokens = body.Usage.CachedInputTokens
+		call.Usage.OutputTokens = body.Usage.OutputTokens
+		call.Usage.ReasoningTokens = body.Usage.ReasoningTokens
+		if call.Purpose == "" {
+			call.Purpose = "agent-turn"
+		}
+		if call.Source == "" {
+			call.Source = "byoa-claude"
+		}
+		if call.Status == "" {
+			call.Status = "ok"
+		}
+		if err := s.Ledger.Record(r.Context(), c.Sub, c.CompanyID, call); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "inserted": 1})
 		return
 	}
-	w.WriteHeader(200)
-	_, _ = w.Write([]byte(`{"ok":true}`))
+	if len(body.Hops) == 0 {
+		writeJSON(w, 200, map[string]any{"ok": true, "inserted": 0})
+		return
+	}
+	inserted := 0
+	for _, h := range body.Hops {
+		call := LlmCallWire{RunID: h.RunID, ConversationID: h.ConversationID, Purpose: h.Purpose, Source: body.Source, Model: h.Model, Status: h.Status, Error: h.Error, LatencyMs: h.LatencyMs}
+		if h.Usage != nil {
+			call.Usage.InputTokens = h.Usage.InputTokens
+			call.Usage.CachedInputTokens = h.Usage.CachedInputTokens
+			call.Usage.OutputTokens = h.Usage.OutputTokens
+			call.Usage.ReasoningTokens = h.Usage.ReasoningTokens
+		}
+		if call.Purpose == "" {
+			call.Purpose = "agent-turn"
+		}
+		if call.Model == "" {
+			call.Model = "<unknown>"
+		}
+		if call.Source == "" {
+			call.Source = "byoa-claude"
+		}
+		if call.Status == "" {
+			call.Status = "ok"
+		}
+		if err := s.Ledger.Record(r.Context(), c.Sub, c.CompanyID, call); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		inserted++
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "inserted": inserted})
 }
 
 func writeErr(w http.ResponseWriter, code int, msg string) {

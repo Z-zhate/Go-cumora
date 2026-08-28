@@ -13,10 +13,10 @@ import (
 )
 
 const (
-	maxPollOptions  = 10
-	minPollOptions  = 2
-	maxQuestionLen  = 280
-	maxOptionLen    = 120
+	maxPollOptions = 10
+	minPollOptions = 2
+	maxQuestionLen = 280
+	maxOptionLen   = 120
 )
 
 // PollOption is one choice.

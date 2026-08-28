@@ -9,6 +9,8 @@ package workers
 
 import (
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -139,19 +141,19 @@ func renderDispatchBody(e CalendarEventRow, scheduledFor time.Time) string {
 		title = "Calendar event"
 	}
 	m := map[string]any{
-		"kind":                "calendar_event",
-		"eventId":             e.ID,
-		"eventKind":           e.Kind,
-		"title":               title,
-		"description":         nilIfEmptyPtrStr(e.Description),
-		"agentPrompt":         nilIfEmptyPtrStr(e.AgentPrompt),
-		"assigneeId":          nilIfEmptyPtrStr(e.AssigneeID),
+		"kind":                 "calendar_event",
+		"eventId":              e.ID,
+		"eventKind":            e.Kind,
+		"title":                title,
+		"description":          nilIfEmptyPtrStr(e.Description),
+		"agentPrompt":          nilIfEmptyPtrStr(e.AgentPrompt),
+		"assigneeId":           nilIfEmptyPtrStr(e.AssigneeID),
 		"targetConversationId": nilIfEmptyPtrStr(e.TargetConvoID),
-		"scheduledFor":        scheduledFor.UTC().Format(time.RFC3339Nano),
-		"startAt":             e.StartAt.UTC().Format(time.RFC3339Nano),
-		"allDay":              e.AllDay,
-		"recurrence":          e.Recurrence,
-		"createdBy":           e.CreatedBy,
+		"scheduledFor":         scheduledFor.UTC().Format(time.RFC3339Nano),
+		"startAt":              e.StartAt.UTC().Format(time.RFC3339Nano),
+		"allDay":               e.AllDay,
+		"recurrence":           e.Recurrence,
+		"createdBy":            e.CreatedBy,
 	}
 	if e.EndAt != nil {
 		m["endAt"] = e.EndAt.UTC().Format(time.RFC3339Nano)
@@ -270,6 +272,7 @@ func dispatchEvent(ctx context.Context, pool *pgxpool.Pool, redis *infra.Redis, 
 		dispatchID, conversationID, messageID); err != nil {
 		return false, err
 	}
+
 	if redis != nil {
 		payload, _ := json.Marshal(map[string]any{
 			"type": "message.new", "companyId": e.CompanyID, "conversationId": conversationID,
@@ -295,9 +298,9 @@ func RunCalendarTick(ctx context.Context, pool *pgxpool.Pool, redis *infra.Redis
 		return 0, err
 	}
 	type rowT struct {
-		e          CalendarEventRow
-		recRaw     []byte
-		lastFired  *time.Time
+		e         CalendarEventRow
+		recRaw    []byte
+		lastFired *time.Time
 	}
 	var batch []rowT
 	for rows.Next() {
@@ -390,13 +393,19 @@ func StartCalendarDispatcher(ctx context.Context, pool *pgxpool.Pool, redis *inf
 // shortWorkerID is a local short random hex id (avoids importing the
 // agent package for its shortID).
 func shortWorkerID() string {
-	const hexdigits = "0123456789abcdef"
 	b := make([]byte, 12)
-	now := time.Now().UnixNano()
-	for i := range b {
-		b[i] = hexdigits[(now>>uint(i%13))&0xf]
+	if _, err := cryptorand.Read(b); err == nil {
+		return hex.EncodeToString(b)
 	}
-	return string(b)
+	// crypto/rand failure is exceptional; preserve a unique-enough fallback
+	// without reintroducing the old time-bit collision pattern.
+	return fmt.Sprintf("%x", time.Now().UnixNano())
 }
 
 var _ = fmt.Sprintf // keep fmt for future error wrapping
+
+// RunCalendarDispatch fires one event immediately using the same
+// idempotent slot writer as the background scheduler.
+func RunCalendarDispatch(ctx context.Context, pool *pgxpool.Pool, redis *infra.Redis, e CalendarEventRow, scheduledFor time.Time) (bool, error) {
+	return dispatchEvent(ctx, pool, redis, e, scheduledFor)
+}

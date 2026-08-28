@@ -36,29 +36,21 @@ type ToolFunc func(ctx context.Context, argsJSON string) (string, error)
 
 // TurnRunner wires the protocol layers.
 type TurnRunner struct {
-	Store    *Store
-	Ledger   *Ledger
-	Redis    RedisAccess
-	Model    TurnModel
-	Verifier VerifierModel
+	Store        *Store
+	Ledger       *Ledger
+	Redis        RedisAccess
+	Model        TurnModel
+	Verifier     VerifierModel
 	Fingerprints *Fingerprints
-	Steer    *SteerHub
-	// Tools maps tool names to implementations (bash, set_turn_status).
-	Tools map[string]ToolFunc
-	// OnStreamDelta, when set, receives every incremental text chunk
-	// from streaming models (EinoTurnModel.Stream). Called from the
-	// hop goroutine; keep handlers fast / non-blocking.
-	OnStreamDelta func(delta string)
-	// CompactionModel names the model whose context window drives the
-	// 75% soft trigger (contextWindowFor parity). Empty → no compaction.
+	Steer        *SteerHub
+	Tools        map[string]ToolFunc
+	// SystemPrompt loads the request-time persona/workspace prompt.
+	// Nil keeps the compact test/model-only path.
+	SystemPrompt    func(context.Context, string) (string, error)
+	OnStreamDelta   func(delta string)
 	CompactionModel string
-	// VerifierModel names the model backing the Verifier; enforced via
-	// EnforceModelPolicy (completion-verify is auxiliary → support model).
-	VerifierModel string
-	// Summarizer, when set, upgrades stage-2 drop-and-marker into an
-	// LLM-summarized splice of the dropped tool exchanges, and condenses
-	// oversized mid-turn steer batches.
-	Summarizer func(ctx context.Context, dropped []string) (string, error)
+	VerifierModel   string
+	Summarizer      func(ctx context.Context, dropped []string) (string, error)
 }
 
 // TurnOutcome is the run result.
@@ -72,7 +64,7 @@ type TurnOutcome struct {
 
 // RunTurn executes one agent turn.
 func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID string) (*TurnOutcome, error) {
-	inbox, err := tr.Store.LoadInbox(ctx, convoID, 50)
+	inbox, err := tr.Store.LoadAgentInbox(ctx, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +95,12 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 	}()
 
 	// History rendered as a flat transcript (hop messages accumulate).
-	history := renderInbox(inbox)
+	history := renderInboxRows(inbox)
+	if tr.SystemPrompt != nil {
+		if prompt, promptErr := tr.SystemPrompt(ctx, agentID); promptErr == nil && strings.TrimSpace(prompt) != "" {
+			history = append([]string{"[system]\n" + prompt}, history...)
+		}
+	}
 	var declared *TurnStatusOutput
 	sideEffects := []string{}
 	hops := 0
@@ -413,10 +410,21 @@ func (tr *TurnRunner) recordHop(ctx context.Context, agentID, companyID, runID, 
 	})
 }
 
-func renderInbox(inbox []MessageRow) []string {
-	var out []string
+func renderInboxRows(inbox []InboxRow) []string {
+	out := make([]string, 0, len(inbox))
 	for _, m := range inbox {
-		out = append(out, fmt.Sprintf("[%d] %s: %s", m.Sequence, m.AuthorID, truncate(m.Body, 400)))
+		name := m.AuthorName
+		if name == "" {
+			name = m.AuthorID
+		}
+		line := fmt.Sprintf("[%s] %s: %s", m.ConversationTitle, name, truncate(m.Body, 400))
+		if m.ConversationTopic != nil && *m.ConversationTopic != "" {
+			line += "\nTopic: " + *m.ConversationTopic
+		}
+		if m.Quoted != nil {
+			line += fmt.Sprintf("\n↳ %s: %s", m.Quoted.AuthorName, truncate(m.Quoted.Body, 240))
+		}
+		out = append(out, line)
 	}
 	return out
 }

@@ -98,20 +98,20 @@ type Ledger struct {
 
 // LlmCall is the wire shape for the llm_calls table.
 type LlmCall struct {
-	CompanyID  string
-	AgentID    string
-	RunID      string
-	ConvoID    string
-	Purpose    string
-	Source     string
-	Model      string
-	InTokens   int
-	OutTokens  int
-	Reasoning  int
-	LatencyMs  int
-	Status     string
-	Error      string
-	Extras     map[string]any
+	CompanyID string
+	AgentID   string
+	RunID     string
+	ConvoID   string
+	Purpose   string
+	Source    string
+	Model     string
+	InTokens  int
+	OutTokens int
+	Reasoning int
+	LatencyMs int
+	Status    string
+	Error     string
+	Extras    map[string]any
 }
 
 // Record inserts a ledger row.
@@ -261,6 +261,21 @@ func (s *Store) SendMessageWithQuote(ctx context.Context, convoID, authorID, bod
 	return seq, nil
 }
 
+// SendMessageWithQuoteID returns the durable message id together with
+// its sequence. The legacy SendMessageWithQuote API remains unchanged;
+// HTTP callers use this to keep DB/bus/push/response ids identical.
+func (s *Store) SendMessageWithQuoteID(ctx context.Context, convoID, authorID, body, quotedMessageID string, attachment map[string]any) (string, int64, error) {
+	seq, err := s.SendMessageWithQuote(ctx, convoID, authorID, body, quotedMessageID, attachment)
+	if err != nil {
+		return "", 0, err
+	}
+	var id string
+	if err := s.Pool.QueryRow(ctx, `SELECT id FROM messages WHERE conversation_id=$1 AND author_id=$2 AND sequence=$3 LIMIT 1`, convoID, authorID, seq).Scan(&id); err != nil {
+		return "", 0, err
+	}
+	return id, seq, nil
+}
+
 // PeerMessagesAfter returns peer text messages with seq > baseline,
 // ascending — gate ①'s "what haven't I been shown" query.
 func (s *Store) PeerMessagesAfter(ctx context.Context, convoID, me string, baseline int64, limit int) ([]MessageRow, error) {
@@ -311,9 +326,9 @@ func (s *Store) ConversationKind(ctx context.Context, convoID string) (string, e
 // ConversationWakeInfo is what the scheduler needs to route a wake:
 // members, conversation kind, and currently-muted agent ids.
 type ConversationWakeInfo struct {
-	Members        []string
-	Kind           string
-	MutedAgentIDs  []string
+	Members       []string
+	Kind          string
+	MutedAgentIDs []string
 }
 
 // LoadConversationWakeInfo returns the routing surface for a message.new
@@ -360,6 +375,14 @@ func (s *Store) MessageAuthor(ctx context.Context, messageID string) (string, er
 	return author, nil
 }
 
+func (s *Store) ParticipantName(ctx context.Context, participantID string) string {
+	var name string
+	if err := s.Pool.QueryRow(ctx, `SELECT COALESCE(name,$1) FROM participants WHERE id=$1 LIMIT 1`, participantID).Scan(&name); err != nil || name == "" {
+		return participantID
+	}
+	return name
+}
+
 // LastMessage returns the most recent message in the conversation
 // (monologue gate), nil when the conversation has no messages.
 func (s *Store) LastMessage(ctx context.Context, convoID string) (*LastMessageRow, error) {
@@ -391,6 +414,7 @@ type ErrVerbatimDuplicate struct {
 func (e ErrVerbatimDuplicate) Error() string {
 	return fmt.Sprintf("HELD — verbatim duplicate of the immediately-prior peer post (seq=%d)", e.PeerSeq)
 }
+
 // Turn runs one agent turn: build prompt from inbox, call the model,
 // post the reply, record the ledger row. Honors TurnOptions for prompt
 // truncation (75% / 95% stages) and retry vs failover classification.
@@ -436,7 +460,7 @@ func TurnWithOptions(ctx context.Context, s *Store, ledger *Ledger, model Model,
 			CompanyID: companyID, AgentID: agentID, RunID: runID, ConvoID: convoID,
 			Purpose: "agent-turn", Source: "cloud", Model: modelName(model),
 			LatencyMs: int(time.Since(start).Milliseconds()),
-			Status: cls, Error: err.Error(),
+			Status:    cls, Error: err.Error(),
 			Extras: map[string]any{"attempt": attempt + 1, "trim": trimStage},
 		})
 		if cls == "fatal" || cls == "failover" {
@@ -466,7 +490,7 @@ func TurnWithOptions(ctx context.Context, s *Store, ledger *Ledger, model Model,
 		Purpose: "agent-turn", Source: "cloud", Model: modelName(model),
 		InTokens: len(prompt) / 4, OutTokens: len(reply) / 4,
 		LatencyMs: int(time.Since(start).Milliseconds()),
-		Status: status, Error: msgErr,
+		Status:    status, Error: msgErr,
 		Extras: map[string]any{"trim": trimStage},
 	})
 	if err != nil {

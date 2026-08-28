@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -130,18 +131,9 @@ func TestRuntimeFullSurface(t *testing.T) {
 		t.Fatalf("persona: %#v", p["persona"])
 	}
 	_, roster := get("/runtime/roster")
-	rosterRows := roster["roster"].([]any)
-	if len(rosterRows) < 1 {
+	rosterText, ok := roster["roster"].(string)
+	if !ok || !strings.Contains(rosterText, "YOUR TEAMMATES") || !strings.Contains(rosterText, "human-") {
 		t.Fatalf("roster: %#v", roster)
-	}
-	foundSelf := false
-	for _, row := range rosterRows {
-		if row.(map[string]any)["id"] == agentID {
-			foundSelf = true
-		}
-	}
-	if !foundSelf {
-		t.Fatalf("roster missing self: %#v", roster)
 	}
 
 	// memory/query.
@@ -150,11 +142,15 @@ func TestRuntimeFullSurface(t *testing.T) {
 		t.Fatalf("memory rows: %#v", mem)
 	}
 
-	// context (recent messages).
+	// context (recent messages, one flat Node-compatible row per message).
 	_, cctx := post("/runtime/context", fmt.Sprintf(`{"conversationIds":["%s"]}`, convoID))
-	rows := cctx["rows"].([]any)
-	if len(rows) != 1 || len(rows[0].(map[string]any)["messages"].([]any)) != 1 {
+	rows, ok := cctx["rows"].([]any)
+	if !ok || len(rows) != 1 {
 		t.Fatalf("context: %#v", cctx)
+	}
+	row, ok := rows[0].(map[string]any)
+	if !ok || row["conversation_id"] != convoID || row["author_id"] == nil {
+		t.Fatalf("context row: %#v", row)
 	}
 
 	// climate.
@@ -305,17 +301,12 @@ func TestRuntimeFullSurface(t *testing.T) {
 		t.Fatalf("company-id = %#v", cc)
 	}
 
-	// inbox-triage/payload: persona + inbox + context (no model call).
+	// Node short-circuits a human unread message to a verdict; the BYOA daemon
+	// then loads /runtime/inbox separately before invoking its local engine.
 	_, tp := get("/runtime/inbox-triage/payload")
-	if tp["agentId"] != agentID {
-		t.Fatalf("triage payload agentId = %#v", tp["agentId"])
-	}
-	if _, ok := tp["persona"]; !ok {
-		t.Fatalf("triage payload missing persona: %#v", tp)
-	}
-	inboxRows := tp["inbox"].([]any)
-	if len(inboxRows) == 0 {
-		t.Fatalf("triage payload inbox empty: %#v", tp)
+	verdict, ok := tp["verdict"].(map[string]any)
+	if !ok || verdict["actionable"] != true {
+		t.Fatalf("triage payload verdict = %#v", tp)
 	}
 
 	// conversation/mark-read upserts the cursor.
@@ -395,7 +386,10 @@ func TestRuntimeFullSurface(t *testing.T) {
 // testRedis builds the infra Redis client for the runtime tests.
 func testRedis(t *testing.T) *infra.Redis {
 	t.Helper()
-	redisURL := "redis://:redis6379@192.168.10.241:6379/0"
+	redisURL := os.Getenv("REDIS_URL")
+	if redisURL == "" {
+		redisURL = "redis://:redis6379@192.168.10.241:6379/0"
+	}
 	ropts, err := redis.ParseURL(redisURL)
 	if err != nil {
 		t.Fatal(err)

@@ -10,19 +10,26 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 )
 
 func (s *Server) requireAdmin(ctx context.Context, userID string) error {
 	var ok bool
 	if err := s.Auth.Pool.QueryRow(ctx, `SELECT is_admin FROM users WHERE id=$1`, userID).Scan(&ok); err != nil || !ok {
-		return fmt.Errorf("admin required")
+		return fmt.Errorf("admin only")
 	}
 	return nil
 }
 func (s *Server) adminGate(w http.ResponseWriter, r *http.Request) bool {
-	uid := r.Context().Value(userKey).(string)
+	uid, ok := r.Context().Value(userKey).(string)
+	if !ok || uid == "" {
+		writeErr(w, 401, "authentication required")
+		return false
+	}
 	if err := s.requireAdmin(r.Context(), uid); err != nil {
-		writeErr(w, 403, "admin required")
+		writeErr(w, 403, "admin only")
 		return false
 	}
 	return true
@@ -34,6 +41,18 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	rest := strings.TrimPrefix(r.URL.Path, "/admin")
 	rest = strings.TrimPrefix(rest, "/")
+	if strings.HasPrefix(rest, "waitlist") {
+		s.handleAdminWaitlist(w, r, rest)
+		return
+	}
+	if rest == "observability/llm" && r.Method == http.MethodGet {
+		s.handleAdminLlmObservability(w, r, false)
+		return
+	}
+	if rest == "observability/llm/calls" && r.Method == http.MethodGet {
+		s.handleAdminLlmObservability(w, r, true)
+		return
+	}
 	if rest == "me" && r.Method == http.MethodGet {
 		uid := r.Context().Value(userKey).(string)
 		writeJSON(w, 200, map[string]any{"userId": uid, "isAdmin": true})
@@ -49,26 +68,6 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(rest, "users/") {
 		id := strings.TrimPrefix(rest, "users/")
-		if id != "" && strings.Contains(id, "/") {
-			parts := strings.SplitN(id, "/", 2)
-			if parts[1] == "" {
-				writeErr(w, 404, "not found")
-				return
-			}
-			if parts[1] == "" {
-				return
-			}
-		}
-		if strings.Contains(id, "/") {
-			parts := strings.SplitN(id, "/", 2)
-			if parts[1] == "" {
-				writeErr(w, 404, "not found")
-				return
-			}
-			if r.Method == http.MethodPatch && parts[1] == "" {
-				return
-			}
-		}
 		if r.Method == http.MethodGet {
 			s.handleAdminUser(w, r, strings.TrimSuffix(id, "/"))
 			return
@@ -88,38 +87,79 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAdminSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		rows, err := s.Auth.Pool.Query(r.Context(), `SELECT key,value FROM app_settings ORDER BY key`)
+		settings, err := s.readAdminSettings(r.Context())
 		if err != nil {
-			writeErr(w, 500, err.Error())
+			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		out := map[string]any{}
-		for rows.Next() {
-			var k, v string
-			_ = rows.Scan(&k, &v)
-			out[k] = v
-		}
-		rows.Close()
-		writeJSON(w, 200, out)
+		writeJSON(w, http.StatusOK, settings)
 	case http.MethodPut:
-		var b map[string]any
-		if json.NewDecoder(r.Body).Decode(&b) != nil {
-			writeErr(w, 400, "invalid body")
+		var raw map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid body")
 			return
 		}
-		for k, v := range b {
-			if k != "waitlist_enabled" && k != "signups_paused" {
+		updates := map[string]bool{}
+		for _, key := range []string{"waitlist_enabled", "signups_paused"} {
+			value, ok := raw[key]
+			if !ok {
 				continue
 			}
-			if _, err := s.Auth.Pool.Exec(r.Context(), `INSERT INTO app_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, k, fmt.Sprint(v)); err != nil {
-				writeErr(w, 500, err.Error())
+			var enabled bool
+			if json.Unmarshal(value, &enabled) != nil {
+				writeErr(w, http.StatusBadRequest, "settings values must be boolean")
+				return
+			}
+			updates[key] = enabled
+		}
+		if len(updates) == 0 {
+			writeErr(w, http.StatusBadRequest, "no settings to update")
+			return
+		}
+		uid, _ := r.Context().Value(userKey).(string)
+		for key, enabled := range updates {
+			if _, err := s.Auth.Pool.Exec(r.Context(), `
+				INSERT INTO app_settings (key, value, updated_at, updated_by)
+				VALUES ($1, $2::jsonb, NOW(), $3)
+				ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW(), updated_by=EXCLUDED.updated_by`,
+				key, fmt.Sprint(enabled), uid); err != nil {
+				writeErr(w, http.StatusInternalServerError, err.Error())
 				return
 			}
 		}
-		s.handleAdminSettings(w, &http.Request{Method: http.MethodGet})
+		settings, err := s.readAdminSettings(r.Context())
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, settings)
 	default:
-		writeErr(w, 405, "method not allowed")
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+func (s *Server) readAdminSettings(ctx context.Context) (map[string]bool, error) {
+	settings := map[string]bool{"waitlist_enabled": false, "signups_paused": false}
+	rows, err := s.Auth.Pool.Query(ctx, `SELECT key, value FROM app_settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var value json.RawMessage
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, err
+		}
+		if _, known := settings[key]; !known {
+			continue
+		}
+		var enabled bool
+		if json.Unmarshal(value, &enabled) == nil {
+			settings[key] = enabled
+		}
+	}
+	return settings, rows.Err()
 }
 
 func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
@@ -144,81 +184,254 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	if tier == "free" || tier == "pro" || tier == "max" {
 		args = append(args, tier)
-		where = append(where, fmt.Sprintf("u.tier=$%d", len(args)))
+		where = append(where, fmt.Sprintf("u.tier = $%d", len(args)))
 	}
-	ws := ""
+	whereSQL := ""
 	if len(where) > 0 {
-		ws = "WHERE " + strings.Join(where, " AND ")
+		whereSQL = "WHERE " + strings.Join(where, " AND ")
 	}
-	args = append(args, limit, offset)
-	rows, err := s.Auth.Pool.Query(r.Context(), fmt.Sprintf(`SELECT u.id,u.email,u.display_name,u.tier,u.is_admin,u.created_at,u.last_login_at,(SELECT COUNT(*) FROM company_members cm WHERE cm.user_id=u.id)::int FROM users u %s ORDER BY u.created_at DESC LIMIT $%d OFFSET $%d`, ws, len(args)-1, len(args)), args...)
-	if err != nil {
-		writeErr(w, 500, err.Error())
+	var total int
+	if err := s.Auth.Pool.QueryRow(r.Context(), "SELECT COUNT(*) FROM users u "+whereSQL, args...).Scan(&total); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	listArgs := append(append([]any{}, args...), limit, offset)
+	rows, err := s.Auth.Pool.Query(r.Context(), fmt.Sprintf(`
+		SELECT u.id, u.email, u.display_name, u.avatar_url, u.tier, u.is_admin,
+		       u.sub2api_user_id, u.created_at, u.last_login_at,
+		       u.suspended_at, u.suspension_reason, u.suspended_by,
+		       (SELECT COUNT(*)::int FROM company_members cm WHERE cm.user_id=u.id)
+		  FROM users u %s ORDER BY u.created_at DESC LIMIT $%d OFFSET $%d`, whereSQL, len(listArgs)-1, len(listArgs)), listArgs...)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer rows.Close()
 	items := []map[string]any{}
 	for rows.Next() {
-		var id, email, name, tier string
-		var admin bool
-		var created, last any
-		var count int
-		if rows.Scan(&id, &email, &name, &tier, &admin, &created, &last, &count) == nil {
-			items = append(items, map[string]any{"id": id, "email": email, "name": name, "tier": tier, "isAdmin": admin, "createdAt": created, "lastLoginAt": last, "companyCount": count})
+		item, scanErr := scanAdminUserRow(rows)
+		if scanErr != nil {
+			writeErr(w, http.StatusInternalServerError, scanErr.Error())
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "limit": limit, "offset": offset})
+}
+
+func scanAdminUserRow(row interface{ Scan(...any) error }) (map[string]any, error) {
+	var id, email, name, tier string
+	var avatar, suspensionReason, suspendedBy *string
+	var lastLogin, suspendedAt *time.Time
+	var sub2apiID *int64
+	var isAdmin bool
+	var createdAt time.Time
+	var companyCount int
+	if err := row.Scan(&id, &email, &name, &avatar, &tier, &isAdmin, &sub2apiID, &createdAt, &lastLogin, &suspendedAt, &suspensionReason, &suspendedBy, &companyCount); err != nil {
+		return nil, err
+	}
+	avatarURL := ""
+	if avatar != nil {
+		avatarURL = *avatar
+	}
+	if avatarURL == "" {
+		avatarURL = "https://www.gravatar.com/avatar/" + gravatarHash(strings.ToLower(strings.TrimSpace(email)))
+	}
+	var sub2 any
+	if sub2apiID != nil {
+		sub2 = *sub2apiID
+	}
+	var lastLoginValue, suspendedAtValue any
+	if lastLogin != nil {
+		lastLoginValue = lastLogin.Format(time.RFC3339Nano)
+	}
+	if suspendedAt != nil {
+		suspendedAtValue = suspendedAt.Format(time.RFC3339Nano)
+	}
+	return map[string]any{
+		"id": id, "email": email, "name": name, "avatarUrl": avatarURL,
+		"tier": tier, "isAdmin": isAdmin, "sub2apiUserId": sub2,
+		"createdAt": createdAt.Format(time.RFC3339Nano), "lastLoginAt": lastLoginValue,
+		"companyCount": companyCount, "suspended": suspendedAt != nil,
+		"suspendedAt": suspendedAtValue, "suspensionReason": suspensionReason, "suspendedBy": suspendedBy,
+	}, nil
+}
+
+func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request, id string) {
+	row := s.Auth.Pool.QueryRow(r.Context(), `
+		SELECT u.id, u.email, u.display_name, u.avatar_url, u.tier, u.is_admin,
+		       u.sub2api_user_id, u.created_at, u.last_login_at,
+		       u.suspended_at, u.suspension_reason, u.suspended_by,
+		       (SELECT COUNT(*)::int FROM company_members cm WHERE cm.user_id=u.id)
+		  FROM users u WHERE u.id=$1`, id)
+	user, err := scanAdminUserRow(row)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "user not found")
+		return
+	}
+	companiesRows, err := s.Auth.Pool.Query(r.Context(), `
+		SELECT c.id, c.name, c.slug, cm.role, c.created_at,
+		       (SELECT COUNT(*)::int FROM participants p WHERE p.company_id=c.id AND p.kind='agent' AND p.departed_at IS NULL)
+		  FROM company_members cm JOIN companies c ON c.id=cm.company_id
+		 WHERE cm.user_id=$1 ORDER BY cm.joined_at ASC`, id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	companies := []map[string]any{}
+	defer companiesRows.Close()
+	for companiesRows.Next() {
+		var cid, name, slug, role string
+		var createdAt time.Time
+		var agentCount int
+		if err := companiesRows.Scan(&cid, &name, &slug, &role, &createdAt, &agentCount); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		companies = append(companies, map[string]any{"id": cid, "name": name, "slug": slug, "role": role, "createdAt": createdAt.Format(time.RFC3339Nano), "agentCount": agentCount})
+	}
+	user["companies"] = companies
+	writeJSON(w, http.StatusOK, user)
+}
+func (s *Server) handleAdminUserPatch(w http.ResponseWriter, r *http.Request, id string) {
+	adminID, _ := r.Context().Value(userKey).(string)
+	var body struct {
+		Tier             *string `json:"tier"`
+		IsAdmin          *bool   `json:"isAdmin"`
+		Suspended        *bool   `json:"suspended"`
+		SuspensionReason *string `json:"suspensionReason"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if body.Tier != nil && *body.Tier != "free" && *body.Tier != "pro" && *body.Tier != "max" {
+		writeErr(w, http.StatusBadRequest, "invalid tier")
+		return
+	}
+	if body.IsAdmin != nil && id == adminID && !*body.IsAdmin {
+		writeErr(w, http.StatusConflict, "cannot demote yourself")
+		return
+	}
+	if body.Suspended != nil && *body.Suspended && id == adminID {
+		writeErr(w, http.StatusConflict, "cannot suspend yourself")
+		return
+	}
+	if body.Tier != nil {
+		var subID *int64
+		if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT sub2api_user_id FROM users WHERE id=$1`, id).Scan(&subID); err != nil {
+			writeErr(w, http.StatusNotFound, "user not found")
+			return
+		}
+		if subID != nil && agent.Sub2apiConfigured() {
+			if err := (&agent.Sub2apiClient{}).SetUserTier(r.Context(), *subID, agent.Tier(*body.Tier)); err != nil {
+				writeErr(w, http.StatusBadGateway, "sub2api tier sync failed: "+err.Error())
+				return
+			}
+		}
+		if _, err := s.Auth.Pool.Exec(r.Context(), `UPDATE users SET tier=$1, pro_trial_expires_at=NULL WHERE id=$2`, *body.Tier, id); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
 		}
 	}
-	rows.Close()
-	writeJSON(w, 200, map[string]any{"items": items, "limit": limit, "offset": offset})
-}
-func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request, id string) {
-	var out map[string]any
-	var uid, email, name, tier string
-	var admin bool
-	if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT id,email,display_name,tier,is_admin FROM users WHERE id=$1`, id).Scan(&uid, &email, &name, &tier, &admin); err != nil {
+	if body.IsAdmin != nil {
+		result, err := s.Auth.Pool.Exec(r.Context(), `UPDATE users SET is_admin=$1 WHERE id=$2`, *body.IsAdmin, id)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		if result.RowsAffected() == 0 {
+			writeErr(w, 404, "user not found")
+			return
+		}
+	}
+	if body.Suspended != nil {
+		if *body.Suspended {
+			reason := any(nil)
+			if body.SuspensionReason != nil {
+				reason = strings.TrimSpace(*body.SuspensionReason)
+				if reason == "" {
+					reason = nil
+				}
+			}
+			tx, err := s.Auth.Pool.Begin(r.Context())
+			if err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+			var existing *string
+			if err := tx.QueryRow(r.Context(), `SELECT suspended_at::text FROM users WHERE id=$1 FOR UPDATE`, id).Scan(&existing); err != nil {
+				_ = tx.Rollback(r.Context())
+				writeErr(w, 404, "user not found")
+				return
+			}
+
+			if existing != nil {
+				_ = tx.Rollback(r.Context())
+				writeErr(w, 409, "user is already suspended")
+				return
+			}
+			if _, err := tx.Exec(r.Context(), `UPDATE users SET suspended_at=NOW(), suspension_reason=$1, suspended_by=$2 WHERE id=$3`, reason, adminID, id); err != nil {
+				_ = tx.Rollback(r.Context())
+				writeErr(w, 500, err.Error())
+				return
+			}
+			if _, err := tx.Exec(r.Context(), `DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+				_ = tx.Rollback(r.Context())
+				writeErr(w, 500, err.Error())
+				return
+			}
+			if err := tx.Commit(r.Context()); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+		} else {
+			if _, err := s.Auth.Pool.Exec(r.Context(), `UPDATE users SET suspended_at=NULL, suspension_reason=NULL, suspended_by=NULL WHERE id=$1`, id); err != nil {
+				writeErr(w, 500, err.Error())
+				return
+			}
+		}
+	}
+	// PATCH returns the list-row shape in Node, not the detail companies field.
+	row := s.Auth.Pool.QueryRow(r.Context(), `
+		SELECT u.id, u.email, u.display_name, u.avatar_url, u.tier, u.is_admin,
+		       u.sub2api_user_id, u.created_at, u.last_login_at,
+		       u.suspended_at, u.suspension_reason, u.suspended_by,
+		       (SELECT COUNT(*)::int FROM company_members cm WHERE cm.user_id=u.id)
+		  FROM users u WHERE u.id=$1`, id)
+	user, err := scanAdminUserRow(row)
+	if err != nil {
 		writeErr(w, 404, "user not found")
 		return
 	}
-	out = map[string]any{"id": uid, "email": email, "name": name, "tier": tier, "isAdmin": admin}
-	writeJSON(w, 200, out)
+	writeJSON(w, http.StatusOK, user)
 }
-func (s *Server) handleAdminUserPatch(w http.ResponseWriter, r *http.Request, id string) {
-	adminID := r.Context().Value(userKey).(string)
-	var b struct {
-		Tier      string `json:"tier"`
-		IsAdmin   *bool  `json:"isAdmin"`
-		Suspended *bool  `json:"suspended"`
-	}
-	if json.NewDecoder(r.Body).Decode(&b) != nil {
-		writeErr(w, 400, "invalid body")
-		return
-	}
-	if b.Tier != "" && b.Tier != "free" && b.Tier != "pro" && b.Tier != "max" {
-		writeErr(w, 400, "invalid tier")
-		return
-	}
-	if b.Tier != "" {
-		_, _ = s.Auth.Pool.Exec(r.Context(), `UPDATE users SET tier=$1 WHERE id=$2`, b.Tier, id)
-	}
-	if b.IsAdmin != nil {
-		if id == adminID && !*b.IsAdmin {
-			writeErr(w, 409, "cannot demote yourself")
-			return
-		}
-		_, _ = s.Auth.Pool.Exec(r.Context(), `UPDATE users SET is_admin=$1 WHERE id=$2`, *b.IsAdmin, id)
-	}
-	if b.Suspended != nil {
-		if *b.Suspended {
-			_, _ = s.Auth.Pool.Exec(r.Context(), `UPDATE users SET suspended_at=NOW(),suspended_by=$1 WHERE id=$2`, adminID, id)
-		} else {
-			_, _ = s.Auth.Pool.Exec(r.Context(), `UPDATE users SET suspended_at=NULL,suspension_reason=NULL,suspended_by=NULL WHERE id=$1`, id)
-		}
-	}
-	s.handleAdminUser(w, r, id)
-}
+
 func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
-	var users, companies, agents, events int
-	_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM users`).Scan(&users)
-	_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM companies`).Scan(&companies)
-	_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM participants WHERE kind='agent' AND departed_at IS NULL`).Scan(&agents)
-	_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM agent_runs WHERE created_at>NOW()-INTERVAL '24 hours'`).Scan(&events)
-	writeJSON(w, 200, map[string]any{"users": users, "companies": companies, "agents": agents, "runs24h": events})
+	var users, admins, free, pro, max, pending, approved, rejected, companies, agents int
+	if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT COUNT(*), COUNT(*) FILTER (WHERE is_admin), COUNT(*) FILTER (WHERE tier='free'), COUNT(*) FILTER (WHERE tier='pro'), COUNT(*) FILTER (WHERE tier='max') FROM users`).Scan(&users, &admins, &free, &pro, &max); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FILTER (WHERE status='pending'), COUNT(*) FILTER (WHERE status='approved'), COUNT(*) FILTER (WHERE status='rejected') FROM waitlist`).Scan(&pending, &approved, &rejected); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM companies`).Scan(&companies); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	if err := s.Auth.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM participants WHERE kind='agent' AND departed_at IS NULL`).Scan(&agents); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"users":     map[string]any{"total": users, "admins": admins, "tiers": map[string]int{"free": free, "pro": pro, "max": max}},
+		"waitlist":  map[string]int{"pending": pending, "approved": approved, "rejected": rejected},
+		"companies": companies, "agents": agents,
+	})
 }

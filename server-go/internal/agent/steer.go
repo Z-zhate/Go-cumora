@@ -12,20 +12,20 @@ import (
 
 // Steer constants (steer.ts).
 const (
-	SteerDebounceMS       = 1500
+	SteerDebounceMS         = 1500
 	SteerSummarizeThreshold = 3
-	SteerMaxBatchesPerTurn = 8
-	SteerMaxBytesPerTurn   = 64 * 1024
-	SteerMaxBodyBytes      = 4096
-	SteerMaxQueueItems     = 100
-	SteerInterruptAfterMS  = 20_000
+	SteerMaxBatchesPerTurn  = 8
+	SteerMaxBytesPerTurn    = 64 * 1024
+	SteerMaxBodyBytes       = 4096
+	SteerMaxQueueItems      = 100
+	SteerInterruptAfterMS   = 20_000
 )
 
 // SteerItem is one queued steer message.
 type SteerItem struct {
-	MessageID      string
-	Body           string
-	ArrivedAt      time.Time
+	MessageID string
+	Body      string
+	ArrivedAt time.Time
 	// AuthorName + ConversationID tag each item so a multi-conversation
 	// batch stays reply-routable (turn.ts renderSteerBatchVerbatim).
 	AuthorName     string
@@ -36,8 +36,8 @@ type SteerItem struct {
 type SteerQueue struct {
 	mu sync.Mutex
 
-	queue       []SteerItem
-	queuedIDs   map[string]bool
+	queue        []SteerItem
+	queuedIDs    map[string]bool
 	batchReadyAt time.Time
 
 	batchesDrainedThisTurn int
@@ -133,8 +133,8 @@ type ToolBatch struct {
 
 // SteerHub owns per-agent queues + the active tool batch registry.
 type SteerHub struct {
-	mu     sync.Mutex
-	queues map[string]*SteerQueue
+	mu      sync.Mutex
+	queues  map[string]*SteerQueue
 	batches map[string]*ToolBatch
 }
 

@@ -68,9 +68,9 @@ func pollEvent(companyID, convoID, messageID, actorID string, closed bool) PollU
 	ev := PollUpdatedEvent{
 		Type: "poll.updated", ConversationID: convoID, MessageID: messageID, CompanyID: companyID,
 		Poll: struct {
-			Question     string `json:"question"`
-			Mode         string `json:"mode"`
-			Options      []struct {
+			Question string `json:"question"`
+			Mode     string `json:"mode"`
+			Options  []struct {
 				ID   string `json:"id"`
 				Text string `json:"text"`
 			} `json:"options"`
@@ -170,4 +170,3 @@ func TestPollWakeSkips(t *testing.T) {
 		t.Fatal("close event should wake the author")
 	}
 }
-

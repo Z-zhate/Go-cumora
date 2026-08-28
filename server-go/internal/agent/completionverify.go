@@ -40,10 +40,10 @@ func ParseCompletionVerification(raw string) (*CompletionVerification, bool) {
 		return nil, false
 	}
 	var v struct {
-		Complete   any `json:"complete"`
-		Reason     any `json:"reason"`
-		NextStep   any `json:"next_step"`
-		NextStep2  any `json:"nextStep"`
+		Complete  any `json:"complete"`
+		Reason    any `json:"reason"`
+		NextStep  any `json:"next_step"`
+		NextStep2 any `json:"nextStep"`
 	}
 	if err := json.Unmarshal(obj, &v); err != nil {
 		return nil, false

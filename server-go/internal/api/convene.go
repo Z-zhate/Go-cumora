@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -174,6 +177,25 @@ func (s *Server) handleConversationConvene(w http.ResponseWriter, r *http.Reques
 	if s.Redis != nil {
 		payload, _ := json.Marshal(map[string]any{"type": "convene", "sessionId": id, "conversationId": conversationID, "companyId": companyID, "kind": "started", "data": row})
 		_ = s.Redis.Publish(r.Context(), "cumora:convene", string(payload))
+	}
+	// Fire the agent speech loop (convene.ts orchestrate parity): each
+	// agent member speaks once, then the decision classifier runs and the
+	// session ends. Async — the HTTP response returns the live session
+	// immediately. ConveneModel nil (no LLM wired) still runs the loop
+	// through transcript/decision bookkeeping and ends the session.
+	if s.ConveneModel != nil || s.ConveneDeps != nil {
+		deps := s.ConveneDeps
+		if deps == nil {
+			deps = &agent.ConveneDeps{Store: s.Agent, Ledger: s.ConveneLedger, Redis: s.Redis, Model: s.ConveneModel}
+		}
+		session := &agent.ConveneSession{ID: id, ConversationID: conversationID, CompanyID: companyID}
+		go func() {
+			bg, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			defer cancel()
+			if err := deps.OrchestrateConvene(bg, session, members, topic); err != nil {
+				log.Printf("[convene] orchestration error: %v", err)
+			}
+		}()
 	}
 	writeJSON(w, 200, row)
 }

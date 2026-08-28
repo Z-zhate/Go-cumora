@@ -14,3 +14,9 @@ const GlanceYieldRules = "  - A HUMAN CAN ADDRESS ONE NAMED TEAMMATE WITHOUT @-I
 // SkypeEmoticonRules is SKYPE_EMOTICONS_GUIDE from
 // agents/skype-emoticons.ts.
 const SkypeEmoticonRules = " 'SKYPE EMOTICONS — Cumora renders classic Skype emoticons inline (animated, transparent) anywhere you type a `(name)"
+
+// SharedPromptRules exposes the exact Node-port constants to the
+// runtime package without duplicating long literals.
+func SharedPromptRules() string {
+	return AgentVoiceRules + "\n\n" + GlanceYieldRules + "\n\n" + SkypeEmoticonRules
+}

@@ -108,17 +108,13 @@ func TestRuntimeEndpoints(t *testing.T) {
 		t.Fatalf("inbox status %d: %s", resp.StatusCode, body)
 	}
 	var inbox struct {
-		Messages []map[string]any `json:"messages"`
-		AgentID  string           `json:"agentId"`
+		Rows []map[string]any `json:"rows"`
 	}
 	if err := json.Unmarshal(body, &inbox); err != nil {
 		t.Fatal(err)
 	}
-	if len(inbox.Messages) != 1 || inbox.Messages[0]["sequence"] != float64(1) {
+	if len(inbox.Rows) != 1 || inbox.Rows[0]["sequence"] != float64(1) {
 		t.Fatalf("inbox mismatch: %s", body)
-	}
-	if inbox.AgentID != agentID {
-		t.Fatalf("agentId %q", inbox.AgentID)
 	}
 
 	// Create run.

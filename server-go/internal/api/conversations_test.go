@@ -92,7 +92,6 @@ func TestConversationsList(t *testing.T) {
 	}
 }
 
-
 func TestMessageHistory(t *testing.T) {
 	pool, r, ctx := testStack(t)
 	_, companyID, convoID, token := seedRestFixture(t, pool, ctx)

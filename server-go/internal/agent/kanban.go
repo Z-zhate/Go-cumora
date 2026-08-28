@@ -20,9 +20,9 @@ type BoardRow struct {
 
 // BoardDetail is the show snapshot.
 type BoardDetail struct {
-	Board   BoardRow        `json:"board"`
-	Columns []BoardColumn   `json:"columns"`
-	Cards   []BoardCard     `json:"cards"`
+	Board   BoardRow      `json:"board"`
+	Columns []BoardColumn `json:"columns"`
+	Cards   []BoardCard   `json:"cards"`
 }
 
 // BoardColumn is one kanban column.
@@ -146,7 +146,6 @@ func (s *Store) BoardCreate(ctx context.Context, r RedisAccess, me, companyID, t
 	return id, nil
 }
 
-
 func (s *Store) BoardRename(ctx context.Context, companyID, boardID, title, description string) error {
 	title = title[:min200(title)]
 	_, err := s.Pool.Exec(ctx,
@@ -246,16 +245,10 @@ func Kanban(ctx context.Context, s *Store, r RedisAccess, me, companyID, op, arg
 		var b strings.Builder
 		fmt.Fprintf(&b, "%d board(s):\n\n", len(rows))
 		for _, board := range rows {
-			id := board.ID
-			if len(id) > 20 {
-				id = id[:20]
-			}
-			if len(id) < 20 {
-				id += strings.Repeat(" ", 20-len(id))
-			}
-			fmt.Fprintf(&b, "  %s %s\n", id, board.Title)
+			// Node pads to 20 but never truncates (cli.ts cmdBoard ls).
+			fmt.Fprintf(&b, "  %-20s %s\n", board.ID, board.Title)
 		}
-		return b.String(), nil
+		return strings.TrimSuffix(b.String(), "\n"), nil
 	case "show", "view":
 		if arg1 == "" {
 			return "", fmt.Errorf("usage: kanban show <board_id>")

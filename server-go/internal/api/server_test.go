@@ -109,7 +109,7 @@ func TestRestMessageSend(t *testing.T) {
 	userID, companyID, convoID, token := seedRestFixture(t, pool, ctx)
 
 	srv := &Server{
-		Auth: &Store{Pool: pool},
+		Auth:  &Store{Pool: pool},
 		Agent: &agent.Store{Pool: pool},
 		Redis: r,
 	}
@@ -150,7 +150,7 @@ func TestRestMessageSend(t *testing.T) {
 	}
 	_ = json.NewDecoder(resp.Body).Decode(&sent)
 	resp.Body.Close()
-	if resp.StatusCode != 201 || sent.Sequence != 1 {
+	if resp.StatusCode != 202 || sent.Sequence != 1 {
 		t.Fatalf("send: %d %+v", resp.StatusCode, sent)
 	}
 

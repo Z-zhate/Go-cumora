@@ -14,8 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// SessionIdleTTL mirrors the Node session idle window (30 days).
-const SessionIdleTTL = 30 * 24 * time.Hour
+// SessionIdleTTL mirrors Node auth.ts's 14-day idle window. The
+// hard expiry remains the 30-day database expires_at value minted by
+// OAuth; either limit invalidates a session.
+const SessionIdleTTL = 14 * 24 * time.Hour
 
 // ErrUnauthorized is the 401 outcome.
 var ErrUnauthorized = errors.New("unauthorized")

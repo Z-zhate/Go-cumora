@@ -188,7 +188,6 @@ func TestTurnRunnerFingerprintSkip(t *testing.T) {
 	}
 }
 
-
 // TestRunTurnDrainsSteerIntoHistory verifies mid-turn steering: a steer
 // pushed into the hub folds into the NEXT hop's model input so the
 // agent answers the direct ping within the same turn (steer.ts parity).

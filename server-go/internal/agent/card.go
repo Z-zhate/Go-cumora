@@ -25,17 +25,17 @@ type CardRow struct {
 
 // CardDetail is the show snapshot.
 type CardDetail struct {
-	ID          string         `json:"id"`
-	BoardID     string         `json:"board_id"`
-	ColumnID    string         `json:"column_id"`
-	Title       string         `json:"title"`
-	Description *string        `json:"description"`
-	AssigneeID  *string        `json:"assignee_id"`
-	Mentions    []string       `json:"mentions"`
-	CreatedBy   string         `json:"created_by"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
-	Comments    []CardComment  `json:"comments"`
+	ID          string        `json:"id"`
+	BoardID     string        `json:"board_id"`
+	ColumnID    string        `json:"column_id"`
+	Title       string        `json:"title"`
+	Description *string       `json:"description"`
+	AssigneeID  *string       `json:"assignee_id"`
+	Mentions    []string      `json:"mentions"`
+	CreatedBy   string        `json:"created_by"`
+	CreatedAt   time.Time     `json:"created_at"`
+	UpdatedAt   time.Time     `json:"updated_at"`
+	Comments    []CardComment `json:"comments"`
 }
 
 // CardComment is one comment on a card.
@@ -324,9 +324,9 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 			return "", err
 		}
 		return fmt.Sprintf("assigned card %s to %s", arg1, strOr(&arg2, "(unassigned)")), nil
-	case "rename":
+	case "rename", "edit":
 		if arg1 == "" || arg2 == "" {
-			return "", fmt.Errorf("usage: card rename <card_id> <new_title>")
+			return "", fmt.Errorf("usage: card %s <card_id> <new_title>", op)
 		}
 		if err := s.CardRename(ctx, companyID, arg1, arg2, nil); err != nil {
 			return "", err
@@ -341,17 +341,17 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 			return "", err
 		}
 		return fmt.Sprintf("commented %s on card %s", id, arg1), nil
-	case "delete-comment":
+	case "delete-comment", "rm-comment":
 		if arg1 == "" || arg2 == "" {
-			return "", fmt.Errorf("usage: card delete-comment <card_id> <comment_id>")
+			return "", fmt.Errorf("usage: card %s <card_id> <comment_id>", op)
 		}
 		if err := s.CardDeleteComment(ctx, companyID, arg1, arg2, me); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("deleted comment %s", arg2), nil
-	case "delete":
+	case "delete", "rm":
 		if arg1 == "" {
-			return "", fmt.Errorf("usage: card delete <card_id>")
+			return "", fmt.Errorf("usage: card %s <card_id>", op)
 		}
 		if err := s.CardDelete(ctx, companyID, arg1); err != nil {
 			return "", err

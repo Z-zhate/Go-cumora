@@ -33,10 +33,13 @@ func TestWakeRetryDelay(t *testing.T) {
 
 func TestShouldRetryEnsurePodFailure(t *testing.T) {
 	if ShouldRetryEnsurePodFailure("message.new", "no such agent") {
-		t.Fatal("no such agent must not retry")
+		t.Fatal("message wakes must not retry")
 	}
-	if !ShouldRetryEnsurePodFailure("message.new", "kubectl timeout") {
-		t.Fatal("transient failure must retry")
+	if ShouldRetryEnsurePodFailure("message.new", "kubectl timeout") {
+		t.Fatal("message wakes are durable and must not retry")
+	}
+	if !ShouldRetryEnsurePodFailure("manual", "kubectl timeout") {
+		t.Fatal("manual transient failure should retry")
 	}
 }
 
@@ -64,8 +67,7 @@ func (f *flakySink) Wake(_ context.Context, agentID, reason, convoID string, _ *
 func TestWakeRetryLifecycle(t *testing.T) {
 	s, r, ctx := testStack(t)
 	ns := time.Now().UnixNano()
-	agentID, reason, convoID := "agent-retry-"+itoa(ns), "message.new", "convo-"+itoa(ns)
-
+	agentID, reason, convoID := "agent-retry-"+itoa(ns), "manual", "convo-"+itoa(ns)
 	sink := &flakySink{fails: 1}
 	sch := &Scheduler{Redis: r, Store: s, Sink: sink, FanoutConcurrency: 4}
 

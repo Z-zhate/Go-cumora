@@ -40,7 +40,7 @@ func (s *BoardStore) List(ctx context.Context, companyID string) ([]BoardRow, er
 		return nil, err
 	}
 	defer rows.Close()
-	var out []BoardRow
+	out := make([]BoardRow, 0)
 	for rows.Next() {
 		var r BoardRow
 		var createdAt, updatedAt time.Time

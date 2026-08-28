@@ -36,6 +36,10 @@ func (s *Server) handleSignupConfig(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleOG(w http.ResponseWriter, r *http.Request) {
 	u := r.URL.Query().Get("url")
+	if u == "" {
+		writeErr(w, 400, "url required")
+		return
+	}
 	preview := fetchOGPreview(r.Context(), u)
 	writeJSON(w, 200, preview)
 }

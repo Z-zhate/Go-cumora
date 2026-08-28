@@ -116,4 +116,3 @@ func TestCompanyAndRole(t *testing.T) {
 		t.Fatal("member must fail the privileged gate")
 	}
 }
-

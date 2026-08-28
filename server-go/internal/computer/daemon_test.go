@@ -107,12 +107,12 @@ func TestBYOADaemonClosedLoop(t *testing.T) {
 	var turnsMu sync.Mutex
 	turnCount := 0
 	daemon := NewBYOADaemon(BYOADaemonConfig{
-		RuntimeBase: ts.URL,
-		AgentID:     agentID,
-		CompanyID:   companyID,
-		Token:       tok,
-		Home:        home,
-		ClaudeBin:   claudeBin,
+		RuntimeBase:  ts.URL,
+		AgentID:      agentID,
+		CompanyID:    companyID,
+		Token:        tok,
+		Home:         home,
+		ClaudeBin:    claudeBin,
 		PollInterval: 2 * time.Second,
 		OnTurn: func(turnID string, result EngineRunResult) {
 			turnsMu.Lock()
@@ -174,7 +174,11 @@ func daemonTestPool(t *testing.T) *pgxpool.Pool {
 
 func daemonTestRedis(t *testing.T) *infra.Redis {
 	t.Helper()
-	ropts, err := redis.ParseURL("redis://:redis6379@192.168.10.241:6379/0")
+	redisURL := os.Getenv("REDIS_URL")
+	if redisURL == "" {
+		redisURL = "redis://:redis6379@192.168.10.241:6379/0"
+	}
+	ropts, err := redis.ParseURL(redisURL)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	wakeRetryDueKey   = "cumora:wake-retry:due"
-	wakeRetryJobKey   = "cumora:wake-retry:jobs"
+	wakeRetryDueKey      = "cumora:wake-retry:due"
+	wakeRetryJobKey      = "cumora:wake-retry:jobs"
 	wakeRetryMaxAttempts = 60
 	wakeRetryBatchSize   = 25
 )
@@ -40,8 +40,11 @@ func WakeRetryDelayMs(attempt int) time.Duration {
 // ShouldRetryEnsurePodFailure mirrors _shouldRetryEnsurePodFailure:
 // "no such agent" is a permanent error and is never retried.
 func ShouldRetryEnsurePodFailure(reason, ensureReason string) bool {
-	if reason == "message.new" && ensureReason == "" {
-		return true
+	// Node only queues explicit manual wakes. Message-backed wakes are
+	// durable in PostgreSQL and synthetic wakes are retried by their source
+	// scheduler, so replaying them here can duplicate turns.
+	if reason != "manual" {
+		return false
 	}
 	return !strings.Contains(strings.ToLower(ensureReason), "no such agent")
 }
@@ -65,20 +68,21 @@ type WakeRetryJob struct {
 	LastFailure    string            `json:"lastFailure"`
 }
 
-// ScheduleWakeRetry enqueues (or updates) a retry job due after the
 // backoff for the given attempt. Exhausted attempts clear the job.
 func (s *Scheduler) ScheduleWakeRetry(ctx context.Context, agentID, reason, convoID string, steer *SteerWakePayload, attempt int, failure string) error {
+	if !ShouldRetryEnsurePodFailure(reason, failure) {
+		return nil
+	}
 	id := wakeRetryID(agentID, reason, convoID)
 	if attempt > wakeRetryMaxAttempts {
 		_ = s.Redis.HDel(ctx, wakeRetryJobKey, id)
-		// TODO(phase-4): alert hook (notifyAlert equivalent).
+		if a := DefaultAlerter(); a != nil {
+			a.NotifyAlert(ctx, WakeRetryExhaustedContext(agentID, reason, convoID, failure, attempt))
+		}
 		log.Printf("[scheduler] wake retry exhausted for %s: %s", agentID, failure)
 		return nil
 	}
-	job := WakeRetryJob{
-		ID: id, AgentID: agentID, Reason: reason, ConversationID: convoID,
-		Steer: steer, Attempt: attempt, LastFailure: failure,
-	}
+	job := WakeRetryJob{ID: id, AgentID: agentID, Reason: reason, ConversationID: convoID, Steer: steer, Attempt: attempt, LastFailure: failure}
 	raw, err := json.Marshal(job)
 	if err != nil {
 		return err

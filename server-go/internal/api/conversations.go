@@ -33,24 +33,24 @@ type EmailPreview struct {
 
 // ConversationRow is one sidebar row.
 type ConversationRow struct {
-	ID          string             `json:"id"`
-	Kind        string             `json:"kind"`
-	Title       string             `json:"title"`
-	Subtitle    *string            `json:"subtitle"`
-	Topic       *string            `json:"topic"`
-	Members     []string           `json:"members"`
-	Pinned      bool               `json:"pinned"`
-	Tag         *string            `json:"tag"`
-	PulledBy    json.RawMessage    `json:"pulledBy"`
-	ProjectID   *string            `json:"projectId"`
-	ProjectName *string            `json:"projectName"`
-	ProjectColor *string           `json:"projectColor"`
-	CreatedAt   time.Time          `json:"createdAt"`
-	UpdatedAt   time.Time          `json:"updatedAt"`
-	Muted       bool               `json:"muted"`
-	MutedUntil  *time.Time         `json:"mutedUntil"`
-	LastMessage *LastMessagePreview `json:"lastMessage"`
-	UnreadCount int                `json:"unreadCount"`
+	ID           string              `json:"id"`
+	Kind         string              `json:"kind"`
+	Title        string              `json:"title"`
+	Subtitle     *string             `json:"subtitle"`
+	Topic        *string             `json:"topic"`
+	Members      []string            `json:"members"`
+	Pinned       bool                `json:"pinned"`
+	Tag          *string             `json:"tag"`
+	PulledBy     json.RawMessage     `json:"pulledBy"`
+	ProjectID    *string             `json:"projectId"`
+	ProjectName  *string             `json:"projectName"`
+	ProjectColor *string             `json:"projectColor"`
+	CreatedAt    time.Time           `json:"createdAt"`
+	UpdatedAt    time.Time           `json:"updatedAt"`
+	Muted        bool                `json:"muted"`
+	MutedUntil   *time.Time          `json:"mutedUntil"`
+	LastMessage  *LastMessagePreview `json:"lastMessage"`
+	UnreadCount  int                 `json:"unreadCount"`
 }
 
 // ConversationStore is the DB surface.

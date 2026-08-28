@@ -4,9 +4,9 @@ import "testing"
 
 func TestParseTurnStatusOutput(t *testing.T) {
 	cases := []struct {
-		name string
-		raw  string
-		ok   bool
+		name   string
+		raw    string
+		ok     bool
 		status string
 	}{
 		{"valid done", `{"status":"done","reason":"handled","next_step":"","assistant_text":"none"}`, true, "done"},

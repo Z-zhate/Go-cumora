@@ -120,4 +120,3 @@ func TestInboxJSONAndFilter(t *testing.T) {
 		t.Fatalf("empty filter: %q", out)
 	}
 }
-

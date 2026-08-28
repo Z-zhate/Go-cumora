@@ -62,18 +62,27 @@ func (s *Server) handleCompanies(w http.ResponseWriter, r *http.Request) {
 			if err == nil {
 				_, _ = s.Auth.Pool.Exec(r.Context(), `INSERT INTO company_members(company_id,user_id,role) VALUES($1,$2,'owner')`, id, uid)
 				// Mirror human-as-participant (idempotent on second company).
-				var displayName, email string
-				_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT display_name,email FROM users WHERE id=$1`, uid).Scan(&displayName, &email)
+				var displayName string
+				_ = s.Auth.Pool.QueryRow(r.Context(), `SELECT display_name FROM users WHERE id=$1`, uid).Scan(&displayName)
 				if displayName == "" {
 					displayName = uid
 				}
-				initial := strings.ToUpper(displayName[:1])
-				_, _ = s.Auth.Pool.Exec(r.Context(), `INSERT INTO participants(id,kind,name,role,initial,avatar_bg,status,company_id) VALUES($1,'human',$2,NULL,$3,'#FF8870',NULL,'avail',$4) ON CONFLICT(id,company_id) DO NOTHING`, uid, displayName, initial, id)
-				if s.Computers != nil {
-					_ = s.Computers.EnsureCloudComputer(r.Context(), id)
-				} else {
-					_ = (&computer.Registry{Store: &agent.Store{Pool: s.Auth.Pool}}).EnsureCloudComputer(r.Context(), id)
+				initial := ""
+				if displayName != "" {
+					initial = strings.ToUpper(displayName[:1])
 				}
+				_, _ = s.Auth.Pool.Exec(r.Context(), `INSERT INTO participants(id,kind,name,role,initial,avatar_bg,status,company_id) VALUES($1,'human',$2,NULL,$3,'#FF8870',NULL,'avail',$4) ON CONFLICT(id,company_id) DO NOTHING`, uid, displayName, initial, id)
+				if s.companyTier(r, id) != "free" {
+					if s.Computers != nil {
+						_ = s.Computers.EnsureCloudComputer(r.Context(), id)
+					} else {
+						_ = (&computer.Registry{Store: &agent.Store{Pool: s.Auth.Pool}}).EnsureCloudComputer(r.Context(), id)
+					}
+					_ = s.Agent.OnboardStarterAgents(r.Context(), s.Redis, id, computer.CloudComputerID(id), "managed")
+				}
+				// Free tier is BYOA-only: no managed cloud computer or starter
+				// agents are created until the user pairs a computer.
+				_ = s.Agent.JoinAllHands(r.Context(), s.Redis, id, uid)
 				writeJSON(w, 201, map[string]any{"id": id, "name": name, "slug": slug, "role": "owner"})
 				return
 			}
@@ -231,7 +240,9 @@ func (s *Server) handleProjectItem(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}
-	writeErr(w, 404, "not found")
+	// Node has no GET /projects/:id route — unmatched methods fall through
+	// to Express's text 404 (router.ts:1706/1732 only register PUT/archive).
+	http.Error(w, "not found", http.StatusNotFound)
 }
 
 func (s *Server) handleInvitations(w http.ResponseWriter, r *http.Request) {

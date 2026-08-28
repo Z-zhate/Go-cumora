@@ -35,84 +35,34 @@ func (s *Server) shippingTenant(w http.ResponseWriter, r *http.Request) (string,
 }
 
 func (s *Server) handleShipping(w http.ResponseWriter, r *http.Request) {
+	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/shipping/"), "/")
+	parts := strings.Split(path, "/")
+	known := (path == "overview" && r.Method == http.MethodGet) ||
+		(path == "features" && r.Method == http.MethodPost) ||
+		(path == "friction" && (r.Method == http.MethodGet || r.Method == http.MethodPost)) ||
+		(len(parts) == 2 && parts[0] == "features" && (r.Method == http.MethodGet || r.Method == http.MethodPatch)) ||
+		(len(parts) == 3 && parts[0] == "features" && (parts[2] == "transition" || parts[2] == "invariants" || parts[2] == "verifications" || parts[2] == "regressions" || parts[2] == "releases") && r.Method == http.MethodPost) ||
+		(len(parts) == 4 && parts[0] == "features" && (parts[2] == "invariants" || parts[2] == "verifications" || parts[2] == "regressions") && r.Method == http.MethodPatch) ||
+		(len(parts) == 5 && parts[0] == "features" && parts[2] == "releases" && parts[4] == "action" && r.Method == http.MethodPost) ||
+		(len(parts) == 2 && parts[0] == "friction" && r.Method == http.MethodPatch)
+	if !known {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if _, ok := r.Context().Value(userKey).(string); !ok {
+		s.withAuth(s.handleShipping)(w, r)
+		return
+	}
 	userID, companyID, ok := s.shippingTenant(w, r)
 	if !ok {
 		return
 	}
-	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/shipping/"), "/")
-	parts := strings.Split(path, "/")
-	if path == "overview" && r.Method == http.MethodGet {
+	if path == "overview" {
 		s.shippingOverview(w, r, companyID)
 		return
 	}
-	if path == "features" && r.Method == http.MethodPost {
+	if path == "features" {
 		s.shippingCreateFeature(w, r, userID, companyID)
-		return
-	}
-	if len(parts) >= 2 && parts[0] == "features" {
-		featureID := parts[1]
-		if len(parts) == 2 && r.Method == http.MethodGet {
-			s.shippingFeatureDetail(w, r, companyID, featureID)
-			return
-		}
-		if len(parts) == 2 && r.Method == http.MethodPatch {
-			s.shippingPatchFeature(w, r, userID, companyID, featureID)
-			return
-		}
-		if len(parts) == 3 {
-			switch parts[2] {
-			case "transition":
-				if r.Method == http.MethodPost {
-					s.shippingTransition(w, r, userID, companyID, featureID)
-					return
-				}
-			case "invariants":
-				if r.Method == http.MethodPost {
-					s.shippingCreateInvariant(w, r, userID, companyID, featureID)
-					return
-				}
-			case "verifications":
-				if r.Method == http.MethodPost {
-					s.shippingCreateVerification(w, r, userID, companyID, featureID)
-					return
-				}
-			case "regressions":
-				if r.Method == http.MethodPost {
-					s.shippingCreateRegression(w, r, userID, companyID, featureID)
-					return
-				}
-			case "releases":
-				if r.Method == http.MethodPost {
-					s.shippingCreateRelease(w, r, userID, companyID, featureID)
-					return
-				}
-			}
-		}
-		if len(parts) == 4 && parts[2] == "regressions" && r.Method == http.MethodPatch {
-			s.shippingPatchRegression(w, r, userID, companyID, featureID, parts[3])
-			return
-		}
-		if len(parts) == 4 {
-			if parts[2] == "invariants" && r.Method == http.MethodPatch {
-				s.shippingPatchInvariant(w, r, userID, companyID, featureID, parts[3])
-				return
-			}
-			if parts[2] == "verifications" && r.Method == http.MethodPatch {
-				s.shippingPatchVerification(w, r, userID, companyID, featureID, parts[3])
-				return
-			}
-			if parts[2] == "releases" && r.Method == http.MethodPost && parts[3] != "" {
-				s.shippingReleaseAction(w, r, userID, companyID, featureID, parts[3])
-				return
-			}
-		}
-		if len(parts) == 5 && parts[2] == "releases" && parts[4] == "action" && r.Method == http.MethodPost {
-			s.shippingReleaseAction(w, r, userID, companyID, featureID, parts[3])
-			return
-		}
-	}
-	if len(parts) == 2 && parts[0] == "friction" && r.Method == http.MethodPatch {
-		s.shippingPatchFriction(w, r, userID, companyID, parts[1])
 		return
 	}
 	if path == "friction" && r.Method == http.MethodGet {
@@ -123,7 +73,52 @@ func (s *Server) handleShipping(w http.ResponseWriter, r *http.Request) {
 		s.shippingFrictionCreate(w, r, userID, companyID)
 		return
 	}
-	writeErr(w, 404, "not found")
+	if len(parts) >= 2 && parts[0] == "features" {
+		featureID := parts[1]
+		if len(parts) == 2 && r.Method == http.MethodGet {
+			s.shippingFeatureDetail(w, r, companyID, featureID)
+			return
+		}
+		if len(parts) == 2 {
+			s.shippingPatchFeature(w, r, userID, companyID, featureID)
+			return
+		}
+		if len(parts) == 3 {
+			switch parts[2] {
+			case "transition":
+				s.shippingTransition(w, r, userID, companyID, featureID)
+			case "invariants":
+				s.shippingCreateInvariant(w, r, userID, companyID, featureID)
+			case "verifications":
+				s.shippingCreateVerification(w, r, userID, companyID, featureID)
+			case "regressions":
+				s.shippingCreateRegression(w, r, userID, companyID, featureID)
+			case "releases":
+				s.shippingCreateRelease(w, r, userID, companyID, featureID)
+			}
+			return
+		}
+		if len(parts) == 4 {
+			switch parts[2] {
+			case "invariants":
+				s.shippingPatchInvariant(w, r, userID, companyID, featureID, parts[3])
+			case "verifications":
+				s.shippingPatchVerification(w, r, userID, companyID, featureID, parts[3])
+			case "regressions":
+				s.shippingPatchRegression(w, r, userID, companyID, featureID, parts[3])
+			}
+			return
+		}
+		if len(parts) == 5 {
+			s.shippingReleaseAction(w, r, userID, companyID, featureID, parts[3])
+			return
+		}
+	}
+	if len(parts) == 2 && parts[0] == "friction" {
+		s.shippingPatchFriction(w, r, userID, companyID, parts[1])
+		return
+	}
+	http.Error(w, "not found", http.StatusNotFound)
 }
 
 func writeRawJSON(w http.ResponseWriter, status int, raw []byte) {

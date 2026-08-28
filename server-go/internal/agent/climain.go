@@ -9,10 +9,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
-	"time"
+	"os"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
+	"strconv"
+	"strings"
+	"time"
 )
 
 // CliEnv carries what every command needs.
@@ -28,13 +30,61 @@ type CliEnv struct {
 	Sink WakeSink
 	// Logger streams command lines (nil-safe).
 	Logger func(format string, args ...any)
+	// Embedder vectorizes memory notes at write time (embeddings.ts
+	// parity; nil → vector stays NULL, backfill fills later).
+	Embedder Embedder
 }
 
-// CliResult is the command outcome (exit code 1 = error, 2 = HELD).
+// CliSideEffect is the structured observable mutation returned by Node
+// cli-result.ts. Unknown fields are deliberately allowed in the map so
+// individual commands can preserve their command-specific payload.
+type CliSideEffect map[string]any
+
+// CliResult is the outcome of one command (exit code 1 = error, 2 = HELD).
 type CliResult struct {
-	Text     string `json:"text"`
-	ExitCode int    `json:"exitCode"`
-	Ok       bool   `json:"ok"`
+	Text        string          `json:"text"`
+	ExitCode    int             `json:"exitCode"`
+	Ok          bool            `json:"ok"`
+	SideEffects []CliSideEffect `json:"sideEffects,omitempty"`
+}
+
+func cliWithSideEffect(res CliResult, event, command string, fields map[string]any) CliResult {
+	effect := CliSideEffect{"event": event, "command": command}
+	for k, v := range fields {
+		effect[k] = v
+	}
+	res.SideEffects = []CliSideEffect{effect}
+	return res
+}
+
+func cardSideEffect(op string) string {
+	switch op {
+	case "claim":
+		return "kanban.card_claimed"
+	case "move":
+		return "kanban.card_moved"
+	case "assign":
+		return "kanban.card_assigned"
+	case "comment":
+		return "kanban.comment_created"
+	case "delete", "rm":
+		return "kanban.card_deleted"
+	case "delete-comment", "rm-comment":
+		return "kanban.comment_deleted"
+	default:
+		return "kanban.card_updated"
+	}
+}
+
+func cliGenericClaim(args []string, mode string) CliResult {
+	what := strings.TrimSpace(first(args))
+	if what == "" {
+		return CliResult{Text: fmt.Sprintf("usage: %s \"<what you're claiming>\" [--in <conversation_id>]", mode), ExitCode: 1}
+	}
+	if mode == "unclaim" {
+		return CliResult{Text: "ok — nothing to release. Cumora no longer uses generic claims; just post, the server settles races.", ExitCode: 0, Ok: true}
+	}
+	return CliResult{Text: "Claiming a turn / game slot / activity is not a thing anymore. Do NOT reserve a position and wait for it.", ExitCode: 1}
 }
 
 // RunCLI parses argv (leading --as <id> handled by the caller) and
@@ -52,6 +102,8 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		}
 	}
 	switch cmd {
+	case "help", "--help", "-h":
+		return cliHelp(), nil
 	case "reply":
 		return cliReply(ctx, env, args)
 	case "inbox":
@@ -74,12 +126,21 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
 	case "memory":
 		op := first(args)
+		if op == "" {
+			if len(args) == 0 {
+				return CliResult{Text: "usage: memory <list|note|pin|delete> [...]", ExitCode: 1}, nil
+			}
+			op = "list"
+		}
+		if strings.HasPrefix(op, "-") {
+			op = "list"
+		}
 		switch op {
 		case "note":
 			return cliMemoryNote(ctx, env, args)
 		case "pin", "delete", "rm":
 			return cliMemoryPinDelete(ctx, env, args)
-		default: // list
+		case "list":
 			about := flagValue(args, "--about")
 			kind := flagValue(args, "--kind")
 			limit := 20
@@ -91,6 +152,8 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 				return CliResult{Text: err.Error(), ExitCode: 1}, nil
 			}
 			return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
+		default:
+			return CliResult{Text: "usage: memory <list|note|pin|delete> [...]", ExitCode: 1}, nil
 		}
 	case "docs":
 		text, err := Doc(ctx, env.Store, env.CompanyID, false)
@@ -99,6 +162,13 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		}
 		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
 	case "doc":
+		if len(args) == 0 {
+			text, err := Doc(ctx, env.Store, env.CompanyID, false)
+			if err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
+		}
 		return cliDoc(ctx, env, args)
 	case "kanban":
 		op := first(args)
@@ -109,6 +179,19 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 			return cliKanbanMentions(ctx, env, args)
 		}
 		op2, arg1, arg2 := first(args), second(args), third(args)
+		if op2 == "create" || op2 == "new" {
+			title := arg1
+			if title == "" {
+				return CliResult{Text: `usage: kanban create "<title>" [--description "..."]`, ExitCode: 1}, nil
+			}
+			id, err := env.Store.BoardCreate(ctx, env.Redis, env.AgentID, env.CompanyID, title, "")
+			if err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return cliWithSideEffect(CliResult{Text: fmt.Sprintf("created board %s: %s", id, title), ExitCode: 0, Ok: true},
+				"kanban.board_created", "kanban create",
+				map[string]any{"boardId": id, "actorId": env.AgentID, "companyId": env.CompanyID, "title": title, "visibleToUser": true}), nil
+		}
 		text, err := Kanban(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, op2, arg1, arg2, false)
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
@@ -129,30 +212,100 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 			if err := env.Store.CardAssign(ctx, env.CompanyID, id, "null"); err != nil {
 				return CliResult{Text: err.Error(), ExitCode: 1}, nil
 			}
-			return CliResult{Text: "unclaimed card " + id, ExitCode: 0, Ok: true}, nil
+			return cliWithSideEffect(CliResult{Text: "unclaimed card " + id, ExitCode: 0, Ok: true}, "kanban.card_assigned", "card unclaim", map[string]any{"cardId": id, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 		}
 		arg1, arg2 := second(args), third(args)
 		text, err := Card(ctx, env.Store, env.Redis, env.Sink, env.AgentID, env.CompanyID, op, arg1, arg2, false)
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
-		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
-	case "calendar":
-		all := hasFlag(args, "--all")
-		status := flagValue(args, "--status")
-		text, err := Calendar(ctx, env.Store, env.CompanyID, env.AgentID, all, status, false)
-		if err != nil {
-			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		res := CliResult{Text: text, ExitCode: 0, Ok: true}
+		if op == "ls" || op == "list" || op == "show" {
+			return res, nil
 		}
-		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(res, cardSideEffect(op), "card "+op, map[string]any{"cardId": arg1, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
+	case "calendar":
+		op := first(args)
+		if op == "" || op == "list" {
+			all := hasFlag(args, "--all")
+			status := flagValue(args, "--status")
+			text, err := Calendar(ctx, env.Store, env.CompanyID, env.AgentID, all, status, hasFlag(args, "--json"))
+			if err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
+		}
+		if op == "create" {
+			title := strings.TrimSpace(strings.Join(args[1:], " "))
+			at := flagValue(args, "--at")
+			if i := strings.Index(title, " --"); i >= 0 {
+				title = strings.TrimSpace(title[:i])
+			}
+			if title == "" {
+				return CliResult{Text: `usage: calendar create "<title>" --at <iso>`, ExitCode: 1}, nil
+			}
+			when, err := time.Parse(time.RFC3339, at)
+			if err != nil {
+				return CliResult{Text: "invalid --at: " + at, ExitCode: 1}, nil
+			}
+			kind := flagValue(args, "--kind")
+			if kind == "" {
+				kind = "personal"
+			}
+			if kind == "agent_task" && flagValue(args, "--assignee") == "" {
+				return CliResult{Text: "agent_task events need an --assignee", ExitCode: 1}, nil
+			}
+			id, err := CalendarCreate(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, CalendarCreateArgs{Title: title, StartAt: when, Kind: kind, AssigneeID: flagValue(args, "--assignee"), AgentPrompt: flagValue(args, "--prompt"), TargetConvo: flagValue(args, "--in"), Force: hasFlag(args, "--force"), IsPrivate: hasFlag(args, "--private")})
+			if err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return cliWithSideEffect(CliResult{Text: "created calendar event " + id, ExitCode: 0, Ok: true}, "calendar.event_created", "calendar create", map[string]any{"calendarEventId": id, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
+		}
+		if op == "run-now" {
+			msg, err := CalendarRunNow(ctx, env.Store, env.Redis, env.CompanyID, env.AgentID, second(args))
+			if err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return cliWithSideEffect(CliResult{Text: msg, ExitCode: 0, Ok: true}, "calendar.event_dispatched", "calendar run-now", map[string]any{"calendarEventId": second(args), "actorId": env.AgentID, "companyId": env.CompanyID}), nil
+		}
+		if op == "update" || op == "edit" {
+			fields := map[string]string{}
+			for _, key := range []string{"title", "description", "kind", "assignee", "prompt", "in", "at", "end", "status"} {
+				if v := flagValue(args, "--"+key); v != "" {
+					fields[key] = v
+				}
+			}
+			msg, err := CalendarUpdate(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, second(args), fields, map[string]bool{"private": hasFlag(args, "--private"), "public": hasFlag(args, "--public")})
+			if err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return cliWithSideEffect(CliResult{Text: msg, ExitCode: 0, Ok: true}, "calendar.event_updated", "calendar "+op, map[string]any{"calendarEventId": second(args), "actorId": env.AgentID, "companyId": env.CompanyID}), nil
+		}
+		if op == "cancel" || op == "delete" {
+			if err := CalendarCancel(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, second(args), op == "delete"); err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			word := op + "d"
+			if op == "cancel" {
+				word = "cancelled"
+			}
+			event := "calendar.event_cancelled"
+			if op == "delete" {
+				event = "calendar.event_deleted"
+			}
+			return cliWithSideEffect(CliResult{Text: word + " " + second(args), ExitCode: 0, Ok: true}, event, "calendar "+op, map[string]any{"calendarEventId": second(args), "actorId": env.AgentID, "companyId": env.CompanyID}), nil
+		}
+		if op == "dispatches" {
+			msg, err := CalendarDispatches(ctx, env.Store, env.CompanyID, second(args), hasFlag(args, "--json"))
+			if err != nil {
+				return CliResult{Text: err.Error(), ExitCode: 1}, nil
+			}
+			return CliResult{Text: msg, ExitCode: 0, Ok: true}, nil
+		}
 	case "dm":
 		return cliDM(ctx, env, args)
 	case "skills":
-		text, err := SkillList(ctx, env.Store, env.AgentID, false)
-		if err != nil {
-			return CliResult{Text: err.Error(), ExitCode: 1}, nil
-		}
-		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
+		return cliSkills(ctx, env, args)
 	case "workspace":
 		return cliWorkspace(ctx, env, args)
 	case "poll":
@@ -212,10 +365,14 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		return cliTasks(ctx, env, args)
 	case "react":
 		return cliReact(ctx, env, args)
-	case "pull-group":
-		return cliPullGroup(ctx, env, args)
+	case "claim":
+		return cliGenericClaim(args, "claim"), nil
+	case "unclaim":
+		return cliGenericClaim(args, "unclaim"), nil
 	case "palette":
 		return CliResult{Text: "image generation not configured on this host", ExitCode: 1}, nil
+	case "image":
+		return cliImage(args), nil
 	case "email":
 		return cliEmail(ctx, env, args)
 	case "contacts":
@@ -228,8 +385,119 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		return cliWorkspace(ctx, env, args)
 	default:
 		log("unknown cumora subcommand %q", cmd)
-		return CliResult{Text: fmt.Sprintf("unknown cumora subcommand %q", cmd), ExitCode: 1}, nil
+		return CliResult{Text: fmt.Sprintf("unknown subcommand: %s\nrun \"cumora help\" for usage", cmd), ExitCode: 1}, nil
 	}
+	return CliResult{Text: fmt.Sprintf("unknown subcommand: %s\nrun \"cumora help\" for usage", cmd), ExitCode: 1}, nil
+}
+
+func cliHelp() CliResult {
+	return CliResult{Text: "cumora — introspect the whole app + manage your private workspace, memory, tasks, log\n\ncommands: whoami participants conversations groups directs members messages thread convening search tools-log participants-status memory climate log workspace ws tasks calendar inbox glance ack mute follow ship reply leave kick invite topic topic-set rename avatar skills email poll contacts claim unclaim kanban card doc react dm pull-group palette image", ExitCode: 0, Ok: true}
+}
+func cliSkills(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
+	op := first(args)
+	if op == "" {
+		op = "list"
+	}
+	switch op {
+	case "list":
+		text, err := SkillList(ctx, env.Store, env.AgentID, hasFlag(args, "--json"))
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
+	case "read":
+		name := second(args)
+		if name == "" {
+			return CliResult{Text: "usage: skills read <name> [<sub-path>]", ExitCode: 1}, nil
+		}
+		text, err := env.Store.SkillRead(ctx, env.AgentID, name, third(args))
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		return CliResult{Text: text, ExitCode: 0, Ok: true}, nil
+	case "create":
+		name, description := second(args), third(args)
+		if name == "" || description == "" {
+			return CliResult{Text: `usage: skills create <name> "<description>"  (name: lowercase a-z, 0-9, hyphens; description: ≤1024 chars)`, ExitCode: 1}, nil
+		}
+		if e := ValidateSkillName(name); e != "" {
+			return CliResult{Text: e, ExitCode: 1}, nil
+		}
+		if len(description) > 1024 {
+			return CliResult{Text: "description must be ≤ 1024 characters", ExitCode: 1}, nil
+		}
+		path, err := env.Store.SkillCreate(ctx, env.AgentID, env.CompanyID, name, description)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		text := fmt.Sprintf("created skill %q at %s\n\nflesh it out: cumora workspace edit %s \"<old>\" \"<new>\"\nadd scripts:  cumora workspace write skills/%s/scripts/<file>.py \"<body>\"\nread it back: cumora skills read %s", name, path, path, name, name)
+		return cliWithSideEffect(CliResult{Text: text, ExitCode: 0, Ok: true}, "skill.created", "skills create", map[string]any{"agentId": env.AgentID, "skillName": name, "path": path}), nil
+	case "delete":
+		name := second(args)
+		if name == "" {
+			return CliResult{Text: "usage: skills delete <name>", ExitCode: 1}, nil
+		}
+		count, err := env.Store.SkillDelete(ctx, env.AgentID, name)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		text := fmt.Sprintf("deleted skill %q (%d files removed)", name, count)
+		return cliWithSideEffect(CliResult{Text: text, ExitCode: 0, Ok: true}, "skill.deleted", "skills delete", map[string]any{"agentId": env.AgentID, "skillName": name, "fileCount": count}), nil
+	case "search":
+		query := strings.TrimSpace(strings.Join(args[1:], " "))
+		if query == "" {
+			return CliResult{Text: "usage: skills search <query>", ExitCode: 1}, nil
+		}
+		if strings.TrimSpace(os.Getenv("SKILLHUB_URL")) == "" {
+			return CliResult{Text: "SkillHub URL not configured — set SKILLHUB_URL on the server", ExitCode: 1}, nil
+		}
+		hits, err := SkillHubSearch(ctx, query, os.Getenv("SKILLHUB_URL"))
+		if err != nil {
+			return CliResult{Text: "skills search failed: " + err.Error(), ExitCode: 1}, nil
+		}
+		if hasFlag(args, "--json") {
+			b, _ := json.MarshalIndent(hits, "", "  ")
+			return CliResult{Text: string(b), ExitCode: 0, Ok: true}, nil
+		}
+		if len(hits) == 0 {
+			return CliResult{Text: fmt.Sprintf("(no skills found matching %q)", query), ExitCode: 0, Ok: true}, nil
+		}
+		lines := make([]string, 0, len(hits))
+		for _, h := range hits {
+			meta := strings.TrimSpace(strings.Trim(strings.Join([]string{h.Version, h.Author}, " · "), " ·"))
+			tag := h.InstallURL
+			if tag == "" {
+				tag = h.Name
+			}
+			lines = append(lines, fmt.Sprintf("  %s%s\n    %s\n    → cumora skills install %s", h.Name, func() string {
+				if meta == "" {
+					return ""
+				}
+				return "  (" + meta + ")"
+			}(), h.Description, tag))
+		}
+		return CliResult{Text: strings.Join(lines, "\n\n"), ExitCode: 0, Ok: true}, nil
+	case "install":
+		id := second(args)
+		if id == "" {
+			return CliResult{Text: "usage: skills install <skill_id_or_install_url>", ExitCode: 1}, nil
+		}
+		name, count, err := env.Store.SkillInstall(ctx, env.AgentID, id, os.Getenv("SKILLHUB_URL"))
+		if err != nil {
+			return CliResult{Text: "skills install failed: " + err.Error(), ExitCode: 1}, nil
+		}
+		text := fmt.Sprintf("installed skill %q (%d files)\nread it with: cumora skills read %s", name, count, name)
+		return cliWithSideEffect(CliResult{Text: text, ExitCode: 0, Ok: true}, "skill.installed", "skills install", map[string]any{"agentId": env.AgentID, "skillName": name, "fileCount": count, "source": id}), nil
+	default:
+		return CliResult{Text: "usage: skills list|read|create|search|install|delete", ExitCode: 1}, nil
+	}
+}
+
+func cliImage(args []string) CliResult {
+	if len(args) == 0 || first(args) != "generate" {
+		return CliResult{Text: `usage: image generate "<prompt>" [--size square|wide|tall] [--as <id>] [--json]`, ExitCode: 1}
+	}
+	return CliResult{Text: "image generation not configured on this host", ExitCode: 1}
 }
 
 func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
@@ -311,7 +579,7 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 	if res.ExitCode != 0 {
 		return CliResult{Text: res.HeldReason, ExitCode: res.ExitCode}, nil
 	}
-	return CliResult{Text: fmt.Sprintf("posted (seq=%d)", res.Seq), ExitCode: 0, Ok: true}, nil
+	return CliResult{Text: fmt.Sprintf("posted (seq=%d)", res.Seq), ExitCode: 0, Ok: true, SideEffects: []CliSideEffect{{"event": "message.posted", "command": "reply", "medium": "chat", "conversationId": convoID, "messageId": res.MessageID, "sequence": res.Seq, "visibleToUser": true}}}, nil
 }
 
 func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
@@ -319,21 +587,44 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 		return CliResult{Text: "doc {ls|create|read|append|prepend|image|image-delete|replace|rename|delete} ...", ExitCode: 1}, nil
 	}
 	switch args[0] {
-	case "create":
-		if len(args) < 3 {
-			return CliResult{Text: "doc create <title> <body>", ExitCode: 1}, nil
+	case "create", "new":
+		// Node syntax: doc create "<title>" [--body "..."] — body optional.
+		if len(args) < 2 {
+			return CliResult{Text: `usage: doc create "<title>" [--body "..."]`, ExitCode: 1}, nil
 		}
 		title := args[1]
-		body := strings.Join(args[2:], " ")
-		force := hasFlag(args, "--force")
-		res, err := DocCreate(ctx, env.Store, env.DocRooms, env.Redis, env.AgentID, env.CompanyID, title, body, force)
+		body := flagValue(args, "--body")
+		res, err := DocCreate(ctx, env.Store, env.DocRooms, env.Redis, env.AgentID, env.CompanyID, title, body, hasFlag(args, "--force"))
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
 		if res.Held {
 			return CliResult{Text: res.Reason, ExitCode: 2}, nil
 		}
-		return CliResult{Text: "created " + res.DocID, ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("created document %s: %s", res.DocID, title), ExitCode: 0, Ok: true},
+			"document.created", "doc create",
+			map[string]any{"documentId": res.DocID, "actorId": env.AgentID, "companyId": env.CompanyID, "title": title, "bodyLength": len(body), "visibleToUser": true}), nil
+	case "replace-block":
+		if len(args) < 3 {
+			return CliResult{Text: `doc replace-block <document_id> --anchor "..." "<markdown>"`, ExitCode: 1}, nil
+		}
+		docID, anchor := args[1], flagValue(args, "--anchor")
+		text := strings.Join(args[2:], " ")
+		if text == "" {
+			text = flagValue(args, "--text")
+		}
+		if anchor == "" || text == "" || env.DocRooms == nil {
+			return CliResult{Text: `doc replace-block <document_id> --anchor "..." "<markdown>"`, ExitCode: 1}, nil
+		}
+		r, err := env.DocRooms.ApplyAgentEdit(ctx, docID, env.AgentID, []document.AgentEditOp{{Kind: "replaceBlock", AnchorText: anchor, Text: text}})
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		if r.BlocksReplaced == 0 {
+			return CliResult{Text: fmt.Sprintf("no block containing %q in %s", anchor, docID), ExitCode: 1}, nil
+		}
+		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
+		return cliWithSideEffect(CliResult{Text: "replaced 1 block in " + docID, ExitCode: 0, Ok: true}, "document.updated", "doc replace-block", map[string]any{"documentId": docID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	case "image":
 		// doc image <document_id> <url> [--alt "..."] [--at end|start |
 		//   --replace "..." | --after "..." | --before "..."]
@@ -405,7 +696,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 		} else {
 			where = "at end"
 		}
-		return CliResult{Text: fmt.Sprintf("inserted image into %s %s", docID, where), ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("inserted image into %s %s", docID, where), ExitCode: 0, Ok: true}, "document.updated", "doc image", map[string]any{"documentId": docID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	case "image-delete":
 		// doc image-delete <document_id> [--src <url> | --src-contains <substr> | --alt <text>]
 		if len(args) < 2 {
@@ -450,7 +741,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 		if res.ImagesDeleted == 1 {
 			plural = ""
 		}
-		return CliResult{Text: fmt.Sprintf("deleted %d image%s from %s", res.ImagesDeleted, plural, docID), ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("deleted %d image%s from %s", res.ImagesDeleted, plural, docID), ExitCode: 0, Ok: true}, "document.updated", "doc image-delete", map[string]any{"documentId": docID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	case "read", "show":
 		if len(args) < 2 {
 			return CliResult{Text: "doc read <document_id>", ExitCode: 1}, nil
@@ -476,7 +767,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 		}
 		_ = res
 		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
-		return CliResult{Text: fmt.Sprintf("appended %d chars to %s", len(text), docID), ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("appended %d chars to %s", len(text), docID), ExitCode: 0, Ok: true}, "document.updated", "doc append", map[string]any{"documentId": docID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	case "prepend":
 		if len(args) < 3 {
 			return CliResult{Text: `doc prepend <document_id> "<text>"`, ExitCode: 1}, nil
@@ -489,7 +780,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 		}
 		_ = res
 		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
-		return CliResult{Text: fmt.Sprintf("prepended %d chars to %s", len(text), docID), ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("prepended %d chars to %s", len(text), docID), ExitCode: 0, Ok: true}, "document.updated", "doc prepend", map[string]any{"documentId": docID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	case "replace":
 		docID := first(args[1:])
 		find := flagValue(args, "--find")
@@ -505,7 +796,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 			return CliResult{Text: fmt.Sprintf("text not found in %s: %q", docID, find), ExitCode: 1}, nil
 		}
 		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
-		return CliResult{Text: fmt.Sprintf("replaced %d occurrence in %s", r.Replaced, docID), ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("replaced %d occurrence in %s", r.Replaced, docID), ExitCode: 0, Ok: true}, "document.updated", "doc replace", map[string]any{"documentId": docID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	case "rename":
 		if len(args) < 3 {
 			return CliResult{Text: `doc rename <document_id> "<title>"`, ExitCode: 1}, nil
@@ -522,7 +813,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 			return CliResult{Text: fmt.Sprintf("document %s not found", docID), ExitCode: 1}, nil
 		}
 		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.updated")
-		return CliResult{Text: fmt.Sprintf("renamed document %s to %q", docID, title), ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("renamed document %s to %q", docID, title), ExitCode: 0, Ok: true}, "document.updated", "doc rename", map[string]any{"documentId": docID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	case "delete", "rm":
 		if len(args) < 2 {
 			return CliResult{Text: "doc delete <document_id>", ExitCode: 1}, nil
@@ -541,7 +832,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
 		publishDocChanged(ctx, env.Redis, env.CompanyID, docID, "document.deleted")
-		return CliResult{Text: fmt.Sprintf("deleted document %s", docID), ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("deleted document %s", docID), ExitCode: 0, Ok: true}, "document.deleted", "doc delete", map[string]any{"documentId": docID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	default:
 		text, err := Doc(ctx, env.Store, env.CompanyID, false)
 		if err != nil {
@@ -590,37 +881,71 @@ func cliDM(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 
 func cliPoll(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	if len(args) == 0 {
-		return CliResult{Text: "poll create <convoId> <question> --options a,b,c | poll vote <messageId> <option> | poll close <messageId>", ExitCode: 1}, nil
+		return CliResult{Text: "poll create <convoId> <question> --options a,b,c | poll show <messageId> | poll vote <messageId> <option>[,<option>...] [--clear] | poll close <messageId>", ExitCode: 1}, nil
 	}
 	switch args[0] {
 	case "create":
 		if len(args) < 3 {
 			return CliResult{Text: "poll create <convoId> <question> --options a,b,c", ExitCode: 1}, nil
 		}
-		convoID := args[1]
-		question := args[2]
 		opts := strings.Split(flagValue(args, "--options"), ",")
 		if len(opts) == 0 || (len(opts) == 1 && opts[0] == "") {
 			return CliResult{Text: "--options required (comma-separated)", ExitCode: 1}, nil
 		}
 		mode := flagValue(args, "--mode")
-		if mode != "single" && mode != "multi" {
+		if mode != "multi" {
 			mode = "single"
 		}
-		messageID, seq, _, err := env.Store.PollCreate(ctx, env.Redis, convoID, env.CompanyID, env.AgentID, question, mode, opts, nil)
+		messageID, seq, _, err := env.Store.PollCreate(ctx, env.Redis, args[1], env.CompanyID, env.AgentID, args[2], mode, opts, parseExpiresIn(args))
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
-		return CliResult{Text: fmt.Sprintf("poll posted (%s, seq=%d)", messageID, seq), ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: fmt.Sprintf("poll posted (%s, seq=%d)", messageID, seq), ExitCode: 0, Ok: true}, "message.posted", "poll", map[string]any{"conversationId": args[1], "messageId": messageID, "authorId": env.AgentID, "companyId": env.CompanyID}), nil
+	case "show":
+		if len(args) < 2 {
+			return CliResult{Text: "poll show <messageId>", ExitCode: 1}, nil
+		}
+		author, poll, tallies, mine, err := env.Store.PollShow(ctx, env.CompanyID, args[1], env.AgentID)
+		if err != nil {
+			return CliResult{Text: err.Error(), ExitCode: 1}, nil
+		}
+		counts := map[string]PollTally{}
+		for _, x := range tallies {
+			counts[x.OptionID] = x
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "poll %s · by %s · mode=%s\n", args[1], author, poll.Mode)
+		if poll.ClosedAt != nil {
+			fmt.Fprintf(&b, "closed at %s\n", *poll.ClosedAt)
+		} else if poll.ExpiresAt != nil {
+			fmt.Fprintf(&b, "expires %s\n", *poll.ExpiresAt)
+		} else {
+			b.WriteString("open\n")
+		}
+		b.WriteString(poll.Question + "\n")
+		for _, o := range poll.Options {
+			t := counts[o.ID]
+			mark := ""
+			for _, id := range mine {
+				if id == o.ID {
+					mark = " ← you"
+				}
+			}
+			fmt.Fprintf(&b, "  %s (%d) · %s%s\n", o.ID, t.Count, o.Text, mark)
+		}
+		return CliResult{Text: strings.TrimSuffix(b.String(), "\n"), ExitCode: 0, Ok: true}, nil
 	case "vote":
 		if len(args) < 3 {
 			return CliResult{Text: "poll vote <messageId> <option>", ExitCode: 1}, nil
 		}
-		opt := args[2]
-		if err := env.Store.PollVote(ctx, env.Redis, env.CompanyID, args[1], env.AgentID, "agent", []string{opt}); err != nil {
+		options := strings.Split(args[2], ",")
+		if hasFlag(args, "--clear") {
+			options = nil
+		}
+		if err := env.Store.PollVote(ctx, env.Redis, env.CompanyID, args[1], env.AgentID, "agent", options); err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
-		return CliResult{Text: "voted", ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: "voted", ExitCode: 0, Ok: true}, "poll.vote_updated", "poll vote", map[string]any{"messageId": args[1], "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	case "close":
 		if len(args) < 2 {
 			return CliResult{Text: "poll close <messageId>", ExitCode: 1}, nil
@@ -628,10 +953,22 @@ func cliPoll(ctx context.Context, env *CliEnv, args []string) (CliResult, error)
 		if err := env.Store.PollClose(ctx, env.Redis, env.CompanyID, args[1], env.AgentID); err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
-		return CliResult{Text: "poll closed", ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: "poll closed", ExitCode: 0, Ok: true}, "poll.closed", "poll close", map[string]any{"messageId": args[1], "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 	default:
 		return CliResult{Text: "unknown poll subcommand " + args[0], ExitCode: 1}, nil
 	}
+}
+
+func parseExpiresIn(args []string) *int {
+	v := flagValue(args, "--expires-in")
+	if v == "" {
+		return nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return nil
+	}
+	return &n
 }
 
 // --- workspace (agent virtual FS, cli.ts cmdWorkspace parity) ----------
@@ -648,13 +985,14 @@ func cliWorkspace(ctx context.Context, env *CliEnv, args []string) (CliResult, e
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
 		var b strings.Builder
+		if len(rows) == 0 {
+			return CliResult{Text: fmt.Sprintf("(%s's workspace is empty)", env.AgentID), ExitCode: 0, Ok: true}, nil
+		}
+		fmt.Fprintf(&b, "%d file(s) in %s's workspace:\n\n", len(rows), env.AgentID)
 		for _, r := range rows {
-			fmt.Fprintf(&b, "%s\n", r.Path)
+			fmt.Fprintf(&b, "  %-40s %s\n", r.Path, r.UpdatedAt.Format("2006/1/2 15:04:05"))
 		}
-		if b.Len() == 0 {
-			b.WriteString("(empty workspace)")
-		}
-		return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+		return CliResult{Text: strings.TrimSuffix(b.String(), "\n"), ExitCode: 0, Ok: true}, nil
 	case "cat":
 		if len(args) < 2 {
 			return CliResult{Text: "workspace cat <path>", ExitCode: 1}, nil
@@ -668,10 +1006,13 @@ func cliWorkspace(ctx context.Context, env *CliEnv, args []string) (CliResult, e
 		if len(args) < 3 {
 			return CliResult{Text: "workspace write <path> <body>", ExitCode: 1}, nil
 		}
-		if err := env.Store.WorkspaceWrite(ctx, env.AgentID, args[1], strings.Join(args[2:], " "), env.CompanyID); err != nil {
+		body := strings.Join(args[2:], " ")
+		if err := env.Store.WorkspaceWrite(ctx, env.AgentID, args[1], body, env.CompanyID); err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
-		return CliResult{Text: "wrote " + args[1], ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: "wrote " + args[1], ExitCode: 0, Ok: true},
+			"workspace.file_written", "workspace write",
+			map[string]any{"agentId": env.AgentID, "companyId": env.CompanyID, "path": args[1], "bodyLength": len(body)}), nil
 	case "rm":
 		if len(args) < 2 {
 			return CliResult{Text: "workspace rm <path>", ExitCode: 1}, nil
@@ -735,6 +1076,7 @@ func third(a []string) string {
 	}
 	return a[2]
 }
+
 // hasFlag reports whether a boolean flag was passed. Accepts both the
 // bare form (--flag) and the --flag=true/--flag=value inline form
 // (cli-parse.ts parity: `--key` followed by another flag or EOL is a
@@ -797,7 +1139,7 @@ func cliCardAdd(ctx context.Context, env *CliEnv, args []string) (CliResult, err
 	if err != nil {
 		return CliResult{Text: err.Error(), ExitCode: 1}, nil
 	}
-	return CliResult{Text: fmt.Sprintf("added card %s: %s", id, title), ExitCode: 0, Ok: true}, nil
+	return cliWithSideEffect(CliResult{Text: fmt.Sprintf("added card %s: %s", id, title), ExitCode: 0, Ok: true}, "kanban.card_created", "card add", map[string]any{"cardId": id, "boardId": boardID, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 }
 
 // cliEmail dispatches email whoami / inbox / show / send / reply / contacts.
@@ -820,6 +1162,9 @@ func cliEmail(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
 		if len(rows) == 0 {
+			if os.Getenv("EMAIL_DOMAIN") == "" {
+				return CliResult{Text: "(email feature not configured — set EMAIL_DOMAIN to enable inbound + outbound)", ExitCode: 0, Ok: true}, nil
+			}
 			return CliResult{Text: "(no email threads)", ExitCode: 0, Ok: true}, nil
 		}
 		var b strings.Builder
@@ -887,14 +1232,18 @@ func cliMemoryNote(ctx context.Context, env *CliEnv, args []string) (CliResult, 
 	}
 	about := flagValue(args, "--about")
 	kind := flagValue(args, "--kind")
-	id, err := env.Store.MemoryNote(ctx, env.AgentID, env.CompanyID, body, about, kind, "")
+	id, err := env.Store.MemoryNote(ctx, env.Embedder, env.AgentID, env.CompanyID, body, about, kind, "")
 	if err != nil {
 		return CliResult{Text: err.Error(), ExitCode: 1}, nil
 	}
 	_, _ = env.Store.Pool.Exec(ctx,
 		`INSERT INTO agent_log (id, agent_id, kind, body) VALUES ($1,$2,'note',$3)`,
 		"log-"+shortID(), env.AgentID, "noted: "+body[:min(len(body), 120)])
-	return CliResult{Text: "saved memory " + id, ExitCode: 0, Ok: true}, nil
+	normalizedKind := NormalizeMemoryKind(kind)
+	path := "memory/" + normalizedKind + "/" + id + ".md"
+	return cliWithSideEffect(CliResult{Text: "saved memory " + id, ExitCode: 0, Ok: true},
+		"memory.written", "memory note",
+		map[string]any{"memoryId": id, "path": path, "agentId": env.AgentID, "kind": normalizedKind, "about": about}), nil
 }
 
 // cliMemoryPinDelete handles `memory pin <id>` (toggle) and
@@ -1006,8 +1355,6 @@ func cliEmailReplyToMessage(ctx context.Context, env *CliEnv, args []string) (Cl
 	return CliResult{Text: fmt.Sprintf("replied in %s (seq=%d status=%s)", convoID, seq, status), ExitCode: 0, Ok: true}, nil
 }
 
-
-
 // cliKanbanEditColumn handles `kanban edit-column|rename-column|
 // update-column <board_id> <column_id> [--title "..."] [--position N]`
 // (cli.ts:4803 parity). At least one of --title / --position required.
@@ -1027,7 +1374,10 @@ func cliKanbanEditColumn(ctx context.Context, env *CliEnv, args []string) (CliRe
 	if title == "" && posStr == "" {
 		return CliResult{Text: "nothing to update — pass --title or --position", ExitCode: 1}, nil
 	}
-	var res struct{ Title string; Position int }
+	var res struct {
+		Title    string
+		Position int
+	}
 	if posStr != "" {
 		pos := flagInt(args, "--position")
 		if title != "" {

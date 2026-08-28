@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	ScannerMinMessages  = 8
-	ScannerWindowHours  = 24
+	ScannerMinMessages    = 8
+	ScannerWindowHours    = 24
 	scannerFingerprintCap = 512
 )
 

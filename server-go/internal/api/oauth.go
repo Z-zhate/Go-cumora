@@ -19,6 +19,9 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/cuczhangyi/go-cumora/server-go/internal/computer"
+	"github.com/jackc/pgx/v5"
 )
 
 // oauthStateTTL mirrors oauth.ts createState's 5-minute window.
@@ -194,7 +197,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, err := s.findOrCreateOAuthUser(r.Context(), st.Provider, profile)
+	userID, err := s.findOrCreateOAuthUser(r.Context(), st.Provider, profile, st.InviteToken)
 	if err != nil {
 		http.Redirect(w, r, "/#error="+url.QueryEscape(err.Error()), http.StatusFound)
 		return
@@ -217,7 +220,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	rawToken := newOAuthState() + newOAuthState()
 	if _, err := s.Auth.Pool.Exec(r.Context(), `
 		INSERT INTO sessions (token_hash, user_id, expires_at, last_used_at, ip, user_agent)
-		VALUES ($1,$2,NOW()+INTERVAL '7 days',NOW(),$3,$4)`,
+		VALUES ($1,$2,NOW()+INTERVAL '30 days',NOW(),$3,$4)`,
 		HashToken(rawToken), userID, clientIP(r), r.UserAgent()); err != nil {
 		http.Redirect(w, r, "/#error=session_failed", http.StatusFound)
 		return
@@ -361,7 +364,7 @@ func fetchGitHubPrimaryEmail(ctx context.Context, token string) (string, error) 
 // findOrCreateOAuthUser implements oauth.ts findOrCreateUserByProfile:
 // A) identity linked → reuse; B) email exists → link identity; C) new
 // user → mint. All in one transaction.
-func (s *Server) findOrCreateOAuthUser(ctx context.Context, provider string, p *oauthProfile) (string, error) {
+func (s *Server) findOrCreateOAuthUser(ctx context.Context, provider string, p *oauthProfile, inviteToken string) (string, error) {
 	tx, err := s.Auth.Pool.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -396,10 +399,11 @@ func (s *Server) findOrCreateOAuthUser(ctx context.Context, provider string, p *
 	}
 	// Path C: new user.
 	userID := "u-" + newOAuthState()[:12]
+	isAdmin := isAllowlistedAdminEmail(p.Email)
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO users (id, email, display_name, avatar_url, password_hash, email_verified_at, last_login_at)
-		 VALUES ($1,$2,$3,$4,NULL,NOW(),NOW())`,
-		userID, p.Email, p.DisplayName, nullableString(p.AvatarURL)); err != nil {
+		INSERT INTO users (id, email, display_name, avatar_url, password_hash, email_verified_at, last_login_at, is_admin)
+		 VALUES ($1,$2,$3,$4,NULL,NOW(),NOW(),$5)`,
+		userID, p.Email, p.DisplayName, nullableString(p.AvatarURL), isAdmin); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -408,8 +412,63 @@ func (s *Server) findOrCreateOAuthUser(ctx context.Context, provider string, p *
 		provider, p.ProviderID, userID, p.Email); err != nil {
 		return "", err
 	}
+	// Path C also mints the personal workspace (oauth.ts:431-459) when
+	// no invite token is involved. companyID is returned so the caller
+	// can run the post-commit onboarding.
+	companyID := ""
+	if strings.TrimSpace(inviteToken) == "" {
+		companyID = "co-" + shortID()
+		slugSeed := slugify(strings.SplitN(p.Email, "@", 2)[0])
+		if slugSeed == "" || slugSeed == "-" {
+			slugSeed = "workspace"
+		}
+		finalSlug := slugSeed
+		inserted := false
+		for range 3 {
+			var insertedID string
+			err := tx.QueryRow(ctx, `
+				INSERT INTO companies (id, name, slug, owner_user_id) VALUES ($1,$2,$3,$4)
+				ON CONFLICT (slug) DO NOTHING RETURNING id`,
+				companyID, p.DisplayName+"'s workspace", finalSlug, userID).Scan(&insertedID)
+			if err == nil {
+				inserted = true
+				break
+			}
+			if err != pgx.ErrNoRows {
+				return "", err
+			}
+			finalSlug = slugSeed + "-" + shortID()[:4]
+			companyID = "co-" + shortID()
+		}
+		if !inserted {
+			return "", fmt.Errorf("company slug collision")
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO company_members (company_id, user_id, role) VALUES ($1,$2,'owner')`,
+			companyID, userID); err != nil {
+			return "", err
+		}
+		initial := strings.ToUpper(p.DisplayName[:1])
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO participants (id, kind, name, role, initial, avatar_bg, avatar_url, status, company_id)
+			VALUES ($1,'human',$2,NULL,$3,'#FF8870',$4,'avail',$5)
+			ON CONFLICT (id, company_id) DO NOTHING`,
+			userID, p.DisplayName, initial, nullableString(p.AvatarURL), companyID); err != nil {
+			return "", err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", err
+	}
+	// Post-commit onboarding: free users are BYOA-only; paid users get
+	// the managed cloud computer and starter team.
+	var userTier string
+	if companyID != "" && userTier != "free" && s.Computers != nil && s.Agent != nil {
+		_ = s.Computers.EnsureCloudComputer(ctx, companyID)
+		_ = s.Agent.OnboardStarterAgents(ctx, s.Redis, companyID, computer.CloudComputerID(companyID), "managed")
+	}
+	if companyID != "" && s.Agent != nil {
+		_ = s.Agent.JoinAllHands(ctx, s.Redis, companyID, userID)
 	}
 	return userID, nil
 }
@@ -427,7 +486,6 @@ func envOr(key, fallback string) string {
 	}
 	return fallback
 }
-
 
 // oauthNewIdentity reports whether this provider identity has never been
 // seen (no user_identities row) — the waitlist gate only applies to the

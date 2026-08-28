@@ -142,7 +142,12 @@ func (s *Server) handleConversationAux(w http.ResponseWriter, r *http.Request, c
 			ID string `json:"id"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&b)
-		members, already, err := s.Convos.AddMember(r.Context(), companyID, userID, convoID, strings.TrimSpace(b.ID))
+		newMember := strings.TrimSpace(b.ID)
+		if newMember == "" {
+			writeErr(w, 400, "id required")
+			return
+		}
+		members, already, err := s.Convos.AddMember(r.Context(), companyID, userID, convoID, newMember)
 		if err != nil {
 			if err.Error() == "not found" {
 				writeErr(w, 404, err.Error())

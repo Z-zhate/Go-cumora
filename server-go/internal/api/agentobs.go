@@ -2,10 +2,11 @@ package api
 
 import (
 	"context"
-
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 )
 
 func (s *Server) handleAgentObservability(w http.ResponseWriter, r *http.Request) {
@@ -115,13 +116,35 @@ func (s *Server) agentTriage(w http.ResponseWriter, r *http.Request, companyID s
 		}
 		hours = n
 	}
-	var raw any
-	err := s.Auth.Pool.QueryRow(r.Context(), `SELECT jsonb_build_object('sinceHours',$2,'total',COUNT(*)::int,'actionable',COUNT(*) FILTER (WHERE actionable)::int,'skipped',COUNT(*) FILTER (WHERE NOT actionable)::int,'costUsd',COALESCE(SUM(cost_usd),0)) FROM agent_triages WHERE company_id=$1 AND created_at>NOW()-($2::int*INTERVAL '1 hour')`, companyID, hours).Scan(&raw)
-	if err != nil {
+	var (
+		triageCount, triageSkip, triageWake, triageMeasured int
+		triageCost, triageOverhead                          float64
+	)
+	row := s.Auth.Pool.QueryRow(r.Context(), `
+		SELECT COUNT(*)::int,
+		       COUNT(*) FILTER (WHERE NOT actionable)::int,
+		       COUNT(*) FILTER (WHERE actionable)::int,
+		       COUNT(*) FILTER (WHERE measured)::int,
+		       COALESCE(SUM(CASE WHEN measured THEN cost_usd ELSE 0 END),0)::double precision,
+		       COALESCE(SUM(CASE WHEN actionable AND measured THEN cost_usd ELSE 0 END),0)::double precision
+		  FROM agent_triages
+		 WHERE company_id=$1 AND created_at > NOW() - ($2::int * INTERVAL '1 hour')`, companyID, hours)
+	if err := row.Scan(&triageCount, &triageSkip, &triageWake, &triageMeasured, &triageCost, &triageOverhead); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, raw)
+	empty := func() []map[string]any { return []map[string]any{} }
+	writeJSON(w, 200, map[string]any{
+		"sinceHours": hours, "triageCount": triageCount, "triageSkipCount": triageSkip,
+		"triageWakeCount": triageWake, "triageMeasuredCount": triageMeasured,
+		"triageCostUsd": triageCost, "triageOverheadUsd": triageOverhead,
+		"triageInputTokens": 0, "triageCachedInputTokens": 0, "triageOutputTokens": 0,
+		"turnCount": 0, "turnCostUsd": 0, "avgTurnCostUsd": 0, "turnCacheHitRate": 0,
+		"estimatedAvoidedUsd": 0, "estimatedNetSavingsUsd": -triageCost,
+		"costEstimated": true, "byoaShare": 0,
+		"unitPrices": empty(), "priceTable": agent.ModelPriceTable(),
+		"perAgent": empty(), "recent": empty(),
+	})
 }
 
 func (s *Server) agentLlmSpend(w http.ResponseWriter, r *http.Request, companyID string) {
@@ -149,7 +172,7 @@ func (s *Server) agentLlmSpend(w http.ResponseWriter, r *http.Request, companyID
 		}
 		out = append(out, map[string]any{"purpose": purpose, "model": model, "source": source, "calls": calls, "inputTokens": inTok, "outputTokens": outTok, "reasoningTokens": reason, "costUsd": cost})
 	}
-	writeJSON(w, 200, map[string]any{"sinceDays": days, "rows": out})
+	writeJSON(w, 200, out)
 }
 
 // agentRunDetail composes a single run view: the agent_runs row, the

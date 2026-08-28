@@ -304,23 +304,25 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		go func() {
 			for msg := range ch {
 				var ev map[string]any
-				if err := json.Unmarshal([]byte(msg.Payload), &ev); err == nil {
-					if cid, ok := ev["companyId"].(string); ok && cid != "" && !client.companies[cid] {
-						continue
-					}
-					if s.DocRooms != nil && (msg.Channel == "cumora:doc.update" || msg.Channel == "cumora:doc.awareness") {
-						docID, _ := ev["documentId"].(string)
-						origin, _ := ev["originId"].(string)
-						encoded, _ := ev["updateB64"].(string)
-						if docID != "" && encoded != "" {
-							if update, decErr := base64.StdEncoding.DecodeString(encoded); decErr == nil {
-								if msg.Channel == "cumora:doc.update" {
-									s.DocRooms.ApplyRemote(docID, document.Origin{Remote: true, OriginID: origin, AuthorID: origin}, update)
-								} else {
-									s.DocRooms.BroadcastAwareness(docID, origin, update)
-								}
-								continue
+				if err := json.Unmarshal([]byte(msg.Payload), &ev); err != nil {
+					continue
+				}
+				cid, ok := ev["companyId"].(string)
+				if !ok || cid == "" || !client.companies[cid] {
+					continue
+				}
+				if s.DocRooms != nil && (msg.Channel == "cumora:doc.update" || msg.Channel == "cumora:doc.awareness") {
+					docID, _ := ev["documentId"].(string)
+					origin, _ := ev["originId"].(string)
+					encoded, _ := ev["updateB64"].(string)
+					if docID != "" && encoded != "" {
+						if update, decErr := base64.StdEncoding.DecodeString(encoded); decErr == nil {
+							if msg.Channel == "cumora:doc.update" {
+								s.DocRooms.ApplyRemote(docID, document.Origin{Remote: true, OriginID: origin, AuthorID: origin}, update)
+							} else {
+								s.DocRooms.BroadcastAwareness(docID, origin, update)
 							}
+							continue
 						}
 					}
 				}
@@ -374,7 +376,7 @@ func (s *Server) processDocMention(ctx context.Context, documentID, companyID, m
 	pool := s.Auth.Pool
 
 	// Resolve mentioned ids that actually belong to this tenant.
-		var valid []participantRow
+	var valid []participantRow
 	rows, err := pool.Query(ctx, `
 		SELECT id, kind, COALESCE(name, id) FROM participants
 		 WHERE company_id = $1 AND id = ANY($2::text[])`, companyID, requestedIDs)

@@ -39,7 +39,7 @@ func seedLlmCalls(t *testing.T, pool *pgxpool.Pool, ctx context.Context) (compan
 		id, purpose, model, source, status string
 		in, out, reas                      int
 		cost                               float64
-		hoursAgo                            int
+		hoursAgo                           int
 	}{
 		{"a", "agent-turn", "m1", "cloud", "ok", 10, 5, 2, 0.01, 0},
 		{"b", "agent-turn", "m1", "cloud", "ok", 20, 8, 3, 0.02, 0},

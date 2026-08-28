@@ -35,6 +35,9 @@ export const env = {
   DATABASE_URL: required('DATABASE_URL', `postgres://${process.env.USER ?? 'postgres'}@localhost:5432/cumora`),
   REDIS_URL: required('REDIS_URL', 'redis://localhost:6379'),
   OPENAI_API_KEY: required('OPENAI_API_KEY'),
+  /** OpenAI-compatible endpoint. Unset → the SDK default (api.openai.com/v1).
+   *  Point at DeepSeek / vLLM / any chat-completions+responses gateway. */
+  OPENAI_BASE_URL: process.env.OPENAI_BASE_URL ?? '',
   /**
    * "Brain" model — the agent's main reasoning loop and convene speech.
    * Default model used when an agent's `participants.model` is NULL.

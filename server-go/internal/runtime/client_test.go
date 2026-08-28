@@ -158,7 +158,6 @@ func testStack(t *testing.T) (*pgxpool.Pool, *infra.Redis, context.Context) {
 	return testPool(t), testRedis(t), context.Background()
 }
 
-
 // --- helpers ---------------------------------------------------------------
 
 func newStoreAdapter(t *testing.T, pool *pgxpool.Pool, r *infra.Redis) Store {

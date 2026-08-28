@@ -18,26 +18,26 @@ import (
 
 // CalendarEventPayload is the API shape (camelCase, ISO timestamps).
 type CalendarEventPayload struct {
-	ID                   string          `json:"id"`
-	CompanyID            string          `json:"companyId"`
-	CreatedBy            string          `json:"createdBy"`
-	Kind                 string          `json:"kind"`
-	Title                string          `json:"title"`
-	Description          *string         `json:"description"`
-	AssigneeID           *string         `json:"assigneeId"`
-	TargetConversationID *string         `json:"targetConversationId"`
-	AgentPrompt          *string         `json:"agentPrompt"`
-	StartAt              string          `json:"startAt"`
-	EndAt                *string         `json:"endAt"`
-	AllDay               bool            `json:"allDay"`
-	Recurrence           json.RawMessage `json:"recurrence"`
-	Status               string          `json:"status"`
-	LastFiredAt          *string         `json:"lastFiredAt"`
-	ReminderMinutesBefore *int           `json:"reminderMinutesBefore"`
-	ReminderChannel      *string         `json:"reminderChannel"`
-	IsPrivate            bool            `json:"isPrivate"`
-	CreatedAt            string          `json:"createdAt"`
-	UpdatedAt            string          `json:"updatedAt"`
+	ID                    string          `json:"id"`
+	CompanyID             string          `json:"companyId"`
+	CreatedBy             string          `json:"createdBy"`
+	Kind                  string          `json:"kind"`
+	Title                 string          `json:"title"`
+	Description           *string         `json:"description"`
+	AssigneeID            *string         `json:"assigneeId"`
+	TargetConversationID  *string         `json:"targetConversationId"`
+	AgentPrompt           *string         `json:"agentPrompt"`
+	StartAt               string          `json:"startAt"`
+	EndAt                 *string         `json:"endAt"`
+	AllDay                bool            `json:"allDay"`
+	Recurrence            json.RawMessage `json:"recurrence"`
+	Status                string          `json:"status"`
+	LastFiredAt           *string         `json:"lastFiredAt"`
+	ReminderMinutesBefore *int            `json:"reminderMinutesBefore"`
+	ReminderChannel       *string         `json:"reminderChannel"`
+	IsPrivate             bool            `json:"isPrivate"`
+	CreatedAt             string          `json:"createdAt"`
+	UpdatedAt             string          `json:"updatedAt"`
 }
 
 const calendarSelect = `id, company_id, created_by, kind, title, description,
@@ -144,20 +144,20 @@ func (s *CalendarStore) Get(ctx context.Context, companyID, userID, eventID stri
 
 // CalendarCreateInput is the validated create payload.
 type CalendarCreateInput struct {
-	Kind                 string
-	Title                string
-	Description          *string
-	AssigneeID           *string
-	TargetConversationID *string
-	AgentPrompt          *string
-	StartAt              time.Time
-	EndAt                *time.Time
-	AllDay               bool
-	Recurrence           json.RawMessage // validated JSON or nil
-	Status               string
+	Kind                  string
+	Title                 string
+	Description           *string
+	AssigneeID            *string
+	TargetConversationID  *string
+	AgentPrompt           *string
+	StartAt               time.Time
+	EndAt                 *time.Time
+	AllDay                bool
+	Recurrence            json.RawMessage // validated JSON or nil
+	Status                string
 	ReminderMinutesBefore *int
-	ReminderChannel      *string
-	IsPrivate            bool
+	ReminderChannel       *string
+	IsPrivate             bool
 }
 
 // ErrValidation maps to 400 with the message.

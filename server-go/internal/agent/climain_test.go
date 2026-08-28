@@ -106,7 +106,7 @@ func TestCLIUnifiedDispatch(t *testing.T) {
 	}
 
 	// doc create (workspace-visible doc row).
-	if res := run("doc", "create", "Summary", "the summary body"); res.ExitCode != 0 {
+	if res := run("doc", "create", "Summary", "--body", "the summary body"); res.ExitCode != 0 {
 		t.Fatalf("doc create: %+v", res)
 	}
 	if res := run("docs"); res.ExitCode != 0 || !strings.Contains(res.Text, "Summary") {
@@ -120,8 +120,12 @@ func TestCLIUnifiedDispatch(t *testing.T) {
 
 	// reply after inbox advanced the seen baseline (mirrors the pod flow).
 	_, _ = Inbox(ctx, env.Store, env.AgentID, convoID, false)
-	if res := run("reply", convoID, "thanks human"); res.ExitCode != 0 {
+	res := run("reply", convoID, "thanks human")
+	if res.ExitCode != 0 {
 		t.Fatalf("reply: %+v", res)
+	}
+	if len(res.SideEffects) != 1 || res.SideEffects[0]["event"] != "message.posted" {
+		t.Fatalf("reply side effect: %+v", res.SideEffects)
 	}
 	var body string
 	if err := pool.QueryRow(ctx, `
@@ -139,8 +143,7 @@ func TestCLIUnifiedDispatch(t *testing.T) {
 		t.Fatalf("unknown cmd: %+v", res)
 	}
 
-	// poll create + vote + close round trip.
-	if res := run("poll", "create", convoID, "pick one", "--options", "a,b"); res.ExitCode != 0 {
+	if res := run("poll", "create", convoID, "pick one", "--options", "a,b"); res.ExitCode != 0 || len(res.SideEffects) != 1 || res.SideEffects[0]["event"] != "message.posted" {
 		t.Fatalf("poll create: %+v", res)
 	}
 	var pollMsg string
@@ -166,7 +169,7 @@ func TestCLIUnifiedDispatch(t *testing.T) {
 	}
 
 	// JSON shape of the result (wire contract for /runtime/cli).
-	res := run("inbox")
+	res = run("inbox")
 	if !res.Ok || res.ExitCode != 0 {
 		t.Fatalf("inbox ok flag: %+v", res)
 	}

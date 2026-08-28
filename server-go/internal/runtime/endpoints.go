@@ -6,13 +6,56 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 )
+
+// voice/glance/Skype rules are verbatim ports from Node; IDENTITY.md
+// and SOUL.md are read from the durable agent workspace at request time.
+func (s *Server) handleSystemPrompt(w http.ResponseWriter, r *http.Request) {
+	c := claimsFrom(r.Context())
+	p, err := s.Store.LoadPersona(r.Context(), c.Sub)
+	if err != nil || p == nil {
+		writeErr(w, http.StatusNotFound, "agent not found")
+		return
+	}
+	style := p.Style
+	if style == "" {
+		style = "(no style set in DB — please run `cumora ...` to introspect.)"
+	}
+	identity, _ := s.Store.WorkspaceRead(r.Context(), c.Sub, "IDENTITY.md")
+	soul, _ := s.Store.WorkspaceRead(r.Context(), c.Sub, "SOUL.md")
+	var b strings.Builder
+	if strings.TrimSpace(identity) != "" || strings.TrimSpace(soul) != "" {
+		if strings.TrimSpace(identity) != "" {
+			fmt.Fprintf(&b, "## YOUR IDENTITY (from your workspace's IDENTITY.md — edit it via `edit_file` to evolve)\n\n%s\n\n", strings.TrimSpace(identity))
+		}
+		if strings.TrimSpace(soul) != "" {
+			fmt.Fprintf(&b, "## YOUR SOUL (from your workspace's SOUL.md — your voice, values, how you think)\n\n%s", strings.TrimSpace(soul))
+		}
+	} else {
+		fmt.Fprintf(&b, "You are %s%s on this team — a real person using Cumora alongside your teammates.", p.Name, roleSuffix(p.Role))
+	}
+	fmt.Fprintf(&b, "\n\nYour style: %s\n\n%s", style, agent.GlobalPrompt())
+	if roster, rosterErr := s.Store.BuildTeamRosterText(r.Context(), p.CompanyID, c.Sub); rosterErr == nil && roster != "" {
+		b.WriteString("\n\n" + roster)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"prompt": b.String()})
+}
+
+func roleSuffix(role string) string {
+	if role == "" {
+		return ""
+	}
+	return ", " + strings.ToLower(role)
+}
 
 // --- wake stream (SSE) -------------------------------------------------
 
@@ -76,11 +119,12 @@ func (s *Server) handleWakeStream(w http.ResponseWriter, r *http.Request) {
 
 // --- cumora CLI --------------------------------------------------------
 
-// CliResult mirrors the runCli outcome the Node /cli returns.
+// CliResult mirrors Node runCli, including structured side effects.
 type CliResult struct {
-	Text     string        `json:"text"`
-	ExitCode int           `json:"exitCode"`
-	Ok       bool          `json:"ok"`
+	Text        string           `json:"text"`
+	ExitCode    int              `json:"exitCode"`
+	Ok          bool             `json:"ok"`
+	SideEffects []map[string]any `json:"sideEffects,omitempty"`
 }
 
 // handleCli runs the cumora CLI on the server's behalf. The JWT pins
@@ -98,7 +142,7 @@ func (s *Server) handleCli(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Argv []string `json:"argv"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Argv) == 0 {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Argv == nil {
 		writeErr(w, 400, "argv (string[]) required")
 		return
 	}
@@ -109,8 +153,12 @@ func (s *Server) handleCli(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	if res.SideEffects == nil {
+		res.SideEffects = []map[string]any{}
+	}
 	writeJSON(w, 200, map[string]any{
 		"text": res.Text, "exitCode": res.ExitCode, "ok": res.Ok,
+		"sideEffects": res.SideEffects,
 	})
 }
 
@@ -171,27 +219,34 @@ func (s *Server) handleConversationCompanyID(w http.ResponseWriter, r *http.Requ
 // cursor advance (Node comment: probe paths don't inject rows into the
 // agent's session, so advancing would pollute the baseline).
 func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
-	convoID := r.URL.Query().Get("conversationId")
-	if convoID == "" {
-		writeErr(w, 400, "conversationId required")
+	c := claimsFrom(r.Context())
+	if r.URL.Query().Get("conversationId") == "" {
+		rows, err := s.Store.LoadAgentInbox(r.Context(), c.Sub)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		if s.Redis != nil && r.URL.Query().Get("probe") != "1" {
+			maxByConvo := map[string]int64{}
+			for _, row := range rows {
+				if row.Sequence > maxByConvo[row.ConversationID] {
+					maxByConvo[row.ConversationID] = row.Sequence
+				}
+			}
+			for cid, seq := range maxByConvo {
+				s.Redis.RecordSeen(r.Context(), c.Sub, cid, seq)
+			}
+		}
+		writeJSON(w, 200, map[string]any{"rows": rows})
 		return
 	}
-	c := claimsFrom(r.Context())
+	convoID := r.URL.Query().Get("conversationId")
 	rows, err := s.Store.LoadInbox(r.Context(), convoID, 50)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if s.Redis != nil && r.URL.Query().Get("probe") != "1" {
-		for _, row := range rows {
-			if m, ok := row.(map[string]any); ok {
-				if seq, ok2 := m["sequence"].(int64); ok2 && seq > 0 {
-					s.Redis.RecordSeen(r.Context(), c.Sub, convoID, seq)
-				}
-			}
-		}
-	}
-	writeJSON(w, 200, map[string]any{"messages": rows, "agentId": c.Sub})
+	writeJSON(w, 200, map[string]any{"rows": rows})
 }
 
 // handleInboxTriagePayload builds the BYOA triage request server-side:
@@ -236,48 +291,213 @@ func (s *Server) handleInboxTriagePayload(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	contextRows, err := s.Store.LoadAgentContext(r.Context(), ids)
+	if len(inbox) == 0 {
+		writeJSON(w, 200, map[string]any{"verdict": map[string]any{"actionable": false, "reason": "inbox empty", "promptNote": "Small-brain inbox triage: inbox is empty; do not reply unless you independently find new unread work.", "source": "empty-inbox"}})
+		return
+	}
+	for _, m := range inbox {
+		if m.AuthorKind != nil && *m.AuthorKind == "human" && m.Kind != "system" {
+			direct := m.ConversationKind == "direct"
+			reason, note, source := "human message in group — always engage, no triage gate", "A human posted to the group — read the room and respond if it is yours to answer.", "human-group"
+			if direct {
+				reason, note, source = "human DM — always engage, no triage gate", "A human messaged you directly — reply to them.", "human-dm"
+			}
+			writeJSON(w, 200, map[string]any{"verdict": map[string]any{"actionable": true, "reason": reason, "promptNote": note, "source": source}})
+			return
+		}
+	}
+	allSystem := true
+	for _, m := range inbox {
+		if m.Kind != "system" {
+			allSystem = false
+			break
+		}
+	}
+	if allSystem {
+		writeJSON(w, 200, map[string]any{"verdict": map[string]any{"actionable": false, "reason": "system-only inbox (no human/agent message) — informational, not a task", "promptNote": "", "source": "system-only"}})
+		return
+	}
+	contextRows, err := s.Store.LoadAgentContext(r.Context(), c.Sub, ids)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	// loadInbox parity: the daemon WILL show these rows to the agent's
-	// brain, so advance the seen baseline per convo to the max seq —
-	// otherwise the follow-up reply preflight HELDs on messages the
-	// agent has provably been shown.
-	if s.Redis != nil {
-		perConvo := map[string]int64{}
-		for _, m := range inbox {
-			if m.Sequence > perConvo[m.ConversationID] {
-				perConvo[m.ConversationID] = m.Sequence
-			}
-		}
-		for cid, seq := range perConvo {
-			if seq > 0 {
-				s.Redis.RecordSeen(r.Context(), c.Sub, cid, seq)
-			}
-		}
-	}
-	writeJSON(w, 200, map[string]any{
-		"agentId": c.Sub,
-		"persona": persona,
-		"inbox":   inbox,
-		"context": contextRows,
-	})
+	writeJSON(w, 200, map[string]any{"instructions": buildTriageInstructions(persona.Name), "input": buildTriageInput(persona, inbox, contextRows), "failClosed": true})
 }
 
-// handleAgenda is the BYOA proactive-work surface. The full
-// cerebellum-classified agenda (idle.ts gatherAgentAgenda +
-// classifyAgendaActionable) is a documented P0 gap; this minimal
-// implementation returns actionable:false with counts so daemons can
-// poll without erroring.
+func buildTriageInstructions(personaName string) string {
+	return fmt.Sprintf(`You are Cumora's inbox triage cerebellum — a fast gate in front of teammate "%s"'s expensive main brain. Each message shows its conversation kind ([direct]/[group]), whether it is NEW (unread), and "▸YOU" for this agent's own messages.
+
+Your ONE job is to keep NOISE off the big brain. If a HUMAN is involved or waiting, actionable=true, ALWAYS. Suppress only purely agent-to-agent noise with no authoritative open work. When unsure, choose actionable=true and err toward engaging.
+
+Reply ONLY as strict JSON: {"actionable": boolean, "reason": "short factual reason", "promptNote": "one sentence telling the main brain what's needed"}.
+Output ONLY the JSON object — no markdown fences, no text before or after.`, personaName)
+}
+
+func buildTriageInput(persona *PersonaWire, inbox []InboxWire, contextRows []ContextWire) string {
+	lines := []string{fmt.Sprintf("Agent: %s (%s)", persona.Name, persona.ID), fmt.Sprintf("Role: %s", persona.Role), "", "Unread inbox:", compactInboxTriageRows(inbox), "", "Recent visible context:", compactContextTriageRows(contextRows), "", `Respond ONLY with a single JSON object: {"actionable": boolean, "responseMode": "me"|"each"|"one-of-us"|null, "reason": string, "promptNote": string}.`}
+	return strings.Join(lines, "\n")
+}
+
+func compactInboxTriageRows(rows []InboxWire) string {
+	lines := make([]string, 0, len(rows))
+	for _, m := range rows {
+		authorKind := "unknown"
+		if m.AuthorKind != nil {
+			authorKind = *m.AuthorKind
+		}
+		body := m.Body
+		if m.Kind == "system" {
+			body = "[system]"
+		}
+		lines = append(lines, fmt.Sprintf("NEW %s [%s] #%d %s (%s): %s", m.ConversationID, m.ConversationKind, m.Sequence, m.AuthorName, authorKind, strings.Join(strings.Fields(body), " ")))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func compactContextTriageRows(rows []ContextWire) string {
+	lines := make([]string, 0, len(rows))
+	for _, m := range rows {
+		authorKind := "unknown"
+		if m.AuthorKind != nil {
+			authorKind = *m.AuthorKind
+		}
+		flags := ""
+		if m.IsUnread {
+			flags += "NEW "
+		}
+		if m.IsSelf {
+			flags += "▸YOU "
+		}
+		if m.HumanReactedAt != nil {
+			flags += "HUMAN-REACTED "
+		}
+		body := m.Body
+		if m.Kind == "system" {
+			body = "[system]"
+		}
+		lines = append(lines, fmt.Sprintf("%s%s [%s] #%d %s (%s): %s", flags, m.ConversationID, m.ConversationKind, m.Sequence, m.AuthorName, authorKind, strings.Join(strings.Fields(body), " ")))
+	}
+	return strings.Join(lines, "\n")
+}
+
+type agendaLoader interface {
+	LoadAgenda(context.Context, string, string) (agent.AgentAgenda, error)
+}
+
 func (s *Server) handleAgenda(w http.ResponseWriter, r *http.Request) {
 	c := claimsFrom(r.Context())
 	if c.CompanyID == "" {
 		writeJSON(w, 200, map[string]any{"actionable": false})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"actionable": false, "cards": 0, "events": 0, "stalls": 0})
+	loader, ok := s.Store.(agendaLoader)
+	if !ok {
+		writeJSON(w, 200, map[string]any{"actionable": false, "cards": 0, "events": 0, "stalls": 0})
+		return
+	}
+	agenda, err := loader.LoadAgenda(r.Context(), c.Sub, c.CompanyID)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	counts := map[string]any{"cards": len(agenda.Cards), "events": len(agenda.Events), "stalls": len(agenda.Stalls)}
+	if len(agenda.Cards) == 0 && len(agenda.Events) == 0 && len(agenda.Stalls) == 0 {
+		counts["actionable"] = false
+		writeJSON(w, 200, counts)
+		return
+	}
+	persona, _ := s.Store.LoadPersona(r.Context(), c.Sub)
+	if persona == nil {
+		counts["actionable"] = false
+		writeJSON(w, 200, counts)
+		return
+	}
+	actionable, focus, reason := false, "", "classifier error"
+	if s.AgendaModel != nil {
+		raw, modelErr := s.AgendaModel.Generate(r.Context(), []string{agendaInstructions(persona.Name), agendaInput(persona, agenda)})
+		if modelErr == nil {
+			var v struct {
+				Actionable any    `json:"actionable"`
+				Focus      string `json:"focus"`
+				Reason     string `json:"reason"`
+			}
+			if json.Unmarshal([]byte(raw), &v) == nil {
+				actionable = v.Actionable == true || v.Actionable == "true" || v.Actionable == float64(1)
+				focus = v.Focus
+				reason = v.Reason
+			}
+		}
+	} else if len(agenda.Cards) == 0 && len(agenda.Events) == 0 && len(agenda.Stalls) == 1 && !agenda.Stalls[0].LastAuthorIsSelf && agenda.Stalls[0].MinutesSilent <= 30 {
+		stall := agenda.Stalls[0]
+		actionable = true
+		focus = fmt.Sprintf("Reply to %s in %s — they spoke last (%dm ago) and you haven't responded.", stall.LastAuthorName, stall.ConversationID, stall.MinutesSilent)
+		reason = "classifier error (deterministic fallback: single recent awaiting-you stall)"
+	}
+	if !actionable {
+		counts["actionable"] = false
+		if reason != "" {
+			counts["reason"] = reason
+		}
+		writeJSON(w, 200, counts)
+		return
+	}
+	// Node splits claim sources: the deterministic fallback uses a short
+	// 5min NX cooldown + a per-conversation decline cap (3), while the
+	// LLM-gated path holds the 45min cooldown (agenda.ts claimStallNudge).
+	nudgeSource := "classified"
+	if strings.HasPrefix(reason, "classifier error") {
+		nudgeSource = "fallback"
+	}
+	cooldown := 45 * time.Minute
+	if nudgeSource == "fallback" {
+		cooldown = 5 * time.Minute
+	}
+	won := make([]agent.StalledConvo, 0, len(agenda.Stalls))
+	for _, stall := range agenda.Stalls {
+		if s.Redis == nil {
+			won = append(won, stall)
+			continue
+		}
+		if nudgeSource == "fallback" {
+			declineKey := "cumora:nudge-declines:" + stall.ConversationID
+			if v, err := s.Redis.Get(r.Context(), declineKey); err == nil {
+				var declines int
+				_, _ = fmt.Sscanf(v, "%d", &declines)
+				if declines >= 3 {
+					continue
+				}
+			}
+		}
+		if s.Redis.Claim(r.Context(), "cumora:nudge:"+stall.ConversationID, cooldown) {
+			if nudgeSource == "fallback" {
+				declineKey := "cumora:nudge-declines:" + stall.ConversationID
+				_, _ = s.Redis.Incr(r.Context(), declineKey)
+				_ = s.Redis.Expire(r.Context(), declineKey, 45*time.Minute)
+			}
+			won = append(won, stall)
+		}
+	}
+	agenda.Stalls = won
+	if len(agenda.Cards) == 0 && len(agenda.Events) == 0 && len(agenda.Stalls) == 0 {
+		counts["actionable"] = false
+		counts["reason"] = "stall already claimed by another agent"
+		writeJSON(w, 200, counts)
+		return
+	}
+	counts["actionable"] = true
+	counts["focus"] = focus
+	counts["brief"] = agent.RenderAgendaBrief(agenda, focus)
+	counts["stalls"] = len(agenda.Stalls)
+	writeJSON(w, 200, counts)
+}
+
+func agendaInstructions(name string) string {
+	return fmt.Sprintf("You are Cumora's heartbeat agenda triage for %s. Decide whether a concrete fresh card, due event, or genuinely waiting stall requires a wake. Reject vague, done, personal-marker, duplicate, or concluded work. Reply ONLY JSON: {\"actionable\": boolean, \"focus\": string, \"reason\": string}.", name)
+}
+
+func agendaInput(p *PersonaWire, a agent.AgentAgenda) string {
+	return fmt.Sprintf("Agent: %s, %s\nAgenda: cards=%d events=%d stalls=%d\n%s", p.Name, p.Role, len(a.Cards), len(a.Events), len(a.Stalls), agent.RenderAgendaBrief(a, ""))
 }
 
 func (s *Server) handleMemoryQuery(w http.ResponseWriter, r *http.Request) {
@@ -313,7 +533,7 @@ func (s *Server) handleContext(w http.ResponseWriter, r *http.Request) {
 		ConversationIDs []string `json:"conversationIds"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
-	rows, err := s.Store.LoadAgentContext(r.Context(), body.ConversationIDs)
+	rows, err := s.Store.LoadAgentContext(r.Context(), claimsFrom(r.Context()).Sub, body.ConversationIDs)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -363,12 +583,12 @@ func (s *Server) handleRoster(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "agent not found")
 		return
 	}
-	rows, err := s.Store.AgentStatuses(r.Context(), persona.CompanyID)
+	roster, err := s.Store.BuildTeamRosterText(r.Context(), persona.CompanyID, c.Sub)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"roster": rows})
+	writeJSON(w, 200, map[string]any{"roster": roster})
 }
 
 // --- status + presence --------------------------------------------------
@@ -474,11 +694,11 @@ func (s *Server) handleTriage(w http.ResponseWriter, r *http.Request) {
 	}
 	c := claimsFrom(r.Context())
 	var body struct {
-		Source        string  `json:"source"`
-		Model         string  `json:"model"`
-		Actionable    bool    `json:"actionable"`
-		Reason        string  `json:"reason"`
-		DaemonVersion string  `json:"daemonVersion"`
+		Source        string `json:"source"`
+		Model         string `json:"model"`
+		Actionable    bool   `json:"actionable"`
+		Reason        string `json:"reason"`
+		DaemonVersion string `json:"daemonVersion"`
 		Usage         *struct {
 			InputTokens       int `json:"inputTokens"`
 			CachedInputTokens int `json:"cachedInputTokens"`
@@ -551,12 +771,12 @@ func (s *Server) handleRunFinish(w http.ResponseWriter, r *http.Request, runID s
 		return
 	}
 	var body struct {
-		Status         string `json:"status"`
-		Summary        string `json:"summary"`
-		Error          string `json:"error"`
-		ToolCallCount  int    `json:"toolCallCount"`
-		TokenCount     int    `json:"tokenCount"`
-		Model          string `json:"model"`
+		Status        string `json:"status"`
+		Summary       string `json:"summary"`
+		Error         string `json:"error"`
+		ToolCallCount int    `json:"toolCallCount"`
+		TokenCount    int    `json:"tokenCount"`
+		Model         string `json:"model"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Status == "" {
 		writeErr(w, 400, "status required")
@@ -909,6 +1129,10 @@ func (s *Server) handleFsRead(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if path == "" {
+		writeErr(w, 400, "cannot read root")
+		return
+	}
 	c := claimsFrom(r.Context())
 	body, err := s.Store.WorkspaceRead(r.Context(), c.Sub, path)
 	if err != nil {
@@ -919,7 +1143,7 @@ func (s *Server) handleFsRead(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"path": path, "body": body})
+	writeJSON(w, 200, map[string]any{"body": body})
 }
 
 func (s *Server) handleFsWrite(w http.ResponseWriter, r *http.Request) {
@@ -939,12 +1163,16 @@ func (s *Server) handleFsWrite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if path == "" {
+		writeErr(w, 400, "cannot write root")
+		return
+	}
 	c := claimsFrom(r.Context())
 	if err := s.Store.WorkspaceWrite(r.Context(), c.Sub, path, body.Body, c.CompanyID); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"wrote": path})
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleFsUnlink(w http.ResponseWriter, r *http.Request) {
@@ -956,12 +1184,16 @@ func (s *Server) handleFsUnlink(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if path == "" {
+		writeErr(w, 400, "cannot unlink root")
+		return
+	}
 	c := claimsFrom(r.Context())
 	if err := s.Store.WorkspaceDelete(r.Context(), c.Sub, path); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"deleted": path})
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleFsStat(w http.ResponseWriter, r *http.Request) {

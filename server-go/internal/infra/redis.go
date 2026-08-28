@@ -43,14 +43,14 @@ return false
 
 // Limits, mirrored from seen-boundary.ts / scheduler.ts.
 const (
-	SeenTTL        = 600 * time.Second // cumora:seen
-	AnchorTTL      = 600 * time.Second // cumora:compose-anchor
-	HoldTTL        = 120 * time.Second // cumora:held
-	ClaimTTL       = 60 * time.Second  // scheduler claim
-	TurnRateTTL    = 60 * time.Second  // agent-turn-rate budget window
-	SteerRateTTL   = 60 * time.Second  // steer-rate window
-	TurnRatePerMin = 30                // AGENT_TURN_RATE_PER_MINUTE
-	SteerRatePerMin = 30               // STEER_RATE_PER_MINUTE
+	SeenTTL         = 600 * time.Second // cumora:seen
+	AnchorTTL       = 600 * time.Second // cumora:compose-anchor
+	HoldTTL         = 120 * time.Second // cumora:held
+	ClaimTTL        = 60 * time.Second  // scheduler claim
+	TurnRateTTL     = 60 * time.Second  // agent-turn-rate budget window
+	SteerRateTTL    = 60 * time.Second  // steer-rate window
+	TurnRatePerMin  = 30                // AGENT_TURN_RATE_PER_MINUTE
+	SteerRatePerMin = 30                // STEER_RATE_PER_MINUTE
 )
 
 // Redis wraps the client plus the shared Lua scripts.
@@ -73,9 +73,17 @@ func (r *Redis) Subscribe(ctx context.Context, channels ...string) *redis.PubSub
 	return r.rdb.Subscribe(ctx, channels...)
 }
 
-// Publish sends a message to a channel (fire-and-forget wrapper).
+// Publish sends a message and returns the number of currently subscribed
+// receivers, matching node-redis publish() and scheduler deliverWake's
+// subscriber count. The count is used to decide whether a resting pod
+// must be ensured.
 func (r *Redis) Publish(ctx context.Context, channel, payload string) error {
-	return r.rdb.Publish(ctx, channel, payload).Err()
+	_, err := r.PublishCount(ctx, channel, payload)
+	return err
+}
+
+func (r *Redis) PublishCount(ctx context.Context, channel, payload string) (int64, error) {
+	return r.rdb.Publish(ctx, channel, payload).Result()
 }
 
 // --- sorted-set + hash primitives (wake-retry queue) ---------------------
@@ -88,8 +96,8 @@ func (r *Redis) ZAdd(ctx context.Context, key string, score float64, member stri
 // limited to limit entries.
 func (r *Redis) ZRangeByScore(ctx context.Context, key string, min, max float64, limit int) ([]string, error) {
 	return r.rdb.ZRangeByScore(ctx, key, &redis.ZRangeBy{
-		Min: strconv.FormatFloat(min, 'f', -1, 64),
-		Max: strconv.FormatFloat(max, 'f', -1, 64),
+		Min:   strconv.FormatFloat(min, 'f', -1, 64),
+		Max:   strconv.FormatFloat(max, 'f', -1, 64),
 		Count: int64(limit),
 	}).Result()
 }

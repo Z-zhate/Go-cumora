@@ -25,12 +25,12 @@ const (
 type WorkTaskType string
 
 const (
-	WorkWebSearch  WorkTaskType = "web_search"
-	WorkDocDraft   WorkTaskType = "doc_draft"
-	WorkImageGen   WorkTaskType = "image_gen"
-	WorkPoll       WorkTaskType = "poll"
-	WorkDispatch   WorkTaskType = "dispatch"
-	WorkGeneric    WorkTaskType = "generic"
+	WorkWebSearch WorkTaskType = "web_search"
+	WorkDocDraft  WorkTaskType = "doc_draft"
+	WorkImageGen  WorkTaskType = "image_gen"
+	WorkPoll      WorkTaskType = "poll"
+	WorkDispatch  WorkTaskType = "dispatch"
+	WorkGeneric   WorkTaskType = "generic"
 )
 
 // Persona is the public persona row (mirrors agent.PersonaRow wire).
@@ -39,7 +39,9 @@ type Persona struct {
 	CompanyID string  `json:"companyId"`
 	Name      string  `json:"name"`
 	Role      *string `json:"role"`
-	Status    string  `json:"status"`
+	Style     string  `json:"style"`
+	Model     *string `json:"model"`
+	Status    string  `json:"-"`
 }
 
 // InboxMessage is one unread row (mirrors InboxWire).
@@ -62,13 +64,13 @@ type MemoryRow struct {
 	CreatedAt any    `json:"createdAt"`
 }
 
-// ContextRow is one conversation's recent history block.
-type ContextRow struct {
-	ConversationID string          `json:"conversationId"`
-	Messages       []ContextMessage `json:"messages"`
-}
+// ContextRow is one message row, shape-compatible with Node's
+// runtime ContextRow. ContextWire is the server-side alias used by
+// Store implementations.
+type ContextRow = ContextWire
 
-// ContextMessage is one message in a context block.
+// ContextMessage remains a compatibility value type for callers that
+// only need the compact historical projection.
 type ContextMessage struct {
 	ID       string `json:"id"`
 	Sequence int64  `json:"sequence"`
@@ -104,11 +106,11 @@ type FaceRow struct {
 
 // WorklogEntry is one in-flight work claim (Node WorklogEntry).
 type WorklogEntry struct {
-	ScopeKey  string      `json:"scopeKey"`
+	ScopeKey  string       `json:"scopeKey"`
 	TaskType  WorkTaskType `json:"taskType"`
-	Subject   string      `json:"subject"`
-	AgentID   string      `json:"agentId"`
-	StartedAt int64       `json:"startedAt"`
+	Subject   string       `json:"subject"`
+	AgentID   string       `json:"agentId"`
+	StartedAt int64        `json:"startedAt"`
 }
 
 // AgentRuntimeClient is the full surface the agent loop needs.
@@ -229,8 +231,8 @@ type FinishRunArgs struct {
 // RuntimeTokenUsage mirrors the LlmCall usage payload (Node
 // RuntimeTokenUsage).
 type RuntimeTokenUsage struct {
-	InputTokens    int `json:"inputTokens"`
-	OutputTokens   int `json:"outputTokens"`
+	InputTokens     int `json:"inputTokens"`
+	OutputTokens    int `json:"outputTokens"`
 	ReasoningTokens int `json:"reasoningTokens"`
 }
 

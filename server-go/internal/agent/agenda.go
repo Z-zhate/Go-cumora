@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 )
+
 type StalledConvo struct {
 	ConversationID   string
 	Kind             string
@@ -41,12 +42,12 @@ type AgendaCard struct {
 
 // AgendaEvent is a calendar event due in the current imminence window.
 type AgendaEvent struct {
-	ID                    string
-	Title                 string
-	Description           *string
-	StartAt               time.Time
-	AgentPrompt           *string
-	TargetConversationID  *string
+	ID                   string
+	Title                string
+	Description          *string
+	StartAt              time.Time
+	AgentPrompt          *string
+	TargetConversationID *string
 }
 
 // AgentAgenda bundles the three agenda sources. Mirrors Node agenda.ts.
@@ -64,10 +65,10 @@ type Decide func(ctx context.Context, agenda AgentAgenda) ActionableAgenda
 // ActionableAgenda is the classifier's verdict — only these entries
 // fire wakes; the rest are dropped before the wake stream.
 type ActionableAgenda struct {
-	Cards     []AgendaCard
-	Events    []AgendaEvent
-	Stalls    []StalledConvo
-	Reason    string // human-readable summary surfaced on the ledger row
+	Cards  []AgendaCard
+	Events []AgendaEvent
+	Stalls []StalledConvo
+	Reason string // human-readable summary surfaced on the ledger row
 }
 
 // Lookbehind / lookahead windows for "due in this slot" calendar events

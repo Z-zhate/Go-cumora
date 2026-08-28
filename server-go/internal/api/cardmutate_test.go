@@ -54,7 +54,9 @@ func TestCardMutateAndComments(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("board: %d %s", resp.StatusCode, body)
 	}
-	var board struct{ ID string `json:"id"` }
+	var board struct {
+		ID string `json:"id"`
+	}
 	_ = json.Unmarshal([]byte(body), &board)
 	var colA, colB string
 	crows, _ := pool.Query(ctx, `SELECT id FROM board_columns WHERE board_id=$1 ORDER BY position ASC`, board.ID)
@@ -126,7 +128,9 @@ func TestCardMutateAndComments(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("comment: %d %s", resp.StatusCode, body)
 	}
-	var c1 struct{ ID string `json:"id"` }
+	var c1 struct {
+		ID string `json:"id"`
+	}
 	_ = json.Unmarshal([]byte(body), &c1)
 	resp, body = do("POST", "/boards/"+board.ID+"/cards/"+card.ID+"/comments", `{"body":"second @Maven"}`)
 	if resp.StatusCode != 200 {

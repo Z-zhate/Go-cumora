@@ -6,6 +6,7 @@
 //  2. email resolution: agents carry their minted address on
 //     participants.email; humans get their auth email ONLY when they are
 //     actually a member of this company (the cm JOIN is the leak guard).
+//
 // Agents with a NULL email (lazy mint not yet triggered) get their
 // deterministic address computed on read so the recipient picker never
 // hides a fresh agent.
@@ -25,25 +26,25 @@ const BUSY_STATUS_LEASE_MS = 15000
 
 // ParticipantRow is one roster entry.
 type ParticipantRow struct {
-	ID             string   `json:"id"`
-	Kind           string   `json:"kind"`
-	Name           string   `json:"name"`
-	Role           *string  `json:"role"`
-	Initial        string   `json:"initial"`
-	AvatarBg       string   `json:"avatarBg"`
-	AvatarURL      *string  `json:"avatarUrl"`
-	Status         string   `json:"status"`
+	ID              string     `json:"id"`
+	Kind            string     `json:"kind"`
+	Name            string     `json:"name"`
+	Role            *string    `json:"role"`
+	Initial         string     `json:"initial"`
+	AvatarBg        string     `json:"avatarBg"`
+	AvatarURL       *string    `json:"avatarUrl"`
+	Status          string     `json:"status"`
 	StatusUpdatedAt *time.Time `json:"statusUpdatedAt"`
-	Bio            *string  `json:"bio"`
-	Tools          []string `json:"tools"`
-	SystemPrompt   *string  `json:"systemPrompt"`
-	Model          *string  `json:"model"`
-	Email          *string  `json:"email"`
-	CompanySlug    *string  `json:"companySlug"`
-	DepartedAt     *time.Time `json:"departedAt"`
-	ComputerID     *string  `json:"computerId"`
-	Engine         *string  `json:"engine"`
-	FastModel      *string  `json:"fastModel"`
+	Bio             *string    `json:"bio"`
+	Tools           []string   `json:"tools"`
+	SystemPrompt    *string    `json:"systemPrompt"`
+	Model           *string    `json:"model"`
+	Email           *string    `json:"email"`
+	CompanySlug     *string    `json:"-"`
+	DepartedAt      *time.Time `json:"departedAt"`
+	ComputerID      *string    `json:"computerId"`
+	Engine          *string    `json:"engine"`
+	FastModel       *string    `json:"fastModel"`
 }
 
 // ParticipantStore is the DB surface.

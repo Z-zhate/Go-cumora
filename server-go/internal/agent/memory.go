@@ -101,11 +101,11 @@ func (s *Store) MemoryList(ctx context.Context, agentID, about, kind string, lim
 }
 
 // MemoryNote writes a new memory (memory/<kind>/<id>.md) plus the
-// agent_log entry. The embedding vector is intentionally omitted: the
-// pgvector column only exists when the extension is installed, and
-// embedding generation is best-effort (the background backfill fills
-// it in) — matching the Node fallback path.
-func (s *Store) MemoryNote(ctx context.Context, agentID, companyID, body, about, rawKind, id string) (string, error) {
+// agent_log entry. When an Embedder is wired and pgvector is present,
+// the body is embedded BEFORE the insert so the row lands with both
+// (cli.ts cmdMemory note parity); otherwise the vector stays NULL and
+// the background backfill fills it in later.
+func (s *Store) MemoryNote(ctx context.Context, e Embedder, agentID, companyID, body, about, rawKind, id string) (string, error) {
 	kind := NormalizeMemoryKind(rawKind)
 	if id == "" {
 		id = "mem-" + shortID()
@@ -116,13 +116,21 @@ func (s *Store) MemoryNote(ctx context.Context, agentID, companyID, body, about,
 		"pinned": false, "source": nil, "createdAt": time.Now().UTC().Format(time.RFC3339),
 	}
 	metaJSON, _ := json.Marshal(meta)
+	embedding, hasEmbedding := s.EmbedMemoryAtWrite(ctx, e, body)
 
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `
+	if hasEmbedding {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO agent_workspace (agent_id, path, body, meta, embedding, company_id, updated_at)
+			VALUES ($1, $2, $3, $4::jsonb, $5::vector, $6, NOW())`,
+			agentID, path, body, metaJSON, embedding, companyID); err != nil {
+			return "", err
+		}
+	} else if _, err := tx.Exec(ctx, `
 		INSERT INTO agent_workspace (agent_id, path, body, meta, company_id, updated_at)
 		VALUES ($1, $2, $3, $4::jsonb, $5, NOW())`,
 		agentID, path, body, metaJSON, companyID); err != nil {

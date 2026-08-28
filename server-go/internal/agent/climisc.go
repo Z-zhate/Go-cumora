@@ -90,7 +90,7 @@ func cliParticipants(ctx context.Context, env *CliEnv, args []string) (CliResult
 	if n == 0 {
 		return CliResult{Text: "(no participants)", ExitCode: 0, Ok: true}, nil
 	}
-	return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	return CliResult{Text: strings.TrimSuffix(b.String(), "\n"), ExitCode: 0, Ok: true}, nil
 }
 
 // cliConversations handles `conversations` / `groups` / `directs` — the
@@ -108,7 +108,11 @@ func cliConversations(ctx context.Context, env *CliEnv, args []string, kindFilte
 		return CliResult{Text: err.Error(), ExitCode: 1}, nil
 	}
 	defer rows.Close()
-	type crow struct{ id, kind, title string; members []string }
+	type crow struct {
+		id, kind, title string
+		members         []string
+		tag, pulledBy   string
+	}
 	var out []crow
 	for rows.Next() {
 		var r crow
@@ -121,10 +125,12 @@ func cliConversations(ctx context.Context, env *CliEnv, args []string, kindFilte
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s is in %d conversation(s):\n\n", env.AgentID, len(out))
+	b.WriteString("id                          kind     title                                       members\n")
+	b.WriteString("------------------------------------------------------------------------------------------------\n")
 	for _, r := range out {
 		fmt.Fprintf(&b, "%-28s %-8s %-42s %s\n", r.id, r.kind, truncate(r.title, 42), strings.Join(r.members, ","))
 	}
-	return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	return CliResult{Text: strings.TrimSuffix(b.String(), "\n"), ExitCode: 0, Ok: true}, nil
 }
 
 // cliMembers handles `members <conversation_id>`.
@@ -139,7 +145,7 @@ func cliMembers(ctx context.Context, env *CliEnv, args []string) (CliResult, err
 		return CliResult{Text: "unknown conversation: " + id, ExitCode: 1}, nil
 	}
 	rows, err := env.Store.Pool.Query(ctx, `
-		SELECT id, name, kind, role, status FROM participants WHERE id = ANY($1::text[])`, members)
+		SELECT id, name, kind, role, status, avatar_url FROM participants WHERE id = ANY($1::text[])`, members)
 	if err != nil {
 		return CliResult{Text: err.Error(), ExitCode: 1}, nil
 	}
@@ -148,18 +154,23 @@ func cliMembers(ctx context.Context, env *CliEnv, args []string) (CliResult, err
 	n := 0
 	for rows.Next() {
 		var pid, name, kind, status string
-		var role *string
-		if err := rows.Scan(&pid, &name, &kind, &role, &status); err == nil {
+		var role, avatar *string
+		if err := rows.Scan(&pid, &name, &kind, &role, &status, &avatar); err == nil {
 			r := ""
 			if role != nil {
 				r = " (" + *role + ")"
 			}
 			fmt.Fprintf(&b, "  · %-12s %-6s %-10s %s%s\n", pid, kind, status, name, r)
+			// Node surfaces the avatar URL on its own line when set so an
+			// agent can fetch the image (cli.ts cmdMembers parity).
+			if avatar != nil && *avatar != "" {
+				fmt.Fprintf(&b, "      ↳ avatar: %s\n", *avatar)
+			}
 			n++
 		}
 	}
 	header := fmt.Sprintf("%s has %d member(s):\n\n", id, n)
-	return CliResult{Text: header + b.String(), ExitCode: 0, Ok: true}, nil
+	return CliResult{Text: strings.TrimSuffix(header+b.String(), "\n"), ExitCode: 0, Ok: true}, nil
 }
 
 // cliMessages handles `messages <conversation_id> [--tail N]
@@ -183,7 +194,7 @@ func cliMessages(ctx context.Context, env *CliEnv, args []string) (CliResult, er
 	}
 	qargs = append(qargs, tail)
 	rows, err := env.Store.Pool.Query(ctx, `
-		SELECT m.id, m.author_id, m.kind, m.body, m.sequence, m.quoted_message_id
+		SELECT m.id, m.author_id, m.kind, m.body, m.sequence, m.created_at, m.quoted_message_id
 		  FROM messages m WHERE `+where+`
 		 ORDER BY m.sequence DESC LIMIT $`+fmt.Sprint(len(qargs)), qargs...)
 	if err != nil {
@@ -193,12 +204,13 @@ func cliMessages(ctx context.Context, env *CliEnv, args []string) (CliResult, er
 	type mrow struct {
 		id, author, kind, body string
 		seq                    int64
+		created                time.Time
 		quoted                 *string
 	}
 	var out []mrow
 	for rows.Next() {
 		var r mrow
-		if err := rows.Scan(&r.id, &r.author, &r.kind, &r.body, &r.seq, &r.quoted); err == nil {
+		if err := rows.Scan(&r.id, &r.author, &r.kind, &r.body, &r.seq, &r.created, &r.quoted); err == nil {
 			out = append(out, r)
 		}
 	}
@@ -225,12 +237,12 @@ func cliMessages(ctx context.Context, env *CliEnv, args []string) (CliResult, er
 			body = body[:280]
 		}
 		body = strings.ReplaceAll(body, "\n", " \\n ")
-		fmt.Fprintf(&b, "[%s] %-8s #%d  %s\n", m.id, m.author, m.seq, body)
+		fmt.Fprintf(&b, "  [%s] [%s] %-8s #%3d  %s\n", m.id, m.created.Format("15:04"), m.author, m.seq, body)
 		if m.quoted != nil && *m.quoted != "" {
 			fmt.Fprintf(&b, "    ↩ quoting [%s]\n", *m.quoted)
 		}
 	}
-	return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	return CliResult{Text: strings.TrimSuffix(b.String(), "\n"), ExitCode: 0, Ok: true}, nil
 }
 
 // cliThread handles `thread <convo_id> <root_msg_id> [--tail N]`.
@@ -410,7 +422,10 @@ func cliClimateRead(ctx context.Context, env *CliEnv, args []string) (CliResult,
 		n++
 	}
 	if n == 0 {
-		return CliResult{Text: "(no climate rows)", ExitCode: 0, Ok: true}, nil
+		if about != "" {
+			return CliResult{Text: fmt.Sprintf("(no climate noted for %s → %s)", env.AgentID, about), ExitCode: 0, Ok: true}, nil
+		}
+		return CliResult{Text: fmt.Sprintf("(no climate notes saved yet for %s)", env.AgentID), ExitCode: 0, Ok: true}, nil
 	}
 	return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
 }
@@ -500,26 +515,20 @@ func cliToolsLog(ctx context.Context, env *CliEnv, args []string) (CliResult, er
 // presence roster (cmdStatus parity).
 func cliStatusList(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	rows, err := env.Store.Pool.Query(ctx, `
-		SELECT id, name, status, kind FROM participants
-		 WHERE company_id=$1 AND departed_at IS NULL
-		 ORDER BY kind DESC, name ASC`, env.CompanyID)
+		SELECT id, name, status FROM participants
+		 WHERE company_id=$1 AND kind='agent' AND departed_at IS NULL ORDER BY name ASC`, env.CompanyID)
 	if err != nil {
 		return CliResult{Text: err.Error(), ExitCode: 1}, nil
 	}
 	defer rows.Close()
-	var b strings.Builder
-	n := 0
+	rowsOut := []string{}
 	for rows.Next() {
-		var id, name, status, kind string
-		if err := rows.Scan(&id, &name, &status, &kind); err == nil {
-			fmt.Fprintf(&b, "  %-16s %-6s %-10s %s\n", id, kind, status, name)
-			n++
+		var id, name, status string
+		if rows.Scan(&id, &name, &status) == nil {
+			rowsOut = append(rowsOut, fmt.Sprintf("%-8s (%-6s)  %s", name, id, status))
 		}
 	}
-	if n == 0 {
-		return CliResult{Text: "(no participants)", ExitCode: 0, Ok: true}, nil
-	}
-	return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+	return CliResult{Text: "agent              status\n-----------------------------\n" + strings.Join(rowsOut, "\n"), ExitCode: 0, Ok: true}, nil
 }
 
 // cliSearch handles `search <query>` — four-bucket workspace search via
@@ -825,7 +834,7 @@ func cliShip(ctx context.Context, env *CliEnv, args []string) (CliResult, error)
 		if featID == "" {
 			return CliResult{Text: "usage: ship show <feature_id>", ExitCode: 1}, nil
 		}
-			var title, status string
+		var title, status string
 		if err := env.Store.Pool.QueryRow(ctx,
 			`SELECT title, status FROM shipping_features WHERE id=$1 AND company_id=$2`, featID, env.CompanyID).Scan(&title, &status); err != nil {
 			return CliResult{Text: "unknown feature: " + featID, ExitCode: 1}, nil
@@ -855,18 +864,26 @@ func cliTasks(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 		}
 		defer rows.Close()
 		var b strings.Builder
-		n := 0
+		type taskRow struct{ id, title, status string }
+		var taskRows []taskRow
 		for rows.Next() {
 			var id, title, st string
-			if err := rows.Scan(&id, &title, &st); err == nil {
-				fmt.Fprintf(&b, "  [%s] %s  %s\n", st, id, title)
-				n++
+			if rows.Scan(&id, &title, &st) == nil {
+				taskRows = append(taskRows, taskRow{id, title, st})
 			}
 		}
-		if n == 0 {
-			return CliResult{Text: "(no tasks)", ExitCode: 0, Ok: true}, nil
+		if len(taskRows) == 0 {
+			return CliResult{Text: fmt.Sprintf("(no tasks for %s)", env.AgentID), ExitCode: 0, Ok: true}, nil
 		}
-		return CliResult{Text: b.String(), ExitCode: 0, Ok: true}, nil
+		fmt.Fprintf(&b, "%d task(s) for %s:\n\n", len(taskRows), env.AgentID)
+		for _, t := range taskRows {
+			id := t.id
+			if len(id) > 12 {
+				id = id[:12]
+			}
+			fmt.Fprintf(&b, "  [%-7s] %-13s %s\n", t.status, id, t.title)
+		}
+		return CliResult{Text: strings.TrimSuffix(b.String(), "\n"), ExitCode: 0, Ok: true}, nil
 	case "add":
 		title := strings.Join(args[1:], " ")
 		if title == "" {
@@ -878,7 +895,9 @@ func cliTasks(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 			id, env.AgentID, title[:min200(title)]); err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
-		return CliResult{Text: "added task " + id, ExitCode: 0, Ok: true}, nil
+		return cliWithSideEffect(CliResult{Text: "added task " + id, ExitCode: 0, Ok: true},
+			"task.created", "tasks add",
+			map[string]any{"taskId": id, "agentId": env.AgentID, "companyId": env.CompanyID, "title": title, "status": "open", "visibleToUser": true}), nil
 	case "done", "drop":
 		id := second(args)
 		if id == "" {
@@ -900,25 +919,52 @@ func cliTasks(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 	}
 }
 
-// cliTopWhoami handles top-level `whoami` — the identity card
-// (cmdWhoami parity; email whoami lives under `email whoami`).
+// cliTopWhoami handles top-level `whoami` using Node's human-readable card.
 func cliTopWhoami(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	var id, kind, name, status string
-	var role *string
-	var bio *string
-	err := env.Store.Pool.QueryRow(ctx, `
-		SELECT id, kind, name, COALESCE(role,''), status, COALESCE(bio,'')
-		  FROM participants WHERE id=$1 AND company_id=$2`, env.AgentID, env.CompanyID).Scan(
-		&id, &kind, &name, &role, &status, &bio)
+	var role, bio *string
+	var toolsRaw json.RawMessage
+	err := env.Store.Pool.QueryRow(ctx, `SELECT id, kind, name, role, status, bio, tools FROM participants WHERE id=$1`, env.AgentID).Scan(&id, &kind, &name, &role, &status, &bio, &toolsRaw)
 	if err != nil {
-		return CliResult{Text: "unknown agent " + env.AgentID, ExitCode: 1}, nil
+		return CliResult{Text: "unknown participant: " + env.AgentID, ExitCode: 1}, nil
 	}
-	out, _ := json.MarshalIndent(map[string]any{
-		"id": id, "kind": kind, "name": name,
-		"role": role, "status": status, "bio": bio,
-		"companyId": env.CompanyID,
-	}, "", "  ")
-	return CliResult{Text: string(out), ExitCode: 0, Ok: true}, nil
+	var tools []string
+	if len(toolsRaw) > 0 && string(toolsRaw) != "null" {
+		_ = json.Unmarshal(toolsRaw, &tools)
+	}
+	if hasFlag(args, "--json") {
+		b, _ := json.MarshalIndent(map[string]any{"id": id, "kind": kind, "name": name, "role": role, "status": status, "bio": bio, "tools": tools}, "", "  ")
+		return CliResult{Text: string(b), ExitCode: 0, Ok: true}, nil
+	}
+	rows, err := env.Store.Pool.Query(ctx, `SELECT id, title, kind FROM conversations WHERE members @> to_jsonb(ARRAY[$1::text]) ORDER BY updated_at DESC`, env.AgentID)
+	if err != nil {
+		return CliResult{Text: err.Error(), ExitCode: 1}, nil
+	}
+	defer rows.Close()
+	type convoRow struct{ id, title, kind string }
+	convos := []convoRow{}
+	for rows.Next() {
+		var c convoRow
+		if rows.Scan(&c.id, &c.title, &c.kind) == nil {
+			convos = append(convos, c)
+		}
+	}
+	lines := []string{"id:        " + id, "name:      " + name, "kind:      " + kind}
+	if role != nil && *role != "" {
+		lines = append(lines, "role:      "+*role)
+	}
+	lines = append(lines, "status:    "+status)
+	if bio != nil && *bio != "" {
+		lines = append(lines, "bio:       "+*bio)
+	}
+	if len(tools) > 0 {
+		lines = append(lines, "tools:     "+strings.Join(tools, ", "))
+	}
+	lines = append(lines, fmt.Sprintf("member of %d conversation(s):", len(convos)))
+	for _, c := range convos {
+		lines = append(lines, fmt.Sprintf("  · [%-7s] %-28s %s", c.kind, c.id, c.title))
+	}
+	return CliResult{Text: strings.Join(lines, "\n"), ExitCode: 0, Ok: true}, nil
 }
 
 // cliReact handles `react <message_id> <emoji>` — toggles a reaction via

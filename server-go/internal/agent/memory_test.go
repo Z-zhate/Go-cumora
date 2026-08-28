@@ -42,7 +42,7 @@ func TestMemoryNoteListPin(t *testing.T) {
 	agentID, companyID := seedMemoryFixture(t, s, ctx)
 
 	// Note write.
-	id1, err := s.MemoryNote(ctx, agentID, companyID, "prefers async updates", "prefers async", "preference", "")
+	id1, err := s.MemoryNote(ctx, nil, agentID, companyID, "prefers async updates", "prefers async", "preference", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestMemoryNoteListPin(t *testing.T) {
 		t.Fatalf("id shape: %q", id1)
 	}
 	// Second note, different kind.
-	id2, err := s.MemoryNote(ctx, agentID, companyID, "decided on go for the backend", "", "decision", "")
+	id2, err := s.MemoryNote(ctx, nil, agentID, companyID, "decided on go for the backend", "", "decision", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,4 +125,3 @@ func TestMemoryNoteListPin(t *testing.T) {
 		t.Fatalf("json: %v %v", err, parsed)
 	}
 }
-

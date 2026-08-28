@@ -18,6 +18,7 @@ type StoreAdapter struct {
 	// needs; the runtime Server.Redis may be the same instance.
 	Redis *infra.Redis
 }
+
 var _ Store = (*StoreAdapter)(nil)
 var _ CliRunner = (*StoreAdapter)(nil)
 var _ WorkOps = (*StoreAdapter)(nil)
@@ -53,8 +54,12 @@ func (a *StoreAdapter) LoadAgentInbox(ctx context.Context, agentID string) ([]In
 	out := make([]InboxWire, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, InboxWire{
-			ID: r.ID, ConversationID: r.ConversationID, AuthorID: r.AuthorID,
+			ID: r.ID, ConversationID: r.ConversationID, CompanyID: r.CompanyID,
+			ConversationTitle: r.ConversationTitle, ConversationKind: r.ConversationKind,
+			ConversationTopic: r.ConversationTopic, AuthorID: r.AuthorID, AuthorKind: r.AuthorKind,
 			AuthorName: r.AuthorName, Body: r.Body, Kind: r.Kind, Sequence: r.Sequence,
+			CreatedAt: r.CreatedAt, Attachment: r.Attachment, QuotedMessageID: r.QuotedMessageID,
+			Quoted: r.Quoted,
 		})
 	}
 	return out, nil
@@ -63,13 +68,20 @@ func (a *StoreAdapter) LoadAgentInbox(ctx context.Context, agentID string) ([]In
 func (a *StoreAdapter) CreateRun(ctx context.Context, agentID, convoID, companyID string) (string, error) {
 	return a.Store.CreateRun(ctx, agentID, convoID, companyID)
 }
-
 func (a *StoreAdapter) LoadPersona(ctx context.Context, agentID string) (*PersonaWire, error) {
 	p, err := a.Store.LoadPersona(ctx, agentID)
 	if err != nil || p == nil {
 		return nil, err
 	}
-	return &PersonaWire{ID: p.ID, CompanyID: p.CompanyID, Name: p.Name, Role: p.Role, Status: p.Status}, nil
+	role := ""
+	if p.Role != nil {
+		role = *p.Role
+	}
+	return &PersonaWire{ID: p.ID, CompanyID: p.CompanyID, Name: p.Name, Role: role, Style: p.Style, Model: p.Model, Status: p.Status}, nil
+}
+
+func (a *StoreAdapter) LoadAgenda(ctx context.Context, agentID, companyID string) (agent.AgentAgenda, error) {
+	return a.Store.LoadAgenda(ctx, agentID, companyID, time.Now())
 }
 
 func (a *StoreAdapter) ConversationCompanyID(ctx context.Context, convoID string) (string, error) {
@@ -80,16 +92,25 @@ func (a *StoreAdapter) IsConversationMember(ctx context.Context, convoID, agentI
 	return a.Store.IsConversationMember(ctx, convoID, agentID, companyID)
 }
 
-func (a *StoreAdapter) LoadAgentContext(ctx context.Context, convoIDs []string) ([]ContextWire, error) {
-	rows, err := a.Store.LoadAgentContext(ctx, convoIDs)
+func (a *StoreAdapter) LoadAgentContext(ctx context.Context, agentID string, convoIDs []string) ([]ContextWire, error) {
+	rows, err := a.Store.LoadAgentContextFlat(ctx, agentID, convoIDs)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ContextWire, 0, len(rows))
-	for _, c := range rows {
-		w := ContextWire{ConversationID: c.ConversationID, Messages: make([]MessageWire, 0, len(c.Messages))}
-		for _, m := range c.Messages {
-			w.Messages = append(w.Messages, MessageWire{ID: m.ID, Sequence: m.Sequence, AuthorID: m.AuthorID, Body: m.Body, Kind: m.Kind})
+	for _, r := range rows {
+		w := ContextWire{
+			ID: r.ID, ConversationID: r.ConversationID, CompanyID: r.CompanyID,
+			ConversationTitle: r.ConversationTitle, ConversationKind: r.ConversationKind,
+			ConversationTopic: r.ConversationTopic, AuthorID: r.AuthorID, AuthorKind: r.AuthorKind,
+			AuthorName: r.AuthorName, Body: r.Body, Kind: r.Kind, Sequence: r.Sequence,
+			CreatedAt: r.CreatedAt, Attachment: r.Attachment, QuotedMessageID: r.QuotedMessageID,
+			Quoted: r.Quoted, ProjectName: r.ProjectName, IsUnread: r.IsUnread, IsSelf: r.IsSelf,
+			HumanReactedAt: r.HumanReactedAt, HumanLastReadAt: r.HumanLastReadAt,
+		}
+		w.Reactions = make([]ContextReactionWire, 0, len(r.Reactions))
+		for _, reaction := range r.Reactions {
+			w.Reactions = append(w.Reactions, ContextReactionWire{Emoji: reaction.Emoji, Users: reaction.Users})
 		}
 		out = append(out, w)
 	}
@@ -131,7 +152,7 @@ func (a *StoreAdapter) LoadAgentMemory(ctx context.Context, agentID, queryText s
 		if about == nil {
 			about = new(string)
 		}
-		out = append(out, MemoryWire{ID: m.ID, About: *about, Kind: m.Kind, Body: m.Body, CreatedAt: m.CreatedAt})
+		out = append(out, MemoryWire{ID: m.ID, About: *about, Kind: m.Kind, Body: m.Body, Pinned: m.Pinned, CreatedAt: m.CreatedAt})
 	}
 	return out, nil
 }
@@ -189,6 +210,10 @@ func (a *StoreAdapter) AgentStatuses(ctx context.Context, companyID string) ([]S
 	return out, nil
 }
 
+func (a *StoreAdapter) BuildTeamRosterText(ctx context.Context, companyID, selfID string) (string, error) {
+	return a.Store.BuildTeamRosterText(ctx, companyID, selfID)
+}
+
 // RunCli executes one cumora subcommand through the unified CLI
 // dispatcher (climain.go). The full cli.ts protocol remains a
 // documented P0 gap; every dispatched command is a faithful port.
@@ -209,7 +234,18 @@ func (a *StoreAdapter) RunCli(ctx context.Context, agentID string, argv []string
 	if err != nil {
 		return CliResult{}, err
 	}
-	return CliResult{Text: res.Text, ExitCode: res.ExitCode, Ok: res.Ok}, nil
+	return CliResult{Text: res.Text, ExitCode: res.ExitCode, Ok: res.Ok, SideEffects: convertSideEffects(res.SideEffects)}, nil
+}
+
+func convertSideEffects(in []agent.CliSideEffect) []map[string]any {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(in))
+	for _, effect := range in {
+		out = append(out, map[string]any(effect))
+	}
+	return out
 }
 
 func (a *StoreAdapter) ClaimWork(ctx context.Context, scopeKey, agentID, taskType, subject string, ttl time.Duration) (WorkClaimResult, error) {

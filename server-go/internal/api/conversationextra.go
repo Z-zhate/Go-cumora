@@ -258,7 +258,6 @@ func (s *ConversationStore) SetProject(ctx context.Context, redis agent.RedisAcc
 	return projectID, nil
 }
 
-
 // membershipPublisher is wired by the API server at boot so
 // postMembershipSystemMsg can fan out message.new without dragging the
 // Redis dependency into every store method.

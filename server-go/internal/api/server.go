@@ -44,9 +44,15 @@ type Server struct {
 	EmailDomain      string
 	Redis            agent.RedisAccess
 	RuntimeJWTSecret string
+	// Convene speech-loop collaborators (convene.ts parity). Nil →
+	// POST /conversations/:id/convene starts the session row only.
+	ConveneModel  agent.ConveneModel
+	ConveneLedger *agent.Ledger
+	ConveneDeps   *agent.ConveneDeps
+	PushSender    PushSender
+	WakeSink      agent.WakeSink
 }
 
-// Handler builds the mux.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/livez", s.handleLivez)
@@ -72,9 +78,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/computers/pair", s.handleComputerPair)
 	mux.HandleFunc("/computers/heartbeat", s.handleComputerHeartbeat)
 	mux.HandleFunc("/computers/me/agents", s.handleComputerAgents)
-	mux.HandleFunc("/computers/", s.withAuth(s.handleComputerItem))
+	mux.HandleFunc("/computers/", s.handleComputerItem)
 	mux.HandleFunc("/agents/autonomy", s.withAuth(s.handleAgentsAutonomy))
 	mux.HandleFunc("/agents/", s.handleAgentsMux)
+	mux.HandleFunc("/agents", s.withAuth(s.handleAgentsCreate))
 	mux.HandleFunc("/participants", s.withAuth(s.handleParticipants))
 	mux.HandleFunc("/documents", s.withAuth(s.handleDocuments))
 	mux.HandleFunc("/documents/", s.withAuth(s.handleDocumentItem))
@@ -83,8 +90,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/boards/", s.withAuth(s.handleBoardItem))
 	mux.HandleFunc("/calendar/events", s.withAuth(s.handleCalendarEvents))
 	mux.HandleFunc("/calendar/events/", s.withAuth(s.handleCalendarEventItem))
-	mux.HandleFunc("/polls", s.withAuth(s.handlePolls))
-	mux.HandleFunc("/polls/", s.withAuth(s.handlePolls))
+	mux.HandleFunc("/polls", s.handlePollsRoute)
+	mux.HandleFunc("/polls/", s.handlePollsRoute)
 	mux.HandleFunc("/cards/", s.withAuth(s.handleCardGlobal))
 	mux.HandleFunc("/email/send", s.withAuth(s.handleEmailSend))
 	mux.HandleFunc("/email/", s.withAuth(s.handleEmailHTML))
@@ -93,16 +100,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/devtools/agent-workspace/file", s.withAuth(s.handleDevtoolsWorkspaceFile))
 	mux.HandleFunc("/peek/agent-chats", s.withAuth(s.handlePeekAgentChats))
 	mux.HandleFunc("/peek/agent-chats/", s.withAuth(s.handlePeekAgentChats))
-	mux.HandleFunc("/shipping/", s.withAuth(s.handleShipping))
+	mux.HandleFunc("/shipping/", s.handleShipping)
 	mux.HandleFunc("/convene/", s.withAuth(s.handleConveneTranscript))
-	mux.HandleFunc("/agents", s.withAuth(s.handleAgentsCreate))
 	mux.HandleFunc("/agents/observability/runs", s.withAuth(s.handleAgentObservability))
 	mux.HandleFunc("/agents/observability/runs/", s.withAuth(s.handleAgentObservability))
 	mux.HandleFunc("/agents/observability/triage", s.withAuth(s.handleAgentObservability))
 	mux.HandleFunc("/agents/observability/llm-spend", s.withAuth(s.handleAgentObservability))
 	mux.HandleFunc("/invitations/", s.handlePublicInvitation)
 	mux.HandleFunc("/search", s.withAuth(s.handleSearch))
-	mux.HandleFunc("/uploads/capabilities", s.withAuth(s.handleUploadCapabilities))
+	mux.HandleFunc("/uploads/capabilities", s.handleUploadCapabilities)
 	mux.HandleFunc("/uploads/presign", s.withAuth(s.handleUploadPresign))
 	mux.HandleFunc("/uploads/refresh-url", s.withAuth(s.handleUploadRefreshURL))
 	mux.HandleFunc("/uploads", s.withAuth(s.handleUpload))
@@ -110,12 +116,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/push/register", s.withAuth(s.handlePush))
 	mux.HandleFunc("/push/unregister", s.withAuth(s.handlePush))
 	mux.HandleFunc("/ws", s.handleWS)
-	mux.HandleFunc("/messages/", s.withAuth(s.handleMessageItem))
+	mux.HandleFunc("/messages/", s.handleMessageRoute)
 	mux.HandleFunc("/email/reply/", s.withAuth(s.handleEmailReply))
 	mux.HandleFunc("/conversations/", s.withAuth(s.handleConversation))
 	mux.HandleFunc("/conversations", s.withAuth(s.handleConversations))
 	mux.HandleFunc("/webhooks/email/inbound", s.handleInboundEmail)
-	return mux
+	// Node mounts all human REST under /api. Keep the legacy unprefixed
+	// Go paths and expose an exact compatibility alias for cutover.
+	compat := http.StripPrefix("/api", mux)
+	root := http.NewServeMux()
+	root.Handle("/api/", compat)
+	root.Handle("/", mux)
+	return root
 }
 
 // withAuth resolves the session token and injects the user id.
@@ -135,6 +147,24 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func (s *Server) handlePollsRoute(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	s.withAuth(s.handlePolls)(w, r)
+}
+
+func (s *Server) handleMessageRoute(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/messages/")
+	parts := strings.Split(rest, "/")
+	if !(len(parts) == 2 && parts[0] != "" && parts[1] == "reactions" && r.Method == http.MethodPost) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	s.withAuth(s.handleMessageItem)(w, r)
+}
+
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userKey).(string)
 	u, err := s.Auth.GetUser(r.Context(), userID)
@@ -142,7 +172,12 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "user not found")
 		return
 	}
-	writeJSON(w, 200, u)
+	name := ""
+	if u.Name != nil {
+		name = *u.Name
+	}
+	// Node /api/me deliberately exposes only the public identity shape.
+	writeJSON(w, 200, map[string]any{"id": u.ID, "name": name, "kind": "human"})
 }
 
 // handleDocuments is GET (list) + POST (create).
@@ -428,6 +463,10 @@ func (s *Server) handleBoardItem(w http.ResponseWriter, r *http.Request) {
 
 // handleColumns routes /boards/:id/columns and /columns/:cid.
 func (s *Server) handleColumns(w http.ResponseWriter, r *http.Request, companyID, userID, boardID, tail string) {
+	if _, err := s.Boards.Get(r.Context(), companyID, boardID); err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
 	tail = strings.TrimPrefix(tail, "/")
 	if tail == "" && r.Method == http.MethodPost {
 		var body struct {
@@ -493,7 +532,12 @@ func (s *Server) handleColumns(w http.ResponseWriter, r *http.Request, companyID
 
 // handleCards routes the card subtree (create/update/delete/comments).
 func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, userID, boardID, tail string) {
-	// tail is "" | "/:cid" | "/:cid/comments" | "/:cid/comments/:mid"
+	// Child mutations must resolve board access before decoding the body,
+	// matching Node requireBoardAccess ordering.
+	if _, err := s.Boards.Get(r.Context(), companyID, boardID); err != nil {
+		writeErr(w, 404, "not found")
+		return
+	}
 	tail = strings.TrimPrefix(tail, "/")
 	var cardID, rest string
 	if tail != "" {
@@ -524,6 +568,11 @@ func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, 
 			}
 			return
 		}
+		mentions := append([]string{}, card.Mentions...)
+		if body.AssigneeID != nil {
+			mentions = append(mentions, *body.AssigneeID)
+		}
+		go s.wakeMentionedAgents(context.WithoutCancel(r.Context()), companyID, userID, mentions)
 		writeJSON(w, 200, card)
 
 	case cardID != "" && rest == "" && r.Method == http.MethodPatch:
@@ -533,7 +582,6 @@ func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, 
 			return
 		}
 		patch := CardPatch{}
-		assigneePresent := false
 		for k, v := range raw {
 			switch k {
 			case "title":
@@ -557,7 +605,6 @@ func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, 
 					patch.ColumnID = &c
 				}
 			case "assigneeId":
-				assigneePresent = true
 				var a *string
 				if json.Unmarshal(v, &a) == nil && a != nil {
 					patch.AssigneeID = a
@@ -567,7 +614,6 @@ func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, 
 				}
 			}
 		}
-		_ = assigneePresent
 		out, err := s.Boards.UpdateCard(r.Context(), companyID, userID, boardID, cardID, patch)
 		if err != nil {
 			if err == ErrBoardNotFound || err == ErrColumnNotFound {
@@ -577,6 +623,14 @@ func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, 
 			}
 			return
 		}
+		var mentions []string
+		if rawMentions, ok := out["mentions"].([]string); ok {
+			mentions = rawMentions
+		}
+		if patch.AssigneeID != nil && *patch.AssigneeID != "" {
+			mentions = append(mentions, *patch.AssigneeID)
+		}
+		go s.wakeMentionedAgents(context.WithoutCancel(r.Context()), companyID, userID, mentions)
 		writeJSON(w, 200, out)
 
 	case cardID != "" && rest == "" && r.Method == http.MethodDelete:
@@ -607,8 +661,8 @@ func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, 
 			writeErr(w, 400, err.Error())
 			return
 		}
+		go s.wakeMentionedAgents(context.WithoutCancel(r.Context()), companyID, userID, c.Mentions)
 		writeJSON(w, 200, c)
-
 	case cardID != "" && strings.HasPrefix(rest, "comments/") && r.Method == http.MethodDelete:
 		mid := strings.TrimPrefix(rest, "comments/")
 		if err := s.Boards.DeleteComment(r.Context(), companyID, userID, boardID, cardID, mid); err != nil {
@@ -616,7 +670,6 @@ func (s *Server) handleCards(w http.ResponseWriter, r *http.Request, companyID, 
 			return
 		}
 		writeJSON(w, 200, map[string]any{"ok": true})
-
 	default:
 		writeErr(w, 404, "not found")
 	}
@@ -843,6 +896,12 @@ func (s *Server) handleMarkRead(w http.ResponseWriter, r *http.Request, convoID 
 
 // handleMessageItem routes POST /messages/:id/reactions (toggle).
 func (s *Server) handleMessageItem(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/messages/")
+	parts := strings.Split(rest, "/")
+	if !(len(parts) == 2 && parts[0] != "" && parts[1] == "reactions" && r.Method == http.MethodPost) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
 	userID := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
 	if companyID == "" {
@@ -857,29 +916,23 @@ func (s *Server) handleMessageItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "reactions not configured")
 		return
 	}
-	rest := strings.TrimPrefix(r.URL.Path, "/messages/")
-	parts := strings.Split(rest, "/")
-	if len(parts) == 2 && parts[1] == "reactions" && r.Method == http.MethodPost {
-		var body struct {
-			Emoji string `json:"emoji"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeErr(w, 400, "invalid body")
-			return
-		}
-		agg, _, err := s.Reactions.Toggle(r.Context(), companyID, userID, parts[0], body.Emoji)
-		if err != nil {
-			if err.Error() == "emoji required" {
-				writeErr(w, 400, err.Error())
-			} else {
-				writeErr(w, 404, err.Error())
-			}
-			return
-		}
-		writeJSON(w, 200, map[string]any{"reactions": agg})
+	var body struct {
+		Emoji string `json:"emoji"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, 400, "invalid body")
 		return
 	}
-	writeErr(w, 404, "not found")
+	agg, _, err := s.Reactions.Toggle(r.Context(), companyID, userID, parts[0], body.Emoji)
+	if err != nil {
+		if err.Error() == "emoji required" {
+			writeErr(w, 400, err.Error())
+		} else {
+			writeErr(w, 404, err.Error())
+		}
+		return
+	}
+	writeJSON(w, 200, map[string]any{"reactions": agg})
 }
 
 // handleParticipants is GET /participants — the roster with lease sweep.
@@ -988,13 +1041,15 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 	}
 	// GET /conversations/:id/messages/:rootId/replies — the thread under
 	// one root message (router.ts:3959).
-	if len(parts) == 4 && parts[1] == "messages" && strings.HasSuffix(parts[3], "/replies") && r.Method == http.MethodGet {
-		rootID := strings.TrimSuffix(parts[3], "/replies")
+	if len(parts) == 4 && parts[1] == "messages" && parts[3] == "replies" && r.Method == http.MethodGet {
+		rootID := parts[2]
 		s.handleMessageReplies(w, r, parts[0], rootID)
 		return
 	}
+	// Unmatched conversation sub-paths have no Express route on the Node
+	// side (only POST-only helpers + /messages exist) → Express text 404.
 	if len(parts) < 2 || parts[1] != "messages" {
-		writeErr(w, 404, "not found")
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 	convoID := parts[0]
@@ -1017,33 +1072,34 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, err.Error())
 		return
 	}
-
 	var req struct {
-		Body string `json:"body"`
+		Body            string         `json:"body"`
+		Attachment      map[string]any `json:"attachment"`
+		QuotedMessageID string         `json:"quotedMessageId"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	body := strings.TrimSpace(req.Body)
-	if body == "" {
+	if body == "" && req.Attachment == nil {
 		writeErr(w, 400, "empty message")
 		return
 	}
 
-	// Conversation existence + membership (opaque 404 posture).
-	kind, err := s.Agent.ConversationKind(r.Context(), convoID)
-	if err != nil {
+	// Conversation existence and membership are both opaque 404s, matching
+	// Node's requireConversationMember gate; tenant membership alone is not
+	// sufficient to post into a private conversation.
+	if _, err := s.Agent.ConversationKind(r.Context(), convoID); err != nil {
 		writeErr(w, 404, "conversation not found")
 		return
 	}
-	members, err := s.Agent.MemberCount(r.Context(), convoID)
-	if err != nil || members == 0 {
+	inConversation, err := s.Agent.IsConversationMember(r.Context(), convoID, userID, companyID)
+	if err != nil || !inConversation {
 		writeErr(w, 404, "conversation not found")
 		return
 	}
-	_ = kind
 
-	// Send: humans don't get the agent dedup gates (the reply gates are
-	// agent CLI semantics), but share the atomic sequence + publish.
-	seq, err := s.Agent.SendMessage(r.Context(), convoID, userID, body)
+	// Humans share the atomic sequence writer; attachment/quote are
+	// persisted exactly as received after the same-conversation guard.
+	messageID, seq, err := s.Agent.SendMessageWithQuoteID(r.Context(), convoID, userID, body, req.QuotedMessageID, req.Attachment)
 	if err != nil {
 		var dup agent.ErrVerbatimDuplicate
 		if errors.As(err, &dup) {
@@ -1053,22 +1109,17 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	// CH_MESSAGE_NEW publish (the scheduler consumes it).
 	ev, _ := json.Marshal(map[string]any{
 		"type": "message.new", "conversationId": convoID, "companyId": companyID,
-		"message": map[string]any{
-			"id": "m-" + shortID(), "conversationId": convoID, "authorId": userID,
-			"kind": "text", "body": body, "sequence": seq,
-			"at": time.Now().UTC().Format(time.RFC3339),
-		},
+		"message": map[string]any{"id": messageID, "conversationId": convoID, "authorId": userID, "kind": "text", "body": body, "sequence": seq, "at": time.Now().UTC().Format(time.RFC3339), "attachment": req.Attachment, "quotedMessageId": req.QuotedMessageID},
 	})
 	if s.Redis != nil {
 		_ = s.Redis.Publish(r.Context(), "cumora:msg.new", string(ev))
 	}
-	writeJSON(w, 201, map[string]any{"id": "m-" + shortID(), "sequence": seq})
+	go s.notifyMessagePush(context.WithoutCancel(r.Context()), convoID, companyID, userID, userID, body, messageID)
+	writeJSON(w, 202, map[string]any{"id": messageID, "sequence": seq})
 }
 
-// handleMessages is the GET history page (membership-gated, paginated).
 func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request, convoID string) {
 	userID := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
@@ -1151,7 +1202,6 @@ func shortID() string {
 	return hex.EncodeToString(b[:])
 }
 
-
 // handleMessageReplies serves GET /conversations/:id/messages/:rootId/replies
 // (same membership bar as the parent /messages handler — replies live in
 // the same thread).
@@ -1201,4 +1251,40 @@ func (s *Server) handleMessageReplies(w http.ResponseWriter, r *http.Request, co
 		return
 	}
 	writeJSON(w, 200, rows)
+}
+
+// wakeMentionedAgents mirrors Node's best-effort board mention wake. Human
+// mentions remain visible through the board event; only active agent
+// participants are sent a manual wake, and the actor is excluded.
+func (s *Server) wakeMentionedAgents(ctx context.Context, companyID, actorID string, mentions []string) {
+	if s.WakeSink == nil || len(mentions) == 0 || s.Agent == nil {
+		return
+	}
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(mentions))
+	for _, id := range mentions {
+		id = strings.TrimSpace(id)
+		if id == "" || id == actorID || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	rows, err := s.Agent.Pool.Query(ctx, `
+		SELECT id FROM participants
+		 WHERE company_id=$1 AND kind='agent' AND departed_at IS NULL
+		   AND id = ANY($2::text[])`, companyID, ids)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			_ = s.WakeSink.Wake(ctx, id, "manual", "", nil, "")
+		}
+	}
 }

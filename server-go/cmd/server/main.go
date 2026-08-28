@@ -6,14 +6,16 @@
 package main
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -38,7 +40,9 @@ func main() {
 	flag.StringVar(&redisURL, "redis", envOr("REDIS_URL", "redis://:redis6379@192.168.10.241:6379/0"), "redis URL")
 	flag.StringVar(&runtimeSecret, "runtime-secret", os.Getenv("RUNTIME_JWT_SECRET"), "agent runtime JWT secret")
 	flag.Parse()
-
+	if runtimeSecret == "" {
+		runtimeSecret = "dev-agent-runtime-secret-do-not-use-in-prod"
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -54,9 +58,15 @@ func main() {
 	rdb := infra.New(ropts)
 	defer rdb.Close()
 
+	// Process alerting (alerting.ts parity): shared-window deduper on the
+	// bus Redis + webhook sink from env; then wire the model-policy
+	// violation hook (model-policy.ts:59 parity).
+	agent.WireAlerts(rdb)
+	agent.SetViolationsAlerter()
+
 	// Workers (context-driven, graceful shutdown).
 	go workers.StartLlmRollupRefresher(ctx, pool, 5*time.Minute)
-	go workers.StartEmailRetry(ctx, pool, &agent.MockEmailSender{}, 60*time.Second)
+	go workers.StartEmailRetry(ctx, pool, agent.EmailSenderFromEnv(), 60*time.Second)
 	go workers.StartPollExpiry(ctx, pool, 2*time.Minute)
 	go workers.StartDbGC(ctx, pool, 10*time.Minute)
 	go workers.StartEmailGC(ctx, pool, 30*time.Minute)
@@ -66,13 +76,109 @@ func main() {
 	// active events every minute, fires agent_task prompts into the
 	// target conversation, and stamps the dispatch history.
 	go workers.StartCalendarDispatcher(ctx, pool, rdb, time.Minute)
+	if os.Getenv("ENABLE_AGENT_POD_GC") != "false" {
+		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{})
+		go computer.StartPodGCLoop(ctx, kubectl, time.Minute)
+	}
+	if os.Getenv("ENABLE_CLUSTER_MONITOR") != "false" {
+		kubectlContext := os.Getenv("CUMORA_KUBECTL_CONTEXT")
+		if kubectlContext == "" && os.Getenv("NODE_ENV") != "production" {
+			kubectlContext = "orbstack"
+		}
+		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CUMORA_AGENT_NAMESPACE", "default")})
+		go computer.StartClusterFuseMonitor(ctx, kubectl, envDurationMS("CLUSTER_MONITOR_INTERVAL_MS", time.Minute), func(reason string) { log.Printf("[fuse-monitor] sustained pressure: %s", reason) })
+	}
+	if os.Getenv("ENABLE_CHROME_PVC_GC") != "false" {
+		kubectlContext := os.Getenv("CUMORA_KUBECTL_CONTEXT")
+		if kubectlContext == "" && os.Getenv("NODE_ENV") != "production" {
+			kubectlContext = "orbstack"
+		}
+		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CUMORA_AGENT_NAMESPACE", "default")})
+		interval, idle := time.Hour, 30*24*time.Hour
+		if raw := os.Getenv("CHROME_PVC_GC_INTERVAL_MS"); raw != "" {
+			if n, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && n > 0 {
+				interval = time.Duration(n) * time.Millisecond
+			}
+		}
+		if raw := os.Getenv("CHROME_PVC_GC_IDLE_DAYS"); raw != "" {
+			if n, parseErr := strconv.Atoi(raw); parseErr == nil && n > 0 {
+				idle = time.Duration(n) * 24 * time.Hour
+			}
+		}
+		go computer.StartChromePVCGCLoop(ctx, pool, kubectl, interval, idle)
+	}
 
-	// Agent schedulers (index.ts boot parity): wake bus sink + idle
-	// heartbeat + background scanner. STEER_ENABLED gates the steer
-	// branch of the sink (incident kill-switch, no redeploy needed).
+	// Managed agent pods mirror Node: an unsubscribed wake persists in Redis,
+	// ensures the per-agent PVC and Pod, then republishes the wake.
 	sink := &agent.WakeBusSink{Redis: rdb, SteerEnabled: envOr("STEER_ENABLED", "true") == "true"}
-	go agent.StartIdleScheduler(ctx, pool, rdb, sink, time.Minute)
-	go agent.StartScanner(ctx, pool, rdb, sink, 8*time.Minute)
+	sink.HostResolver = func(ctx context.Context, agentID string) (agent.AgentHostInfo, error) {
+		var info agent.AgentHostInfo
+		err := pool.QueryRow(ctx, `
+			SELECT COALESCE(c.kind, ''), p.company_id,
+			       COALESCE(owner_user.tier, owner_member.tier, 'free')
+			  FROM participants p
+			  LEFT JOIN computers c ON c.id=p.computer_id
+			  JOIN companies co ON co.id=p.company_id
+			  LEFT JOIN users owner_user ON owner_user.id=co.owner_user_id
+			  LEFT JOIN LATERAL (
+				SELECT u.tier FROM company_members cm JOIN users u ON u.id=cm.user_id
+				 WHERE cm.company_id=co.id AND cm.role='owner'
+				 ORDER BY cm.joined_at ASC LIMIT 1
+			  ) owner_member ON TRUE
+			 WHERE p.id=$1 AND p.kind='agent' LIMIT 1`, agentID).
+			Scan(&info.Kind, &info.CompanyID, &info.Tier)
+		return info, err
+	}
+	if os.Getenv("ENABLE_AGENT_PODS") != "false" {
+		kubectlContext := os.Getenv("CUMORA_KUBECTL_CONTEXT")
+		if kubectlContext == "" && os.Getenv("NODE_ENV") != "production" {
+			kubectlContext = "orbstack"
+		}
+		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CUMORA_AGENT_NAMESPACE", "default")})
+		podOrch := computer.NewOrchestrator(kubectl, 8, 30*time.Second)
+		podOrch.BeforeApply = func(ctx context.Context, agentID string) error {
+			if os.Getenv("CUMORA_CHROME_PROFILE_PVC") == "false" {
+				return nil
+			}
+			if err := kubectl.Apply(ctx, computer.ChromeProfilePVCManifest(agentID, envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"), os.Getenv("CUMORA_CHROME_PVC_STORAGECLASS"))); err != nil {
+				log.Printf("[orchestrator] chrome PVC apply failed for %s: %v", agentID, err)
+			}
+			return nil
+		}
+		sink.Ensurer = podOrch
+		sink.CompanyResolver = func(ctx context.Context, agentID string) (string, error) {
+			var companyID string
+			err := pool.QueryRow(ctx, `SELECT company_id FROM participants WHERE id=$1 AND kind='agent'`, agentID).Scan(&companyID)
+			return companyID, err
+		}
+		template := os.Getenv("AGENT_POD_MANIFEST")
+		sink.EnsurePodManifest = func(agentID, companyID string) []byte {
+			if template != "" {
+				return []byte(strings.NewReplacer("${AGENT_ID}", agentID, "${COMPANY_ID}", companyID).Replace(template))
+			}
+			token, err := iruntime.SignAgentToken(runtimeSecret, agentID, companyID, 24*time.Hour)
+			if err != nil {
+				return nil
+			}
+			openaiKey, openaiBase := os.Getenv("OPENAI_API_KEY"), ""
+			if agent.Sub2apiConfigured() {
+				var userKey *string
+				if err := pool.QueryRow(context.Background(), `SELECT u.sub2api_api_key FROM companies c JOIN users u ON u.id=c.owner_user_id WHERE c.id=$1`, companyID).Scan(&userKey); err == nil && userKey != nil && *userKey != "" {
+					openaiKey, openaiBase = *userKey, agent.Sub2apiOpenAIBaseURL()
+				}
+			}
+			return computer.AgentPodManifest(computer.PodManifestOptions{AgentID: agentID, RuntimeToken: token, Image: envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"), RuntimeURL: envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"), OpenAIKey: openaiKey, OpenAIBaseURL: openaiBase, IdleMS: 3 * 60 * 1000, NoWorkMS: 90 * 1000, UsePVC: os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi")})
+		}
+		defer podOrch.Close()
+	}
+	if os.Getenv("ENABLE_IDLE") != "false" {
+		if interval := envDurationMS("IDLE_INTERVAL_MS", 15*time.Minute); interval > 0 {
+			go agent.StartIdleScheduler(ctx, pool, rdb, sink, interval)
+		}
+	}
+	if os.Getenv("ENABLE_SCANNER") != "false" {
+		go agent.StartScanner(ctx, pool, rdb, sink, envDurationMS("SCANNER_INTERVAL_MS", 90*time.Second))
+	}
 	store := &agent.Store{Pool: pool}
 	ledger := &agent.Ledger{Pool: pool}
 	presStore := &presence.Store{Pool: pool, Redis: rdb}
@@ -83,30 +189,68 @@ func main() {
 		log.Printf("[boot] demoted %d stale human presence rows", n)
 	}
 
+	// Create the shared Responses model once. Runtime agenda triage and
+	// convene use the same provider/model policy as the main turn path.
+	var (
+		agendaModel  agent.TurnModel
+		conveneModel agent.ConveneModel
+	)
+	supportModelName := os.Getenv("OPENAI_MODEL_SUPPORT")
+	if supportModelName == "" {
+		supportModelName = "gpt-5.4-mini"
+	}
+	if model, modelErr := agent.NewEinoTurnModel(ctx, os.Getenv("OPENAI_API_KEY"), os.Getenv("OPENAI_BASE_URL"), supportModelName, 60*time.Second); modelErr == nil {
+		agendaModel = model
+		conveneModel = agent.TurnConveneAdapter{Model: model}
+	}
+
 	// Agent runtime /runtime sub-server (BYOA + pods).
 	rtsrv := &iruntime.Server{
-		Secret: runtimeSecret,
-		Store:  &iruntime.StoreAdapter{Store: store, Redis: rdb},
-		Ledger: &iruntime.LedgerAdapter{Ledger: ledger},
-		CLI:    &iruntime.StoreAdapter{Store: store, Redis: rdb},
-		Work:   &iruntime.StoreAdapter{Store: store, Redis: rdb},
-		Triage: &iruntime.StoreAdapter{Store: store},
-		Redis:  rdb,
+		Secret:      runtimeSecret,
+		Store:       &iruntime.StoreAdapter{Store: store, Redis: rdb},
+		Ledger:      &iruntime.LedgerAdapter{Ledger: ledger},
+		CLI:         &iruntime.StoreAdapter{Store: store, Redis: rdb},
+		Work:        &iruntime.StoreAdapter{Store: store, Redis: rdb},
+		Triage:      &iruntime.StoreAdapter{Store: store},
+		AgendaModel: agendaModel,
+		Redis:       rdb,
 	}
 	runtimeMux := rtsrv.Handler()
 
-	// Main REST + WS server.
+	// Main REST + WS server. Every domain store is wired here; leaving one
+	// nil makes the corresponding handler return 500 "not configured".
 	compReg := &computer.Registry{Store: store, Redis: rdb}
 	srv := &api.Server{
 		Auth:             &api.Store{Pool: pool},
 		Agent:            store,
+		Convos:           &api.ConversationStore{Pool: pool},
+		Messages:         &api.MessageStore{Pool: pool},
+		Participants:     &api.ParticipantStore{Pool: pool},
+		Documents:        &api.DocumentStore{Pool: pool},
+		Boards:           &api.BoardStore{Pool: pool, Redis: rdb},
+		Calendar:         &api.CalendarStore{Pool: pool, Redis: rdb},
+		Reactions:        &api.ReactionStore{Pool: pool, Redis: rdb},
 		Presence:         presStore,
 		PresenceTracker:  presTracker,
 		Computers:        compReg,
 		DocRooms:         document.NewManager(pool),
 		Redis:            rdb,
 		RuntimeJWTSecret: runtimeSecret,
+		ConveneLedger:    ledger,
+		PushSender:       api.NewPushSender(),
+		WakeSink:         sink,
 	}
+	srv.ConveneModel = conveneModel
+	go srv.StartShippingMaintenance(ctx, 5*time.Minute)
+	// Message scheduler (Node index.ts scheduler boot parity): consumes
+	// msg.new, claims once across replicas, and fans out agent wakes.
+	sch := &agent.Scheduler{Redis: rdb, Store: store, Sink: sink, FanoutConcurrency: 8, Ready: make(chan struct{})}
+	go sch.StartWakeRetryWorker(ctx, 5*time.Second)
+	go func() {
+		if err := sch.Run(ctx); err != nil {
+			log.Printf("[scheduler] stopped: %v", err)
+		}
+	}()
 	// Membership system-message publisher (agents/membership.ts parity):
 	// join/leave audit rows fan out on the wake bus so the scheduler
 	// wakes members at message-creation time.
@@ -146,6 +290,15 @@ func main() {
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
+	}
+	return fallback
+}
+
+func envDurationMS(key string, fallback time.Duration) time.Duration {
+	if raw := os.Getenv(key); raw != "" {
+		if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
+			return time.Duration(n) * time.Millisecond
+		}
 	}
 	return fallback
 }

@@ -48,7 +48,7 @@ func (s *DocumentStore) List(ctx context.Context, companyID string) ([]DocumentP
 		return nil, err
 	}
 	defer rows.Close()
-	var out []DocumentPayload
+	out := make([]DocumentPayload, 0)
 	for rows.Next() {
 		var p DocumentPayload
 		var createdAt, updatedAt time.Time

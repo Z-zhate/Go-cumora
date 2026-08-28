@@ -18,17 +18,17 @@ type PersonaRow struct {
 	CompanyID string  `json:"companyId"`
 	Name      string  `json:"name"`
 	Role      *string `json:"role"`
+	Style     string  `json:"style"`
+	Model     *string `json:"model"`
 	Status    string  `json:"status"`
 }
 
-// LoadPersona returns the participant row for an active agent (nil when
-// the id isn't an agent or doesn't exist).
 func (s *Store) LoadPersona(ctx context.Context, agentID string) (*PersonaRow, error) {
 	var p PersonaRow
 	err := s.Pool.QueryRow(ctx, `
-		SELECT id, company_id, name, role, status FROM participants
-		 WHERE id = $1 AND kind = 'agent' AND departed_at IS NULL`,
-		agentID).Scan(&p.ID, &p.CompanyID, &p.Name, &p.Role, &p.Status)
+		SELECT id, company_id, name, role, COALESCE(system_prompt,''), model, status
+		  FROM participants WHERE id = $1 AND kind = 'agent' AND departed_at IS NULL`,
+		agentID).Scan(&p.ID, &p.CompanyID, &p.Name, &p.Role, &p.Style, &p.Model, &p.Status)
 	if err != nil {
 		if err.Error() == "no rows in result set" {
 			return nil, nil
@@ -73,7 +73,7 @@ func (s *Store) IsConversationMember(ctx context.Context, convoID, agentID, comp
 // ContextRow is one conversation's recent-messages slice (loadContext
 // parity — drive from conversation PK + LATERAL most-recent-25).
 type ContextRow struct {
-	ConversationID string      `json:"conversation_id"`
+	ConversationID string       `json:"conversation_id"`
 	Messages       []MessageRow `json:"messages"`
 }
 
@@ -340,8 +340,9 @@ func (s *Store) RecordTriage(ctx context.Context, agentID, companyID, source, mo
 
 // WorkspaceRow is one agent_workspace entry.
 type WorkspaceRow struct {
-	Path string `json:"path"`
-	Body string `json:"body"`
+	Path      string    `json:"path"`
+	Body      string    `json:"body"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // WorkspaceList returns the agent's workspace entries, optional path
@@ -354,7 +355,7 @@ func (s *Store) WorkspaceList(ctx context.Context, agentID, prefix string) ([]Wo
 		where += ` AND path LIKE $` + fmt.Sprint(len(args))
 	}
 	rows, err := s.Pool.Query(ctx, `
-		SELECT path, body FROM agent_workspace WHERE `+where+` ORDER BY path ASC`, args...)
+		SELECT path, body, updated_at FROM agent_workspace WHERE `+where+` ORDER BY path ASC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +363,7 @@ func (s *Store) WorkspaceList(ctx context.Context, agentID, prefix string) ([]Wo
 	out := []WorkspaceRow{}
 	for rows.Next() {
 		var r WorkspaceRow
-		if err := rows.Scan(&r.Path, &r.Body); err != nil {
+		if err := rows.Scan(&r.Path, &r.Body, &r.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -412,6 +413,7 @@ func (s *Store) WorkspaceDelete(ctx context.Context, agentID, path string) error
 		agentID, path)
 	return err
 }
+
 // WorkspaceListDir returns the immediate children of a directory path,
 // marking each as dir (true) or file (false). The dir prefix is the
 // agent's path (no leading slash); root is "".

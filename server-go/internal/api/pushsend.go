@@ -8,6 +8,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -21,8 +22,8 @@ import (
 
 // PushPayload is the notification envelope sent to a device.
 type PushPayload struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Title string         `json:"title"`
+	Body  string         `json:"body"`
 	Data  map[string]any `json:"data,omitempty"`
 }
 
@@ -53,7 +54,7 @@ func SendPush(ctx context.Context, pool *pgxpool.Pool, sender PushSender, userID
 	}
 	rows, err := pool.Query(ctx, `
 		SELECT id, platform, token FROM push_devices
-		 WHERE user_id=$1 AND disabled_at IS NULL`, userID)
+		 WHERE user_id=$1 AND disabled_at IS NULL AND platform IN ('ios','android')`, userID)
 	if err != nil {
 		return 0, err
 	}
@@ -71,6 +72,10 @@ func SendPush(ctx context.Context, pool *pgxpool.Pool, sender PushSender, userID
 	}
 	for _, d := range devices {
 		if err := sender.Send(ctx, d.Platform, d.Token, p); err != nil {
+			var dead *DeadTokenError
+			if errors.As(err, &dead) {
+				_, _ = pool.Exec(ctx, `UPDATE push_devices SET disabled_at=NOW() WHERE id=$1`, d.ID)
+			}
 			// Fail-open: one broken device never blocks the rest.
 			log.Printf("[push] send failed to %s/%s: %v", d.Platform, d.ID, err)
 			continue

@@ -14,15 +14,15 @@ import (
 
 // CalendarEvent is one event row.
 type CalendarEvent struct {
-	ID                     string          `json:"id"`
-	Title                  string          `json:"title"`
-	Kind                   string          `json:"kind"`
-	Status                 string          `json:"status"`
-	AssigneeID             *string         `json:"assignee_id"`
-	StartAt                time.Time       `json:"start_at"`
-	Recurrence             json.RawMessage `json:"recurrence"`
-	TargetConversationID   *string         `json:"target_conversation_id"`
-	IsPrivate              bool            `json:"is_private"`
+	ID                   string          `json:"id"`
+	Title                string          `json:"title"`
+	Kind                 string          `json:"kind"`
+	Status               string          `json:"status"`
+	AssigneeID           *string         `json:"assignee_id"`
+	StartAt              time.Time       `json:"start_at"`
+	Recurrence           json.RawMessage `json:"recurrence"`
+	TargetConversationID *string         `json:"target_conversation_id"`
+	IsPrivate            bool            `json:"is_private"`
 }
 
 // CalendarList returns the events the caller can see: assigned/created
@@ -66,17 +66,17 @@ func (s *Store) CalendarList(ctx context.Context, companyID, me string, all bool
 
 // CalendarCreateArgs is the create surface.
 type CalendarCreateArgs struct {
-	Title        string
-	StartAt      time.Time
-	AssigneeID   string
-	AgentPrompt  string
-	TargetConvo  string
-	Kind         string
-	Recurrence   map[string]any // freq/interval/byweekday/until/count
-	RemindMins   *int
-	RemindChan   string
-	IsPrivate    bool
-	Force        bool
+	Title       string
+	StartAt     time.Time
+	AssigneeID  string
+	AgentPrompt string
+	TargetConvo string
+	Kind        string
+	Recurrence  map[string]any // freq/interval/byweekday/until/count
+	RemindMins  *int
+	RemindChan  string
+	IsPrivate   bool
+	Force       bool
 }
 
 // CalendarCreate validates and creates an event under the tenant claim

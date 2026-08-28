@@ -23,14 +23,14 @@ type MessageNewEvent struct {
 	ConversationID string `json:"conversationId"`
 	CompanyID      string `json:"companyId,omitempty"`
 	Message        struct {
-		ID               string `json:"id"`
-		ConversationID   string `json:"conversationId"`
-		AuthorID         string `json:"authorId"`
-		Kind             string `json:"kind"`
-		Body             string `json:"body"`
-		Sequence         int64  `json:"sequence"`
-		QuotedMessageID  string `json:"quotedMessageId,omitempty"`
-		QuotedAuthorID   string `json:"quotedAuthorId,omitempty"`
+		ID              string `json:"id"`
+		ConversationID  string `json:"conversationId"`
+		AuthorID        string `json:"authorId"`
+		Kind            string `json:"kind"`
+		Body            string `json:"body"`
+		Sequence        int64  `json:"sequence"`
+		QuotedMessageID string `json:"quotedMessageId,omitempty"`
+		QuotedAuthorID  string `json:"quotedAuthorId,omitempty"`
 	} `json:"message"`
 }
 
@@ -182,12 +182,14 @@ func (s *Scheduler) wake(ctx context.Context, payload MessageNewEvent) error {
 	// Steer payload only for user-visible kinds (system notices are noise).
 	var steer *SteerWakePayload
 	if payload.Message.Kind != "system" && strings.TrimSpace(payload.Message.Body) != "" {
+		authorName := payload.Message.AuthorID
+		if s.Store != nil {
+			authorName = s.Store.ParticipantName(ctx, payload.Message.AuthorID)
+		}
 		steer = &SteerWakePayload{
-			MessageID:      payload.Message.ID,
-			ConversationID: payload.ConversationID,
-			AuthorName:     payload.Message.AuthorID, // name cache lands with personas (phase 2b)
-			Body:           payload.Message.Body,
-			CompanyID:      payload.CompanyID,
+			MessageID: payload.Message.ID, ConversationID: payload.ConversationID,
+			AuthorName: authorName, Body: payload.Message.Body,
+			CompanyID: payload.CompanyID,
 		}
 	}
 
@@ -256,13 +258,34 @@ func shouldDeliverToMutedAgent(agentID, conversationKind, body string, quotedAut
 // ALSO delivered as a steer event (scheduler.ts steering branch) — rate
 // limited per-agent, additive to the wake — plus a typing indicator on
 // the source conversation so the human sees immediate acknowledgement.
+type PodEnsurer interface {
+	EnsurePod(ctx context.Context, key string, manifest []byte) error
+}
+
+type AgentHostInfo struct {
+	Kind      string
+	CompanyID string
+	Tier      string
+}
+
 type WakeBusSink struct {
 	Redis *infra.Redis
-	// SteerRatePerMin caps steer deliveries per rolling minute
-	// (scheduler.ts STEER_RATE_PER_MINUTE = 30). 0 → default.
+	// PodEnsurer is invoked when the wake channel has zero subscribers.
+	Ensurer PodEnsurer
+	// EnsurePodManifest returns the manifest input for the cloud pod.
+	EnsurePodManifest func(agentID, companyID string) []byte
+	// CompanyResolver supplies the JWT-pinned tenant for ordinary wakes.
+	CompanyResolver func(context.Context, string) (string, error)
+	// HostResolver avoids managed Pods for BYOA assignments and free tiers.
+	HostResolver    func(context.Context, string) (AgentHostInfo, error)
 	SteerRatePerMin int64
-	// SteerEnabled is the STEER_ENABLED kill-switch; false = wake only.
-	SteerEnabled bool
+	SteerEnabled    bool
+	// Synthetic-wake replay window (scheduler.ts:410-418 parity): idle /
+	// background_scan wakes have no inbox row, so after a pod spawn they
+	// are republished every ReplayInterval until the pod's SSE stream
+	// attaches or ReplayWindow elapses. Zero → 20s window / 500ms interval.
+	ReplayWindow   time.Duration
+	ReplayInterval time.Duration
 }
 
 // PublishWake writes one event envelope onto the agent's wake channel.
@@ -296,44 +319,122 @@ func (w *WakeBusSink) consumeSteerToken(ctx context.Context, agentID string) boo
 	return n <= limit
 }
 
-// Wake implements WakeSink.
+// Wake implements WakeSink. It first publishes to the agent's SSE
+// channel; zero subscribers triggers Node-compatible ensurePod when a
+// production pod manifest/ensurer are configured, then retries publish.
 func (w *WakeBusSink) Wake(ctx context.Context, agentID, reason, convoID string, steer *SteerWakePayload, triageNote string) error {
 	if w.Redis == nil {
 		return nil
 	}
-	payload := map[string]any{"reason": reason, "conversationId": convoID}
+	payload := map[string]any{"reason": reason, "conversationId": convoID, "kind": "wake", "id": fmt.Sprintf("w-%d", time.Now().UnixNano()), "at": time.Now().UnixMilli()}
 	if triageNote != "" {
 		payload["triageNote"] = triageNote
 	}
-	if err := PublishWake(ctx, w.Redis, agentID, "wake", payload); err != nil {
+	b, _ := json.Marshal(payload)
+	subs, err := w.Redis.PublishCount(ctx, "cumora:wake:"+agentID, string(b))
+	if err != nil {
 		return err
 	}
-
-	// Steering: busy lease held → also deliver the body as a steer event.
+	if subs == 0 && w.Ensurer != nil && w.EnsurePodManifest != nil {
+		companyID := steerCompany(steer)
+		if companyID == "" && w.CompanyResolver != nil {
+			companyID, _ = w.CompanyResolver(ctx, agentID)
+		}
+		if w.HostResolver != nil {
+			if host, resolveErr := w.HostResolver(ctx, agentID); resolveErr == nil {
+				if host.Kind == "local" || host.Kind == "vps" {
+					return nil
+				}
+				if host.CompanyID != "" {
+					companyID = host.CompanyID
+				}
+				if host.Tier == "free" {
+					return nil
+				}
+			}
+		}
+		manifest := w.EnsurePodManifest(agentID, companyID)
+		if len(manifest) > 0 {
+			if err := w.Ensurer.EnsurePod(ctx, agentID, manifest); err != nil {
+				return err
+			}
+			if _, err := w.Redis.PublishCount(ctx, "cumora:wake:"+agentID, string(b)); err != nil {
+				return err
+			}
+			// Synthetic wakes carry no inbox row — replay until the
+			// spawned pod's SSE stream attaches (message.new relies on
+			// the durable inbox drain instead; BYOA/free tiers returned
+			// above).
+			if reason != "message.new" {
+				w.replayRepliableWake(ctx, agentID, b)
+			}
+		}
+	}
 	if !w.SteerEnabled || steer == nil || convoID == "" {
 		return nil
 	}
+	return w.publishSteer(ctx, agentID, convoID, steer)
+}
+
+func (w *WakeBusSink) replayWindowValues() (window, interval time.Duration) {
+	window, interval = w.ReplayWindow, w.ReplayInterval
+	if window <= 0 {
+		window = 20 * time.Second
+	}
+	if interval <= 0 {
+		interval = 500 * time.Millisecond
+	}
+	return window, interval
+}
+
+// replayRepliableWake republishes the wake every interval until a
+// subscriber receives it or the window closes (scheduler.ts:410-418).
+func (w *WakeBusSink) replayRepliableWake(ctx context.Context, agentID string, payload []byte) {
+	window, interval := w.replayWindowValues()
+	deadline := time.Now().Add(window)
+	for {
+		time.Sleep(interval)
+		if ctx.Err() != nil {
+			return
+		}
+		n, err := w.Redis.PublishCount(ctx, "cumora:wake:"+agentID, string(payload))
+		if err == nil && n > 0 {
+			return
+		}
+		if !time.Now().Before(deadline) {
+			log.Printf("[scheduler] synthetic wake for %s was not delivered after pod start", agentID)
+			return
+		}
+	}
+}
+
+func steerCompany(steer *SteerWakePayload) string {
+	if steer == nil {
+		return ""
+	}
+	return steer.CompanyID
+}
+
+func (w *WakeBusSink) publishSteer(ctx context.Context, agentID, convoID string, steer *SteerWakePayload) error {
 	busy, _ := w.Redis.Get(ctx, "cumora:busy:"+agentID)
 	if busy == "" {
-		return nil // idle → plain wake is enough
+		return nil
 	}
 	if !w.consumeSteerToken(ctx, agentID) {
 		log.Printf("[scheduler] steer rate-limited for %s; falling back to wake-only", agentID)
 		return nil
 	}
-	if err := PublishWake(ctx, w.Redis, agentID, "steer", map[string]any{
-		"reason":         "steer",
-		"conversationId": convoID,
-		"messageId":      steer.MessageID,
-		"body":           steer.Body,
-		"authorName":     steer.AuthorName,
-	}); err != nil {
+	b, _ := json.Marshal(map[string]any{
+		"reason": "steer", "conversationId": convoID, "messageId": steer.MessageID,
+		"body": steer.Body, "authorName": steer.AuthorName, "companyId": steer.CompanyID,
+		"kind": "steer", "id": fmt.Sprintf("w-%d", time.Now().UnixNano()), "at": time.Now().UnixMilli(),
+	})
+	if err := w.Redis.Publish(ctx, "cumora:wake:"+agentID, string(b)); err != nil {
 		return err
 	}
-	// Visible ack: typing on the source convo until the reply lands.
 	typing, _ := json.Marshal(map[string]any{
-		"type": "typing", "conversationId": convoID, "agentId": agentID,
-		"done": false, "ts": time.Now().UnixMilli(),
+		"type": "typing", "conversationId": convoID, "companyId": steer.CompanyID,
+		"agentId": agentID, "done": false, "ts": time.Now().UnixMilli(),
 	})
 	return w.Redis.Publish(ctx, "cumora:typing", string(typing))
 }

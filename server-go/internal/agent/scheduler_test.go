@@ -10,18 +10,19 @@ import (
 	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/infra"
+	"github.com/redis/go-redis/v9"
 )
 
 // ---- pure mute-policy tests --------------------------------------------
 
 func TestShouldDeliverToMutedAgent(t *testing.T) {
 	cases := []struct {
-		name            string
-		agentID         string
-		kind            string
-		body            string
-		quotedAuthorID  string
-		want            bool
+		name           string
+		agentID        string
+		kind           string
+		body           string
+		quotedAuthorID string
+		want           bool
 	}{
 		{"direct always delivered", "agent-1", "direct", "anything", "", true},
 		{"quoted reply to me", "agent-1", "group", "noise", "agent-1", true},
@@ -241,4 +242,55 @@ func TestSchedulerClaimDedup(t *testing.T) {
 	if !sink.contains(agentB) || !sink.contains(agentC) {
 		t.Fatalf("missing expected wakes: %v", sink.wakes)
 	}
+}
+
+// TestWakeBusSinkSyntheticReplay drives replayRepliableWake directly:
+// with no subscriber attached it republishes the wake on the interval
+// until one lands (scheduler.ts:410-418 parity).
+func TestWakeBusSinkSyntheticReplay(t *testing.T) {
+	_, r, ctx := testStack(t)
+	ns := time.Now().UnixNano()
+	agentID := "agent-replay-" + itoa(ns)
+
+	sink := &WakeBusSink{
+		Redis:          r,
+		ReplayWindow:   3 * time.Second,
+		ReplayInterval: 30 * time.Millisecond,
+	}
+	payload, _ := json.Marshal(map[string]any{"kind": "wake", "reason": "idle"})
+
+	// Give the replay loop a head start (first publish lands at ~30ms,
+	// before the subscriber below exists — mirroring a pod still booting).
+	go sink.replayRepliableWake(ctx, agentID, payload)
+	time.Sleep(60 * time.Millisecond)
+
+	// Simulate the pod attaching its SSE stream mid-window. The first
+	// ReceiveTimeout returns the subscribe confirmation; keep polling
+	// until an actual message lands.
+	deadline := time.Now().Add(3 * time.Second)
+	var got map[string]any
+	sub := r.Subscribe(ctx, "cumora:wake:"+agentID)
+	defer sub.Close()
+	for time.Now().Before(deadline) && got == nil {
+		msg, err := sub.ReceiveTimeout(ctx, 200*time.Millisecond)
+		if err != nil {
+			continue
+		}
+		if m, ok := msg.(*redis.Message); ok {
+			_ = json.Unmarshal([]byte(m.Payload), &got)
+		}
+	}
+	if got == nil {
+		t.Fatal("replayed wake never delivered to the simulated pod subscriber")
+	}
+	if got["kind"] != "wake" || got["reason"] != "idle" {
+		t.Fatalf("replayed payload: %v", got)
+	}
+}
+
+// ensureFunc adapts a function to the PodEnsurer interface.
+type ensureFunc func(ctx context.Context, key string, manifest []byte) error
+
+func (f ensureFunc) EnsurePod(ctx context.Context, key string, manifest []byte) error {
+	return f(ctx, key, manifest)
 }

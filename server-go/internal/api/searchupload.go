@@ -5,19 +5,19 @@
 package api
 
 import (
-	"sort"
-	"net/url"
-	"crypto/sha256"
-	"crypto/hmac"
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -254,34 +254,45 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUploadPresign(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
-	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
-	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil { writeErr(w, 403, err.Error()); return }
-	// R2 mode: mint a SigV4 PUT presign URL. Local mode advertises
-	// presignSupported=false via capabilities — stay explicit so a stale
-	// client doesn't spin on a 500.
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
+	// Node checks storage.mode before touching the body: local mode → 501
+	// regardless of payload shape (router.ts:440).
+	if loadR2Config() == nil {
+		writeErr(w, 501, "presign not available in local mode — POST /uploads instead")
+		return
+	}
 	var b struct {
 		Name string `json:"name"`
 		Mime string `json:"mime"`
 		Size int    `json:"size"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b.Name == "" || b.Mime == "" {
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		writeErr(w, 400, "invalid body")
+		return
+	}
+	b.Name = strings.TrimSpace(b.Name)
+	b.Mime = strings.ToLower(strings.TrimSpace(b.Mime))
+	if b.Name == "" || b.Mime == "" {
 		writeErr(w, 400, "name + mime required")
 		return
 	}
-	rule, ok := mimePolicy[strings.ToLower(b.Mime)]
+	rule, ok := mimePolicy[b.Mime]
 	if !ok {
 		writeErr(w, 415, "mime not allowed: "+b.Mime)
 		return
 	}
 	if b.Size <= 0 || b.Size > maxUploadBytes {
-		writeErr(w, 413, "size out of range")
+		writeErr(w, 413, fmt.Sprintf("size out of range (got %d, max %d)", b.Size, maxUploadBytes))
 		return
 	}
 	cfg := loadR2Config()
-	if cfg == nil {
-		writeErr(w, 501, "presign not available in local mode \u2014 POST /uploads instead")
-		return
-	}
 	key := randomUploadKey(rule.ext)
 	uploadURL, err := cfg.presignR2Put(r.Context(), key, strings.ToLower(b.Mime), 15*time.Minute)
 	if err != nil {
@@ -297,13 +308,22 @@ func (s *Server) handleUploadPresign(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUploadRefreshURL(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(userKey).(string)
 	companyID := r.Header.Get("x-company-id")
-	if companyID == "" { writeErr(w, 400, "x-company-id required"); return }
-	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil { writeErr(w, 403, err.Error()); return }
+	if companyID == "" {
+		writeErr(w, 400, "x-company-id required")
+		return
+	}
+	if _, err := s.Auth.ResolveCompany(r.Context(), userID, companyID); err != nil {
+		writeErr(w, 403, err.Error())
+		return
+	}
 	var b struct {
 		URL string `json:"url"`
 		Key string `json:"key"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil { writeErr(w, 400, "invalid body"); return }
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		writeErr(w, 400, "invalid body")
+		return
+	}
 	b.URL = strings.TrimSpace(b.URL)
 	b.Key = strings.TrimSpace(b.Key)
 	key := strings.TrimSpace(b.Key)

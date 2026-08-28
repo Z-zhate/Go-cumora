@@ -7,9 +7,92 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 )
+
+type PodManifestOptions struct {
+	AgentID, Image, RuntimeURL, RuntimeToken, OpenAIKey, OpenAIBaseURL string
+	IdleMS, NoWorkMS                                                   int64
+	UsePVC                                                             bool
+	PVCSize, StorageClass                                              string
+}
+
+func SafePodName(agentID string) string {
+	s := strings.ToLower(agentID)
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	slug := strings.Trim(b.String(), "-")
+	name := "agent-" + slug
+	if len(name) > 63 {
+		name = name[:63]
+	}
+	return name
+}
+
+func ChromeProfilePVCName(agentID string) string {
+	name := SafePodName(agentID) + "-chrome"
+	if len(name) > 63 {
+		name = name[:63]
+	}
+	return name
+}
+
+func ChromeProfilePVCManifest(agentID, size, storageClass string) []byte {
+	if size == "" {
+		size = "500Mi"
+	}
+	meta := map[string]any{"name": ChromeProfilePVCName(agentID), "labels": map[string]string{"app": "cumora-agent", "cumora.agent": strings.TrimPrefix(SafePodName(agentID), "agent-")}, "annotations": map[string]string{"cumora.dev/agent-id": agentID}}
+	spec := map[string]any{"accessModes": []string{"ReadWriteOnce"}, "resources": map[string]any{"requests": map[string]string{"storage": size}}}
+	if storageClass != "" {
+		spec["storageClassName"] = storageClass
+	}
+	b, _ := json.Marshal(map[string]any{"apiVersion": "v1", "kind": "PersistentVolumeClaim", "metadata": meta, "spec": spec})
+	return b
+}
+
+func AgentPodManifest(opts PodManifestOptions) []byte {
+	if opts.Image == "" {
+		opts.Image = "quay.io/yetoneful/cumora-agent-computer:dev"
+	}
+	if opts.RuntimeURL == "" {
+		opts.RuntimeURL = "http://host.docker.internal:8787/runtime"
+	}
+	if opts.PVCSize == "" {
+		opts.PVCSize = "500Mi"
+	}
+	if opts.IdleMS == 0 {
+		opts.IdleMS = 3 * 60 * 1000
+	}
+	if opts.NoWorkMS == 0 {
+		opts.NoWorkMS = 90 * 1000
+	}
+	vol := map[string]any{"name": "chrome-profile"}
+	if opts.UsePVC {
+		vol["persistentVolumeClaim"] = map[string]string{"claimName": ChromeProfilePVCName(opts.AgentID)}
+	} else {
+		vol["emptyDir"] = map[string]string{"sizeLimit": opts.PVCSize}
+	}
+	security := map[string]any{"appArmorProfile": map[string]string{"type": "Unconfined"}, "capabilities": map[string]any{"add": []string{"SYS_ADMIN"}}}
+	container := map[string]any{
+		"name": "agent-computer", "image": opts.Image, "imagePullPolicy": "IfNotPresent", "securityContext": security,
+		"resources":    map[string]any{"requests": map[string]any{"cpu": "50m", "memory": "320Mi", "devic.es/fuse": 1}, "limits": map[string]any{"cpu": "2500m", "memory": "1.5Gi", "devic.es/fuse": 1}},
+		"volumeMounts": []map[string]string{{"name": "chrome-profile", "mountPath": "/opt/chrome-profile"}},
+		"env":          []map[string]string{{"name": "CUMORA_AGENT_ID", "value": opts.AgentID}, {"name": "CUMORA_AGENT_RUNTIME_URL", "value": opts.RuntimeURL}, {"name": "CUMORA_AGENT_IDLE_MS", "value": fmt.Sprint(opts.IdleMS)}, {"name": "CUMORA_AGENT_NO_WORK_MS", "value": fmt.Sprint(opts.NoWorkMS)}, {"name": "CUMORA_PERSONA_DIR", "value": "/workspace"}, {"name": "CUMORA_AGENT_RUNTIME_TOKEN", "value": opts.RuntimeToken}, {"name": "OPENAI_API_KEY", "value": opts.OpenAIKey}, {"name": "OPENAI_BASE_URL", "value": opts.OpenAIBaseURL}},
+	}
+	meta := map[string]any{"name": SafePodName(opts.AgentID), "labels": map[string]string{"app": "cumora-agent", "cumora.agent": strings.TrimPrefix(SafePodName(opts.AgentID), "agent-")}}
+	spec := map[string]any{"restartPolicy": "OnFailure", "containers": []any{container}, "tolerations": []map[string]string{{"key": "cloud.google.com/gke-spot", "operator": "Equal", "value": "true", "effect": "NoSchedule"}}, "volumes": []any{vol}}
+	b, _ := json.Marshal(map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": meta, "spec": spec})
+	return b
+}
+
 var ErrOrchestratorClosed = errors.New("computer orchestrator closed")
 
 // KubectlRunner is deliberately small so tests can inject a fake and
@@ -26,8 +109,6 @@ type orchestrationCall struct {
 }
 
 // Orchestrator keeps ensurePod idempotent under concurrent wakes. A single
-// key has one in-flight apply; different keys are bounded by MaxConcurrent and
-// every apply has a hard timeout.
 type Orchestrator struct {
 	runner        KubectlRunner
 	maxConcurrent int
@@ -36,9 +117,9 @@ type Orchestrator struct {
 	mu            sync.Mutex
 	inFlight      map[string]*orchestrationCall
 	closed        bool
-	// Fuse gates spawn admission (0.90 threshold + spawn bump). When
-	// nil, admission is skipped (tests / local mode).
-	Fuse *FuseSampler
+	// BeforeApply mirrors Node's PVC-before-Pod sequence.
+	BeforeApply func(context.Context, string) error
+	Fuse        *FuseSampler
 }
 
 func NewOrchestrator(runner KubectlRunner, maxConcurrent int, timeout time.Duration) *Orchestrator {
@@ -82,25 +163,53 @@ func (o *Orchestrator) EnsurePod(ctx context.Context, key string, manifest []byt
 	o.inFlight[key] = call
 	o.mu.Unlock()
 
-	// FUSE admission gate (orchestrator.ts parity): REFUSE rather than
-	// apply when the cluster is near saturation — pending wakes survive
-	// in the inbox, blowing past the cap leaves pods stuck in
-	// FailedScheduling for tens of minutes.
+	// Existing healthy Pods return before admission, matching Node.
+	if healthReader, ok := o.runner.(podHealthReader); ok {
+		if raw, err := healthReader.GetPod(ctx, SafePodName(key)); err == nil {
+			h := ParsePodHealth(raw)
+			if h.Phase == "Running" || (h.Phase == "Pending" && stuckPodReason(h) == "") {
+				call.err = nil
+				o.mu.Lock()
+				delete(o.inFlight, key)
+				close(call.done)
+				o.mu.Unlock()
+				return nil
+			}
+			if h.Phase == "Pending" || h.Phase == "Succeeded" || h.Phase == "Failed" || h.Phase == "Unknown" {
+				if err := o.runner.Delete(ctx, "pod", SafePodName(key)); err != nil && h.Phase == "Pending" && stuckPodReason(h) != "" {
+					call.err = fmt.Errorf("pod reap failed: %w", err)
+					o.mu.Lock()
+					delete(o.inFlight, key)
+					close(call.done)
+					o.mu.Unlock()
+					return call.err
+				}
+			}
+		}
+	}
+
+	// FUSE admission gate: refuse new pods at the Node 90% threshold.
 	if o.Fuse != nil {
 		u := o.Fuse.Sample(ctx)
 		if !o.Fuse.AdmissionAllowed(u) {
+			call.err = fmt.Errorf("fuse admission refused (used=%d cap=%d ratio=%.0f%%)", u.Used, u.Cap, u.Ratio*100)
 			o.mu.Lock()
 			delete(o.inFlight, key)
 			close(call.done)
 			o.mu.Unlock()
-			call.err = fmt.Errorf("fuse admission refused (used=%d cap=%d ratio=%.0f%%)", u.Used, u.Cap, u.Ratio*100)
 			return call.err
 		}
 	}
-
+	if o.BeforeApply != nil {
+		if call.err = o.BeforeApply(ctx, key); call.err != nil {
+			o.mu.Lock()
+			delete(o.inFlight, key)
+			close(call.done)
+			o.mu.Unlock()
+			return call.err
+		}
+	}
 	call.err = o.apply(ctx, manifest)
-	// Successful spawn bumps the cached used so back-to-back ensures
-	// within the 10s TTL see the increment without a refresh.
 	if call.err == nil && o.Fuse != nil {
 		o.Fuse.BumpUsed()
 	}
@@ -119,6 +228,69 @@ func (o *Orchestrator) apply(ctx context.Context, manifest []byte) error {
 	applyCtx, cancel := context.WithTimeout(ctx, o.timeout)
 	defer cancel()
 	return o.runner.Apply(applyCtx, manifest)
+}
+
+type PodHealth struct {
+	Phase          string
+	WaitingReasons []string
+	Unschedulable  bool
+}
+
+type podHealthReader interface {
+	GetPod(ctx context.Context, name string) ([]byte, error)
+}
+
+func ParsePodHealth(raw []byte) PodHealth {
+	type condition struct {
+		Type   string `json:"type"`
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	}
+	type waiting struct {
+		Reason string `json:"reason"`
+	}
+	type state struct {
+		Waiting waiting `json:"waiting"`
+	}
+	type container struct {
+		State state `json:"state"`
+	}
+	var pod struct {
+		Status struct {
+			Phase                 string      `json:"phase"`
+			Conditions            []condition `json:"conditions"`
+			ContainerStatuses     []container `json:"containerStatuses"`
+			InitContainerStatuses []container `json:"initContainerStatuses"`
+		} `json:"status"`
+	}
+	if json.Unmarshal(raw, &pod) != nil {
+		return PodHealth{}
+	}
+	h := PodHealth{Phase: pod.Status.Phase}
+	for _, c := range append(pod.Status.ContainerStatuses, pod.Status.InitContainerStatuses...) {
+		if c.State.Waiting.Reason != "" {
+			h.WaitingReasons = append(h.WaitingReasons, c.State.Waiting.Reason)
+		}
+	}
+	for _, c := range pod.Status.Conditions {
+		if c.Type == "PodScheduled" && c.Status == "False" && c.Reason == "Unschedulable" {
+			h.Unschedulable = true
+		}
+	}
+	return h
+}
+
+func stuckPodReason(h PodHealth) string {
+	for _, reason := range h.WaitingReasons {
+		switch reason {
+		case "ImagePullBackOff", "ErrImagePull", "CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "InvalidImageName", "RunContainerError":
+			return reason
+		}
+	}
+	if h.Unschedulable {
+		return "Unschedulable"
+	}
+	return ""
 }
 
 func (o *Orchestrator) Close() {
@@ -156,9 +328,9 @@ func (a FuseAdmission) Allow(usedBytes, limitBytes, bumpBytes uint64) bool {
 // pending ≥ 20 OR fuse ratio ≥ 0.95 sustained 5 min → alert, with a
 // 30 min cooldown between fires.
 type FusePressureThresholds struct {
-	PendingMin     int
-	RatioMin       float64
-	SustainedMs    int64
+	PendingMin      int
+	RatioMin        float64
+	SustainedMs     int64
 	AlertCooldownMs int64
 }
 
@@ -206,12 +378,12 @@ func EvaluateFusePressureSample(state *FusePressureState, pending int, fuseRatio
 // StuckWaitingReasons is the set of K8s waiting reasons that indicate a
 // Pod stuck in Pending (orchestrator.ts STUCK_WAITING_REASONS).
 var StuckWaitingReasons = map[string]bool{
-	"Unschedulable": true,
-	"ImagePullBackOff": true,
-	"ErrImagePull": true,
+	"Unschedulable":              true,
+	"ImagePullBackOff":           true,
+	"ErrImagePull":               true,
 	"CreateContainerConfigError": true,
-	"CrashLoopBackOff": true,
-	"CreateContainerError": true,
+	"CrashLoopBackOff":           true,
+	"CreateContainerError":       true,
 }
 
 // StuckPendingReason returns a diagnostic string when the Pending pod
@@ -280,10 +452,10 @@ func ParseClusterFuse(nodesJSON, podsJSON string) (used, cap int) {
 
 // FuseSampler holds the TTL cache + optional kubectl hooks for tests.
 type FuseSampler struct {
-	mu      sync.Mutex
-	ts      time.Time
-	used    int
-	cap     int
+	mu   sync.Mutex
+	ts   time.Time
+	used int
+	cap  int
 	// Fetch returns nodes/pods JSON (or error → fail open).
 	Fetch func(ctx context.Context) (nodes, pods string, err error)
 	// AppCap is AGENT_POD_ADMISSION_MAX (0 = cluster cap only).
@@ -417,9 +589,11 @@ func RunPVCGC(ctx context.Context, runner KubectlRunner, pvcs []PVCInfo, idleThr
 	return deleted
 }
 
-// PVCInfo is one Chrome PVC snapshot.
+// PVCInfo is one Chrome profile PVC snapshot.
 type PVCInfo struct {
 	Name       string
+	AgentID    string
+	CreatedAt  time.Time
 	LastUsedAt time.Time
 }
 
@@ -493,6 +667,13 @@ func (r *ExecKubectlRunner) baseArgs() []string {
 	}
 	return out
 }
+
+func (r *ExecKubectlRunner) GetPod(ctx context.Context, name string) ([]byte, error) {
+	args := append([]string{"get", "pod", name, "-o", "json"}, r.baseArgs()...)
+	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
+	return cmd.Output()
+}
+
 // Apply pipes the manifest on stdin (`kubectl apply -f -`).
 func (r *ExecKubectlRunner) Apply(ctx context.Context, manifest []byte) error {
 	args := append([]string{"apply", "-f", "-"}, r.baseArgs()...)
@@ -508,6 +689,12 @@ func (r *ExecKubectlRunner) Delete(ctx context.Context, kind, name string) error
 	return r.run(ctx, cmd, nil)
 }
 
+func (r *ExecKubectlRunner) ListNodes(ctx context.Context) ([]byte, error) {
+	args := append([]string{"get", "nodes", "-o", "json"}, r.baseArgs()...)
+	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
+	return cmd.Output()
+}
+
 // ListPods returns the cluster's cumora-agent pods in JSON form
 // (`kubectl get pods -o json`). Used by the GC sweep.
 
@@ -515,6 +702,12 @@ func (r *ExecKubectlRunner) Delete(ctx context.Context, kind, name string) error
 // (`kubectl get pods -l app=cumora-agent -o json`). Used by the GC sweep.
 func (r *ExecKubectlRunner) ListPods(ctx context.Context) ([]byte, error) {
 	args := append([]string{"get", "pods", "-l", "app=cumora-agent", "-o", "json"}, r.baseArgs()...)
+	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
+	return cmd.Output()
+}
+
+func (r *ExecKubectlRunner) ListPVCs(ctx context.Context) ([]byte, error) {
+	args := append([]string{"get", "pvc", "-l", "app=cumora-agent", "-o", "json"}, r.baseArgs()...)
 	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
 	return cmd.Output()
 }

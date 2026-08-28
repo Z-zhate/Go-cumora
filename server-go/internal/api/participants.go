@@ -90,7 +90,7 @@ func (s *ParticipantStore) List(ctx context.Context, tenant string, emailDomain 
 		return nil, err
 	}
 	defer rows.Close()
-	var out []ParticipantRow
+	out := make([]ParticipantRow, 0)
 	for rows.Next() {
 		var r ParticipantRow
 		var tools []string

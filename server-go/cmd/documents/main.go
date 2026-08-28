@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	wsMaxBufferedBytes     = 2 * 1024 * 1024 // stop sending above this
+	wsMaxBufferedBytes       = 2 * 1024 * 1024 // stop sending above this
 	wsTerminateBufferedBytes = 8 * 1024 * 1024 // disconnect above this
 )
 

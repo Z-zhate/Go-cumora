@@ -134,7 +134,7 @@ func (s *ConversationStore) List(ctx context.Context, userID, companyID string) 
 		return nil, err
 	}
 	defer rows.Close()
-	var out []ConversationRow
+	out := make([]ConversationRow, 0)
 	for rows.Next() {
 		var r ConversationRow
 		var members []string

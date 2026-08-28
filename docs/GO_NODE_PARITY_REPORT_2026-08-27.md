@@ -623,3 +623,46 @@ env CUMORA_KUBECTL_CONTEXT=orbstack go test -tags k8s ./internal/computer -run T
 测试资源（cumora-parity namespace）已全部清理；`k8s` build tag 保证常规 `go test ./...` 不受集群状态影响。
 
 结论更新：真实 Kubernetes 的 Pod/PVC 生命周期、health 解析、ensurePod 复用/reap、`OnFailure` 语义、PVC-after-idle-exit 均已在真实集群闭环。生产替换 blocked 剩余项收窄为：真实 provider 凭据（Resend/APNs/FCM/sub2api/Apple）、真实模型 turn 双跑、生产流量/灰度/回退演练，以及"多节点 + generic-device-plugin + GKE Spot"形态的 FUSE admission 数值验证（本地单节点 fail-open 已验证）。
+
+## 第十七轮收敛（sub2api 网关真实部署 + 真实 LLM turn + quota 记账双跑）
+
+本轮把 blocked 清单里的「sub2api 真实 provider 凭据载体」落地：本地 docker 部署官方 `weishaw/sub2api:latest`（容器 `sub2api`:8300，网络 `cumora-net`，卷 `/app/data`），配置真实上游 DeepSeek，打通 sub2api `/v1/chat/completions` → DeepSeek 真实模型 turn，并验证 Node/Go 两侧的 sub2api 契约面（admin ProvisionUser、`/me/quota`、pod manifest 注入）一致。
+
+### 环境事实
+
+- 本轮同时跑起双后端：Node `:5181`（DB1/Redis DB1）、Go `:8787`（DB2/Redis DB2），都通过 `cumora` 库共享同一 PostgreSQL（用户/会话/waitlist/llm_calls）。sub2api 独立 `sub2api` 库 105 表。
+- 真实上游凭据：project `.env` 的 `OPENAI_API_KEY`（35 字符）+ `OPENAI_BASE_URL=https://api.deepseek.com/v1` + `OPENAI_MODEL=deepseek-v4-flash`。sub2api 内配 channel `deepseek`（platform openai，group 2/3/4，model_mapping `deepseek-v4-flash→deepseek-v4-flash`，channel_mapped 定价）+ account `deepseek-main`（type apikey，DeepSeek key + base_url，绑定 group 2/3/4）。
+- **真实 LLM turn 打通**：`sub2api /v1/chat/completions`（Bearer 用户 key）→ DeepSeek 返回 `pong`（89+19 tokens）与 `injected-ok`；sub2api `usage_logs` 记录 `total_cost`，用户 balance 从 10.00 扣到 9.99998222 —— 网关层 quota 记账真实发生。
+
+### Node/Go 契约面逐项对齐（对 live sub2api）
+
+| 契约 | Node | Go | 结果 |
+|---|---|---|---|
+| `POST /admin/waitlist/:id/approve` 触发 ProvisionUser | 建 sub2api 用户 + assign 订阅成功 | 建 sub2api 用户 + assign 订阅成功 | 两路一致 |
+| ProvisionUser 第 3 步 mint key | 调 fork 端点 `POST /admin/users/:id/api-keys` | 同路径 | 官方镜像缺该端点 → 404 → best-effort legacy fallback（数据：cumora `sub2api_user_id` null、sub2api 侧镜像用户已建 + 订阅 active） |
+| `GET /me/quota` | `configured:true` + 快照（group free、active、usedUsd 1.848e-05） | 逐字段相同 | 双跑一致 |
+| agent pod manifest 注入 | ensurePodImpl 注入 `OPENAI_BASE_URL=http://127.0.0.1:8300/v1`（Sub2apiConfigured） | EnsurePodManifest 注入 owner `sub2api_api_key` + `Sub2apiOpenAIBaseURL()` | 契约一致（Node 已在 orchestrator 日志实锤 manifest diff） |
+| admin API key / 订阅 assign / key 列表 / key 组切换 | `GET/PUT/DELETE /admin/api-keys`、`PUT /admin/api-keys/:id`（改 group） | 同路径 | 官方镜像均可用（PUT 改 key group 2→3 实测成功） |
+
+关键差异（如实记录）：官方 `weishaw/sub2api:latest`（2026-08-25 构建）**不含 Cumora fork 专用的 `POST /api/v1/admin/users/:id/api-keys`**（mint）端点 —— 这是 Node 源码注释明确的私有 fork 扩展（`backend/internal/handler/admin/apikey_handler.go`）。本地用官方镜像导致 ProvisionUser 的 mint 步必 404 并触发 best-effort legacy fallback（Node 与 Go 二者行为完全一致）。生产 fork 含该端点，无此降级。已用手工注入（官方 `POST /keys` 用户侧端点 + DB 落 `sub2api_user_id`/`sub2api_api_key`）在 sub2api 层验证 per-user key 真实 turn + 记账（`injected-ok`，usage_logs 新增行）。
+
+### compliance 确认 / 环境注记
+
+- sub2api admin 全部写操作被 `ADMIN_COMPLIANCE_ACK_REQUIRED` 门禁；走 web 后台（admin@cumora.local）confirm phrase `I have read, understood, and agree to the Sub2API Deployment and Operation Compliance Commitment` 后解除（settings 落 `admin_compliance_acknowledgement:1`）。
+- admin key（`x-api-key`）经 `POST /api/v1/admin/settings/admin-api-key/regenerate` 生成。
+- 分组：free=2 / pro=3 / max=4（platform openai，`subscription_type: subscription` —— 该类型是 `assign` 订阅的前提，`standard` 组会 `GROUP_NOT_SUBSCRIPTION_TYPE`）。
+- 真实 provider 唯一缺口：xvai/Anthropic 直连在境外网络受限，DeepSeek 为真实可达上游。
+
+### 新增验证数据
+
+- `llm_calls` 持续出现 `deepseek-v4-flash status=ok + cost`（poc-test 等旧 agent 的 legacy fallback 调用，直接走全局 DeepSeek key，未入 sub2api usage_logs —— 佐证两条 LLM 路径并存：per-user sub2api key 与 legacy fallback）。
+- Go 侧 waitlist approve（`wl-go-*` 用户）在 sub2api 建了镜像用户 5 + group 2 active 订阅（与 Node 建用户 3/4 + 订阅逐项一致）。
+- fuse 设备插件：本地 OrbStack K3s 单节点部署 `generic-device-plugin`（真实 `/dev/fuse`，config `devic.es/fuse`），节点 allocatable 出现 `devic.es/fuse: 1`，agent pod 成功调度（此前 `Insufficient devic.es/fuse` 的 Pending 已解除）。
+
+### 残余 blocked（真实凭据/流量，非代码差异）
+
+1. **完整 agent pod 内真实 turn（per-user sub2api key 全链路）**：agent pod 镜像 `quay.io/yetoneful/cumora-agent-computer:dev` 为私有仓库（`unauthorized`，本地无凭据），且本机未有在线 BYOA computer daemon（`comp-685b75a0-9da` offline）→ 无法在 pod 内运行 agent 进程发起 per-user key 的 LLM 调用。已证明的边界：sub2api 网关真实 turn 单独可跑、`/me/quota` 双后端一致、pod manifest 注入契约两路一致；三者的粘合（agent turn → getLlmClient per-user key → sub2api）在本地无私人镜像/在线 BYOA 时无法实测。
+2. 生产流量/灰度/回退演练、多节点 + generic-device-plugin + GKE Spot 的 FUSE admission 数值验证（本地单节点已注册 fuse 但无多节点压力）。
+3. Resend/APNs/FCM/Apple 真实凭据（其余 provider 仅 DeepSeek 实配）。
+
+工作目录遗留：`/tmp/cumora-*-e2e*.cjs`、`/tmp/cumora-node-turn.cjs`（一次性探测脚本）；sub2api 容器/卷/network 保留供后续继续验证；测试 e2e 用户/会话/agent 已清，`generic-device-plugin` DaemonSet 保留于 kube-system。

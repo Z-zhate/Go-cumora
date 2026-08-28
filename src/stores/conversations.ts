@@ -185,7 +185,7 @@ export const useConversations = create<ConversationsState>((set) => ({
     // previous tenant's conversations during the loading window.
     set({ list: [], loaded: false })
     try {
-      const list = await api.getConversations()
+      const list = (await api.getConversations()) ?? []
       const conversations = list.map(fromApi)
       set({ list: conversations, loaded: true })
       refreshActiveMessagesIfSidebarMoved(conversations)
@@ -195,7 +195,7 @@ export const useConversations = create<ConversationsState>((set) => ({
   },
   async reload() {
     try {
-      const list = await api.getConversations()
+      const list = (await api.getConversations()) ?? []
       const conversations = list.map(fromApi)
       set({ list: conversations })
       refreshActiveMessagesIfSidebarMoved(conversations)
@@ -228,9 +228,8 @@ export function bootConversations() {
       // If a new message arrives for the conversation the user is currently
       // viewing, treat it as already-seen — mark read on the server BEFORE we
       // reload, so the badge never blinks up to 1 just to drop back to 0.
-      const active = useApp.getState().selectedConversationId
       if (e.type === 'message.new' && e.conversationId === active) {
-        void api.markRead(e.conversationId).then(() => useConversations.getState().reload())
+        void api.markRead(e.conversationId).catch(() => {}).then(() => useConversations.getState().reload())
         return
       }
       void useConversations.getState().reload()

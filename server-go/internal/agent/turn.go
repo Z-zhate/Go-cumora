@@ -248,10 +248,14 @@ func (s *Store) SendMessageWithQuote(ctx context.Context, convoID, authorID, bod
 		}
 		quoted = quotedMessageID
 	}
+	var companyID *string
+	if err := tx.QueryRow(ctx, `SELECT company_id FROM conversations WHERE id = $1`, convoID).Scan(&companyID); err != nil {
+		return 0, fmt.Errorf("lookup company: %w", err)
+	}
 	_, err = tx.Exec(ctx, `
-		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, attachment, quoted_message_id)
-		VALUES ($1,$2,$3,'text',$4,$5,$6::jsonb,$7)`,
-		newID("m"), convoID, authorID, body, seq, attJSON, quoted)
+		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id, attachment, quoted_message_id)
+		VALUES ($1,$2,$3,'text',$4,$5,$6,$7::jsonb,$8)`,
+		newID("m"), convoID, authorID, body, seq, companyID, attJSON, quoted)
 	if err != nil {
 		return 0, fmt.Errorf("insert message: %w", err)
 	}

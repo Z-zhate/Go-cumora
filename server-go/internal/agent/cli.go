@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -170,7 +171,6 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 		}
 		return nil, err
 	}
-
 	// Posted: advance my own seen boundary; clear the hold token and
 	// compose anchor.
 	r.RecordSeen(ctx, me, convoID, seq)
@@ -178,6 +178,23 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 	r.ClearComposeAnchor(ctx, me, convoID)
 	var messageID string
 	_ = s.Pool.QueryRow(ctx, `SELECT id FROM messages WHERE conversation_id=$1 AND author_id=$2 AND sequence=$3 LIMIT 1`, convoID, me, seq).Scan(&messageID)
+	// Broadcast to WS (and scheduler) — mirrors human POST /messages publish.
+	// Without this, BYOA agent messages land in DB but never hit the live
+	// `message.new` fan-out, so the selected conversation stays stale until
+	// the user switches tabs and triggers a reload.
+	if r != nil && messageID != "" {
+		var companyID string
+		if err := s.Pool.QueryRow(ctx, `SELECT company_id FROM conversations WHERE id=$1`, convoID).Scan(&companyID); err == nil && companyID != "" {
+			ev, _ := json.Marshal(map[string]any{
+				"type": "message.new", "conversationId": convoID, "companyId": companyID,
+				"message": map[string]any{
+					"id": messageID, "conversationId": convoID, "authorId": me,
+					"kind": "text", "body": body, "sequence": seq, "at": time.Now().UTC().Format(time.RFC3339),
+				},
+			})
+			_ = r.Publish(ctx, "cumora:msg.new", string(ev))
+		}
+	}
 	return &ReplyResult{Seq: seq, MessageID: messageID}, nil
 }
 func heldResult(reason string, upToSeq int64) *ReplyResult {

@@ -228,7 +228,7 @@ func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
 	// Best-effort company resolution for the app's boot state.
 	companyID := ""
 	_ = s.Auth.Pool.QueryRow(r.Context(),
-		`SELECT company_id FROM company_members WHERE user_id=$1 ORDER BY created_at LIMIT 1`, userID).Scan(&companyID)
+		`SELECT company_id FROM company_members WHERE user_id=$1 ORDER BY joined_at LIMIT 1`, userID).Scan(&companyID)
 	http.Redirect(w, r, "/#token="+rawToken+"&companyId="+companyID, http.StatusFound)
 }
 

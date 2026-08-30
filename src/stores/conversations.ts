@@ -228,7 +228,7 @@ export function bootConversations() {
       // If a new message arrives for the conversation the user is currently
       // viewing, treat it as already-seen — mark read on the server BEFORE we
       // reload, so the badge never blinks up to 1 just to drop back to 0.
-      if (e.type === 'message.new' && e.conversationId === active) {
+      if (e.type === 'message.new' && e.conversationId === useApp.getState().selectedConversationId) {
         void api.markRead(e.conversationId).catch(() => {}).then(() => useConversations.getState().reload())
         return
       }

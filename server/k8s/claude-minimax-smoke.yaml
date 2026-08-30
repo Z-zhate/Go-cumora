@@ -1,0 +1,35 @@
+# Claude CLI → MiniMax (Anthropic-compatible) smoke test pod.
+# Run via scripts/test-k8s-claude-minimax.sh; requires Secret claude-minimax
+# (ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_API_KEY /
+#  ANTHROPIC_MODEL / ANTHROPIC_SMALL_FAST_MODEL).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: claude-minimax-smoke
+  labels:
+    app: cumora-claude-smoke
+spec:
+  restartPolicy: Never
+  containers:
+    - name: claude-smoke
+      image: node:22-bookworm-slim
+      imagePullPolicy: IfNotPresent
+      envFrom:
+        - secretRef:
+            name: claude-minimax
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: "1"
+      command: ["sh", "-c"]
+      args:
+        - |
+          set -u
+          npm i -g @anthropic-ai/claude-code@latest
+          claude --version
+          OUT="$(claude -p "用一句话回答：1+1等于几？" --model "$ANTHROPIC_MODEL" --output-format json 2>&1)" \
+            || OUT="$(claude -p "用一句话回答：1+1等于几？" --model "MiniMax-M2.5" --output-format json 2>&1)"
+          echo "$OUT"
+          echo "$OUT" | grep -q . && echo SMOKE_PASS

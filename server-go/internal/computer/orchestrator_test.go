@@ -430,3 +430,42 @@ func TestParsePodHealth(t *testing.T) {
 		t.Fatalf("malformed health: %+v", got)
 	}
 }
+
+func TestAgentPodManifestAnthropicEnv(t *testing.T) {
+	envOf := func(opts PodManifestOptions) map[string]string {
+		pod := map[string]any{}
+		if err := json.Unmarshal(AgentPodManifest(opts), &pod); err != nil {
+			t.Fatal(err)
+		}
+		container := pod["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)
+		out := map[string]string{}
+		for _, e := range container["env"].([]any) {
+			m := e.(map[string]any)
+			out[m["name"].(string)] = m["value"].(string)
+		}
+		return out
+	}
+
+	set := envOf(PodManifestOptions{
+		AgentID: "a", RuntimeToken: "tok",
+		AnthropicBaseURL: "https://api.minimaxi.com/anthropic", AnthropicToken: "sk-cp-test",
+		AnthropicModel: "minimax-m2.5", AnthropicSmallModel: "minimax-m2.5",
+	})
+	for name, want := range map[string]string{
+		"ANTHROPIC_BASE_URL":         "https://api.minimaxi.com/anthropic",
+		"ANTHROPIC_AUTH_TOKEN":       "sk-cp-test",
+		"ANTHROPIC_MODEL":            "minimax-m2.5",
+		"ANTHROPIC_SMALL_FAST_MODEL": "minimax-m2.5",
+	} {
+		if got := set[name]; got != want {
+			t.Fatalf("%s = %q, want %q", name, got, want)
+		}
+	}
+
+	unset := envOf(PodManifestOptions{AgentID: "a", RuntimeToken: "tok"})
+	for _, name := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_MODEL", "ANTHROPIC_SMALL_FAST_MODEL"} {
+		if v, ok := unset[name]; ok {
+			t.Fatalf("%s unexpectedly present = %q", name, v)
+		}
+	}
+}

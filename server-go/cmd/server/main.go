@@ -167,7 +167,12 @@ func main() {
 					openaiKey, openaiBase = *userKey, agent.Sub2apiOpenAIBaseURL()
 				}
 			}
-			return computer.AgentPodManifest(computer.PodManifestOptions{AgentID: agentID, RuntimeToken: token, Image: envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"), RuntimeURL: envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"), OpenAIKey: openaiKey, OpenAIBaseURL: openaiBase, IdleMS: 3 * 60 * 1000, NoWorkMS: 90 * 1000, UsePVC: os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi")})
+			anthropicBase := os.Getenv("ANTHROPIC_BASE_URL")
+			anthropicToken := os.Getenv("ANTHROPIC_AUTH_TOKEN")
+			if anthropicToken == "" {
+				anthropicToken = os.Getenv("ANTHROPIC_API_KEY")
+			}
+			return computer.AgentPodManifest(computer.PodManifestOptions{AgentID: agentID, RuntimeToken: token, Image: envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"), RuntimeURL: envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"), OpenAIKey: openaiKey, OpenAIBaseURL: openaiBase, IdleMS: 3 * 60 * 1000, NoWorkMS: 90 * 1000, UsePVC: os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"), AnthropicBaseURL: anthropicBase, AnthropicToken: anthropicToken, AnthropicModel: os.Getenv("ANTHROPIC_MODEL"), AnthropicSmallModel: os.Getenv("ANTHROPIC_SMALL_FAST_MODEL")})
 		}
 		defer podOrch.Close()
 	}

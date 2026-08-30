@@ -20,6 +20,10 @@ type PodManifestOptions struct {
 	// Optional claude-CLI channel: when set, these land as ANTHROPIC_* env
 	// on the agent Pod (pod-agent's OpenAI path ignores them).
 	AnthropicBaseURL, AnthropicToken, AnthropicModel, AnthropicSmallModel string
+	// ExtraEnv merges after every fixed/conditional entry: an existing key
+	// is replaced in place, a new key is appended. Empty values are dropped.
+	// Drives the per-user pod service configuration (user_pod_configs).
+	ExtraEnv map[string]string
 }
 
 func SafePodName(agentID string) string {
@@ -105,6 +109,24 @@ func AgentPodManifest(opts PodManifestOptions) []byte {
 	if opts.AnthropicSmallModel != "" {
 		container["env"] = append(container["env"].([]map[string]string),
 			map[string]string{"name": "ANTHROPIC_SMALL_FAST_MODEL", "value": opts.AnthropicSmallModel})
+	}
+	for k, v := range opts.ExtraEnv {
+		if v == "" {
+			continue
+		}
+		env := container["env"].([]map[string]string)
+		replaced := false
+		for i := range env {
+			if env[i]["name"] == k {
+				env[i]["value"] = v
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			env = append(env, map[string]string{"name": k, "value": v})
+		}
+		container["env"] = env
 	}
 	meta := map[string]any{"name": SafePodName(opts.AgentID), "labels": map[string]string{"app": "cumora-agent", "cumora.agent": strings.TrimPrefix(SafePodName(opts.AgentID), "agent-")}}
 	spec := map[string]any{"restartPolicy": "OnFailure", "containers": []any{container}, "tolerations": []map[string]string{{"key": "cloud.google.com/gke-spot", "operator": "Equal", "value": "true", "effect": "NoSchedule"}}, "volumes": []any{vol}}

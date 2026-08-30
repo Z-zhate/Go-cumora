@@ -469,3 +469,51 @@ func TestAgentPodManifestAnthropicEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentPodManifestExtraEnv(t *testing.T) {
+	opts := PodManifestOptions{AgentID: "my-agent", RuntimeToken: "tok", OpenAIKey: "orig-key", OpenAIBaseURL: "https://orig.example"}
+	opts.ExtraEnv = map[string]string{
+		"OPENAI_API_KEY":       "override-key",                         // replaces the fixed entry in place
+		"ANTHROPIC_BASE_URL":   "https://api.minimaxi.com/anthropic",   // appended (claude channel)
+		"ANTHROPIC_MODEL":      "minimax-m2.5",
+		"CUMORA_AGENT_SERVICE": "claude",
+		"EMPTY_SHOULD_DROP":    "", // empty values never land
+	}
+	manifest := AgentPodManifest(opts)
+	var pod struct {
+		Spec struct {
+			Containers []struct {
+				Env []map[string]string `json:"env"`
+			} `json:"containers"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(manifest, &pod); err != nil {
+		t.Fatal(err)
+	}
+	env := pod.Spec.Containers[0].Env
+	got := map[string]string{}
+	for _, e := range env {
+		got[e["name"]] = e["value"]
+	}
+	if got["OPENAI_API_KEY"] != "override-key" {
+		t.Fatalf("OPENAI_API_KEY = %q, want override-key (fixed entry replaced)", got["OPENAI_API_KEY"])
+	}
+	if got["ANTHROPIC_BASE_URL"] != "https://api.minimaxi.com/anthropic" {
+		t.Fatalf("ANTHROPIC_BASE_URL = %q", got["ANTHROPIC_BASE_URL"])
+	}
+	if got["CUMORA_AGENT_SERVICE"] != "claude" {
+		t.Fatalf("CUMORA_AGENT_SERVICE = %q", got["CUMORA_AGENT_SERVICE"])
+	}
+	if _, ok := got["EMPTY_SHOULD_DROP"]; ok {
+		t.Fatal("empty ExtraEnv value must be dropped")
+	}
+	if len(env) != 11 { // 8 fixed + 3 extras (OPENAI_API_KEY is a replace)
+		t.Fatalf("env entries = %d, want 11", len(env))
+	}
+
+	// No ExtraEnv → output unchanged (byte-level backward compatibility).
+	base := AgentPodManifest(PodManifestOptions{AgentID: "plain", RuntimeToken: "t", OpenAIKey: "k"})
+	if len(base) == 0 || !strings.Contains(string(base), `"name":"OPENAI_API_KEY"`) {
+		t.Fatalf("base manifest broken")
+	}
+}

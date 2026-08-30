@@ -172,7 +172,26 @@ func main() {
 			if anthropicToken == "" {
 				anthropicToken = os.Getenv("ANTHROPIC_API_KEY")
 			}
-			return computer.AgentPodManifest(computer.PodManifestOptions{AgentID: agentID, RuntimeToken: token, Image: envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"), RuntimeURL: envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"), OpenAIKey: openaiKey, OpenAIBaseURL: openaiBase, IdleMS: 3 * 60 * 1000, NoWorkMS: 90 * 1000, UsePVC: os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"), AnthropicBaseURL: anthropicBase, AnthropicToken: anthropicToken, AnthropicModel: os.Getenv("ANTHROPIC_MODEL"), AnthropicSmallModel: os.Getenv("ANTHROPIC_SMALL_FAST_MODEL")})
+			opts := computer.PodManifestOptions{
+				AgentID: agentID, RuntimeToken: token,
+				Image:      envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"),
+				RuntimeURL: envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"),
+				OpenAIKey:  openaiKey, OpenAIBaseURL: openaiBase,
+				IdleMS: 3 * 60 * 1000, NoWorkMS: 90 * 1000,
+				UsePVC: os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"),
+				AnthropicBaseURL: anthropicBase, AnthropicToken: anthropicToken,
+				AnthropicModel: os.Getenv("ANTHROPIC_MODEL"), AnthropicSmallModel: os.Getenv("ANTHROPIC_SMALL_FAST_MODEL"),
+			}
+			// Per-user pod service config: the agent's company owner user's
+			// user_pod_configs row decides the injected env + image. No row →
+			// global defaults above apply unchanged (byte-compatible).
+			if extra, img := podUserConfig(context.Background(), pool, companyID, anthropicBase, anthropicToken); extra != nil {
+				opts.ExtraEnv = extra
+				if img != "" {
+					opts.Image = img
+				}
+			}
+			return computer.AgentPodManifest(opts)
 		}
 		defer podOrch.Close()
 	}
@@ -306,4 +325,62 @@ func envDurationMS(key string, fallback time.Duration) time.Duration {
 		}
 	}
 	return fallback
+}
+
+// podUserConfig resolves the company owner user's user_pod_configs row
+// into pod env overrides and an optional image override. Returns
+// (nil, "") when no row exists so callers keep global defaults.
+//
+// service-specific defaults:
+//   - claude → ANTHROPIC_* filled from global env when the config row
+//     doesn't pin them; model/fast_model columns map to
+//     ANTHROPIC_MODEL / ANTHROPIC_SMALL_FAST_MODEL
+//   - openai|codex → model/fast_model columns map to OPENAI_MODEL /
+//     OPENAI_MODEL_SUPPORT (the pod-agent's OpenAI path)
+//
+// env values from the config row always win over the column mapping.
+func podUserConfig(ctx context.Context, pool *pgxpool.Pool, companyID, globalAnthropicBase, globalAnthropicToken string) (map[string]string, string) {
+	var ownerID string
+	if err := pool.QueryRow(ctx, `
+		SELECT u.id FROM companies c JOIN users u ON u.id=c.owner_user_id WHERE c.id=$1`,
+		companyID).Scan(&ownerID); err != nil || ownerID == "" {
+		return nil, ""
+	}
+	var service string
+	var model, fastModel, image *string
+	var envRaw []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT service, model, fast_model, image, env FROM user_pod_configs WHERE user_id=$1`,
+		ownerID).Scan(&service, &model, &fastModel, &image, &envRaw); err != nil {
+		return nil, ""
+	}
+	extra := map[string]string{}
+	_ = json.Unmarshal(envRaw, &extra)
+	if service == "claude" {
+		if extra["ANTHROPIC_BASE_URL"] == "" {
+			extra["ANTHROPIC_BASE_URL"] = globalAnthropicBase
+		}
+		if extra["ANTHROPIC_AUTH_TOKEN"] == "" {
+			extra["ANTHROPIC_AUTH_TOKEN"] = globalAnthropicToken
+		}
+		if extra["ANTHROPIC_MODEL"] == "" && model != nil {
+			extra["ANTHROPIC_MODEL"] = *model
+		}
+		if extra["ANTHROPIC_SMALL_FAST_MODEL"] == "" && fastModel != nil {
+			extra["ANTHROPIC_SMALL_FAST_MODEL"] = *fastModel
+		}
+	} else {
+		if extra["OPENAI_MODEL"] == "" && model != nil {
+			extra["OPENAI_MODEL"] = *model
+		}
+		if extra["OPENAI_MODEL_SUPPORT"] == "" && fastModel != nil {
+			extra["OPENAI_MODEL_SUPPORT"] = *fastModel
+		}
+	}
+	extra["CUMORA_AGENT_SERVICE"] = service
+	img := ""
+	if image != nil {
+		img = *image
+	}
+	return extra, img
 }

@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import { useAuth } from '@/stores/auth'
 import { AuthGate } from '@/components/AuthGate'
+import { PasswordAuth } from '../components/PasswordAuth'
 import { CloudLogo } from '@/components/Avatar'
 import { GetDesktopAppLink } from '@/components/GetDesktopAppLink'
 
@@ -136,6 +137,12 @@ function WebLanding() {
           </div>
         </div>
         <div className="w-full flex flex-col gap-3">
+          <PasswordAuth />
+          <div className="w-full flex items-center gap-3 text-[11px] text-ink-300 font-display italic">
+            <div className="flex-1 h-px bg-ink-100" />
+            或使用 OAuth 登录
+            <div className="flex-1 h-px bg-ink-100" />
+          </div>
           <button
             type="button"
             onClick={() => go('google')}

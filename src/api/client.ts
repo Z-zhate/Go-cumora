@@ -751,6 +751,20 @@ export const api = {
   },
   authLogout: () =>
     http<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+  /** Username/email + password login. Returns a session token + the
+   *  user's first company, mirroring the OAuth fragment payload. */
+  authLogin: (input: { login: string; password: string }) =>
+    http<{ token: string; companyId: string }>('/auth/login', { method: 'POST', body: JSON.stringify(input) }),
+  /** Self-service registration (username/email/password). Creates the
+   *  user + personal workspace and returns a session. */
+  authRegister: (input: { username: string; email: string; password: string; displayName?: string }) =>
+    http<{ token: string; companyId: string }>('/auth/register', { method: 'POST', body: JSON.stringify(input) }),
+  /** Request a password-reset email. Always 200 (no user enumeration). */
+  authRequestReset: (input: { email: string }) =>
+    http<{ ok: boolean }>('/auth/request-reset', { method: 'POST', body: JSON.stringify(input) }),
+  /** Consume a reset token and set a new password (revokes all sessions). */
+  authResetPassword: (input: { token: string; password: string }) =>
+    http<{ ok: boolean }>('/auth/reset-password', { method: 'POST', body: JSON.stringify(input) }),
   /** Permanently delete the signed-in user's account. Soft-deletes
    *  the user row + clears PII + invalidates every session + drops
    *  OAuth linkages. After this call returns 200, the local Bearer

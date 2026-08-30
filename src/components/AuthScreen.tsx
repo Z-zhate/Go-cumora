@@ -16,6 +16,7 @@ import { api, getServerOrigin, setServerOrigin } from '@/api/client'
 import { isCapacitorIOS, isElectron } from '@/lib/runtime'
 import { isNativePlatform, nativePlatform, runAppleSignIn, runOAuth } from '@/lib/native'
 import { useAuth } from '@/stores/auth'
+import { PasswordAuth } from './PasswordAuth'
 import { CloudLogo } from './Avatar'
 import { WindowDragStrip } from './WindowDragStrip'
 
@@ -176,6 +177,12 @@ export function AuthScreen() {
           </div>
         </div>
         <div className="w-full flex flex-col gap-3">
+          <PasswordAuth />
+          <div className="w-full flex items-center gap-3 text-[11px] text-ink-300 font-display italic">
+            <div className="flex-1 h-px bg-ink-100" />
+            或使用 OAuth 登录
+            <div className="flex-1 h-px bg-ink-100" />
+          </div>
           {/* Sign in with Apple — iOS-only for now. Apple Review
               Guideline 4.8 requires SIWA be offered as an equivalent
               option whenever an iOS app exposes any third-party

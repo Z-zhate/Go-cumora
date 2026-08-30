@@ -1278,3 +1278,16 @@
 }
 .obs-thead-compact { font-size: 11px; }
 .obs-row-compact { padding: 10px 6px; }
+
+/* ---- P4: create-user form + account actions + pod config editor ---- */
+.admin-create-form { padding: 12px 24px; border-bottom: 1px solid var(--ink-100); background: var(--paper); }
+.admin-create-grid { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.admin-create-grid .admin-input { min-width: 180px; }
+.admin-account-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.admin-account-actions .admin-input { min-width: 180px; }
+.admin-account-msg { font-size: 12px; color: var(--ink-600); }
+.admin-pod-config { display: flex; flex-direction: column; gap: 8px; }
+.admin-pod-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-pod-grid .admin-input { min-width: 200px; }
+.admin-pod-env { width: 100%; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; resize: vertical; }
+.admin-pod-actions { display: flex; gap: 8px; align-items: center; }

@@ -3,7 +3,7 @@
  * admin toggles per row.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { adminApi, type AdminUser, type AdminUserDetail, type AdminStats, type Tier } from './api'
+import { adminApi, type AdminUser, type AdminUserDetail, type AdminStats, type PodConfig, type PodService, type Tier } from './api'
 import { Pager } from './Pager'
 import { useAuth } from '@/stores/auth'
 
@@ -19,6 +19,7 @@ export function UsersPage({ stats }: { stats: AdminStats | null }) {
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [showCreate, setShowCreate] = useState(false)
 
   const load = useCallback(async (nextOffset: number) => {
     setLoading(true); setErr(null)
@@ -110,8 +111,15 @@ export function UsersPage({ stats }: { stats: AdminStats | null }) {
             <option value="pro">Pro</option>
             <option value="max">Max</option>
           </select>
+          <button type="button" className="btn-ghost" onClick={() => setShowCreate((v) => !v)}>
+            {showCreate ? 'Cancel' : '+ Create user'}
+          </button>
         </div>
       </header>
+
+      {showCreate && (
+        <CreateUserForm onCreated={() => { setShowCreate(false); void load(0) }} />
+      )}
 
       {err && <div className="admin-banner-err">{err}</div>}
 
@@ -186,6 +194,7 @@ function UserRow({ u, expanded, onToggleExpand, onTierChange, onAdminToggle, onS
               {u.suspended && <span className="admin-pill admin-pill-warn" style={{ marginLeft: 8 }}>suspended</span>}
             </div>
             <div className="admin-cell-user-email">{u.email}</div>
+            {u.username && <div className="admin-cell-user-email">@{u.username}</div>}
           </div>
         </div>
         <div onClick={(e) => e.stopPropagation()} data-label="Tier">
@@ -245,6 +254,13 @@ function UserRow({ u, expanded, onToggleExpand, onTierChange, onAdminToggle, onS
                 </button>
               </div>
               <div className="admin-detail-companies">
+                <div className="admin-detail-label">Account</div>
+                <AccountActions userId={u.id} detail={detail} onUpdated={(patch) => setDetail({ ...detail, ...patch })} />
+              </div>
+              <div className="admin-detail-companies">
+                <PodConfigEditor userId={u.id} />
+              </div>
+              <div className="admin-detail-companies">
                 <div className="admin-detail-label">Companies ({detail.companies.length})</div>
                 {detail.companies.length === 0 && <div className="admin-empty">No companies.</div>}
                 {detail.companies.map((c) => (
@@ -281,4 +297,195 @@ function fmtDate(iso: string): string {
 function fmtDateTime(iso: string): string {
   const d = new Date(iso)
   return d.toLocaleString(undefined, { year: '2-digit', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+/** Inline create-user form (admin provisioning). Same fields as
+ *  self-registration plus a tier picker. */
+function CreateUserForm({ onCreated }: { onCreated: () => void }) {
+  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [displayName, setDisplayName] = useState('')
+  const [tier, setTier] = useState<Tier>('free')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true); setErr(null)
+    try {
+      await adminApi.createUser({
+        username, email, password,
+        displayName: displayName.trim() || undefined,
+        tier,
+      })
+      onCreated()
+    } catch (cause) {
+      setErr(cause instanceof Error ? cause.message : String(cause))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="admin-create-form" onSubmit={submit}>
+      <div className="admin-create-grid">
+        <input className="admin-input" placeholder="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+        <input className="admin-input" type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input className="admin-input" type="password" placeholder="password (min 8)" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
+        <input className="admin-input" placeholder="display name (optional)" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        <select className="admin-select" value={tier} onChange={(e) => setTier(e.target.value as Tier)}>
+          <option value="free">Free</option>
+          <option value="pro">Pro</option>
+          <option value="max">Max</option>
+        </select>
+        <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Creating…' : 'Create'}</button>
+      </div>
+      {err && <div className="admin-banner-err">{err}</div>}
+    </form>
+  )
+}
+
+/** Username rename + password reset for one user. */
+function AccountActions({ userId, detail, onUpdated }: {
+  userId: string
+  detail: AdminUserDetail
+  onUpdated: (patch: Partial<AdminUser>) => void
+}) {
+  const [username, setUsername] = useState(detail.username ?? '')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  const saveUsername = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      const updated = await adminApi.patchUser(userId, { username: username.trim() })
+      onUpdated(updated)
+      setMsg('Username saved.')
+    } catch (cause) {
+      setMsg(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resetPassword = async () => {
+    const pw = window.prompt(`Reset password for ${detail.email}?\n\nThe user will be signed out everywhere and must use the new password.`)
+    if (pw === null) return
+    setBusy(true); setMsg(null)
+    try {
+      await adminApi.patchUser(userId, { password: pw })
+      setMsg('Password reset — user signed out on all devices.')
+    } catch (cause) {
+      setMsg(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="admin-account-actions">
+      <input
+        className="admin-input"
+        placeholder="username"
+        value={username}
+        onChange={(e) => setUsername(e.target.value)}
+        disabled={busy}
+      />
+      <button type="button" className="btn-ghost" onClick={saveUsername} disabled={busy || username === (detail.username ?? '')}>
+        Save username
+      </button>
+      <button type="button" className="btn-ghost admin-btn-danger" onClick={resetPassword} disabled={busy}>
+        Reset password
+      </button>
+      {msg && <span className="admin-account-msg">{msg}</span>}
+    </div>
+  )
+}
+
+/** Per-user k3s pod service configuration (openai | codex | claude).
+ *  env is edited as KEY=VALUE lines. */
+function PodConfigEditor({ userId }: { userId: string }) {
+  const [loaded, setLoaded] = useState(false)
+  const [cfg, setCfg] = useState<PodConfig | null>(null)
+  const [service, setService] = useState<PodService>('openai')
+  const [model, setModel] = useState('')
+  const [fastModel, setFastModel] = useState('')
+  const [image, setImage] = useState('')
+  const [envText, setEnvText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (loaded) return
+    setLoaded(true)
+    adminApi.getPodConfig(userId)
+      .then((c) => {
+        setCfg(c)
+        if (c) {
+          setService(c.service)
+          setModel(c.model ?? '')
+          setFastModel(c.fastModel ?? '')
+          setImage(c.image ?? '')
+          setEnvText(Object.entries(c.env).map(([k, v]) => `${k}=${v}`).join('\n'))
+        }
+      })
+      .catch((e) => setMsg(`load failed: ${e instanceof Error ? e.message : e}`))
+  }, [loaded, userId])
+
+  const parseEnv = (text: string): Record<string, string> => {
+    const out: Record<string, string> = {}
+    for (const line of text.split('\n')) {
+      const t = line.trim()
+      if (!t || t.startsWith('#')) continue
+      const eq = t.indexOf('=')
+      if (eq <= 0) continue
+      out[t.slice(0, eq).trim()] = t.slice(eq + 1).trim()
+    }
+    return out
+  }
+
+  const save = async () => {
+    setBusy(true); setMsg(null)
+    try {
+      await adminApi.putPodConfig(userId, {
+        service,
+        model: model.trim() || null,
+        fastModel: fastModel.trim() || null,
+        image: image.trim() || null,
+        env: parseEnv(envText),
+      })
+      setMsg('Pod config saved — applies to this user\u2019s agents on next pod spawn.')
+    } catch (cause) {
+      setMsg(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="admin-pod-config">
+      <div className="admin-detail-label">k3s Pod service config {cfg ? '' : '(default)'}</div>
+      <div className="admin-pod-grid">
+        <select className="admin-select" value={service} onChange={(e) => setService(e.target.value as PodService)}>
+          <option value="openai">openai</option>
+          <option value="codex">codex</option>
+          <option value="claude">claude</option>
+        </select>
+        <input className="admin-input" placeholder="model (e.g. minimax-m2.5)" value={model} onChange={(e) => setModel(e.target.value)} />
+        <input className="admin-input" placeholder="fast model" value={fastModel} onChange={(e) => setFastModel(e.target.value)} />
+        <input className="admin-input" placeholder="image override" value={image} onChange={(e) => setImage(e.target.value)} />
+      </div>
+      <textarea
+        className="admin-input admin-pod-env"
+        placeholder={'env overrides, one per line:\nANTHROPIC_BASE_URL=https://api.minimaxi.com/anthropic\nANTHROPIC_MODEL=minimax-m2.5'}
+        value={envText}
+        onChange={(e) => setEnvText(e.target.value)}
+        rows={4}
+      />
+      <div className="admin-pod-actions">
+        <button type="button" className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save pod config'}</button>
+        {msg && <span className="admin-account-msg">{msg}</span>}
+      </div>
+    </div>
+  )
 }

@@ -54,6 +54,8 @@ export interface AdminUser {
   id: string
   email: string
   name: string
+  /** Null for legacy OAuth users who never picked a username. */
+  username: string | null
   /** Always non-null: server falls back to a gravatar identicon when
    *  users.avatar_url is NULL (legacy users / dev seed). */
   avatarUrl: string
@@ -82,6 +84,19 @@ export interface AdminUserDetail extends AdminUser {
     createdAt: string
     agentCount: number
   }>
+}
+
+export type PodService = 'openai' | 'codex' | 'claude'
+
+export interface PodConfig {
+  userId: string
+  service: PodService
+  model: string | null
+  fastModel: string | null
+  image: string | null
+  /** Literal env vars injected into the agent pod (base URLs, keys, models). */
+  env: Record<string, string>
+  updatedAt?: string
 }
 
 export interface AdminWaitlistEntry {
@@ -308,9 +323,26 @@ export const adminApi = {
     )
   },
   getUser: (id: string) => http<AdminUserDetail>(`/users/${id}`),
+  /** Provision a username/password account (same workspace shape as
+   *  self-registration). */
+  createUser: (input: { username: string; email: string; password: string; displayName?: string; tier?: Tier }) =>
+    http<{ id: string; username: string; email: string; companyId: string; tier: Tier }>('/users', {
+      method: 'POST',
+      body: JSON.stringify({ ...input, tier: input.tier ?? 'free' }),
+    }),
+  /** Per-user k3s pod service configuration (null when unset). */
+  getPodConfig: (id: string) => http<PodConfig | null>(`/users/${id}/pod-config`),
+  putPodConfig: (
+    id: string,
+    cfg: { service: PodService; model?: string | null; fastModel?: string | null; image?: string | null; env: Record<string, string> },
+  ) =>
+    http<{ ok: boolean }>(`/users/${id}/pod-config`, {
+      method: 'PUT',
+      body: JSON.stringify(cfg),
+    }),
   patchUser: (
     id: string,
-    patch: { tier?: Tier; isAdmin?: boolean; suspended?: boolean; suspensionReason?: string | null },
+    patch: { tier?: Tier; isAdmin?: boolean; suspended?: boolean; suspensionReason?: string | null; username?: string; password?: string },
   ) =>
     http<AdminUser>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
 

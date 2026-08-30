@@ -31,6 +31,14 @@ Cumora 后端的 Go 迁移版（`dev_go` 分支）。与 Node 版（`server/`，
 
 `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`
 
+### 用户名/密码认证（与 OAuth 并存，无需配置即可用）
+
+- `POST /auth/register` / `POST /auth/login`（用户名或邮箱）/ `POST /auth/request-reset` / `POST /auth/reset-password` / `POST /me/password`
+- 密码 bcrypt 存储（`bcrypt:` 前缀）；登录节流走 `auth_attempts`，审计走 `audit_events`
+- 重置邮件经 `EmailSender`（Resend；未配 key 时 mock，链接打服务日志）
+- `CUMORA_WEB_BASE_URL`：重置链接里的前端基址（默认 `http://localhost:5180`）
+- `ALLOWLISTED_ADMIN_EMAILS`：注册时自动授予 `users.is_admin` 的邮箱列表（管理台 `/admin`）
+
 ### 存储（R2 四件套齐 → presign 模式，否则本地磁盘）
 
 `R2_ACCOUNT_ID` `R2_ACCESS_KEY_ID` `R2_SECRET_ACCESS_KEY` `R2_BUCKET` `R2_PUBLIC_URL`、`UPLOAD_DIR`（本地模式目录）

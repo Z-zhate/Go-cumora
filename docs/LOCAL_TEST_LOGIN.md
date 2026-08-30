@@ -4,6 +4,22 @@
 > 原理：前端 `src/components/AuthGate.tsx` 会消费 URL `/#token=...&companyId=...`，写入 `localStorage[cumora.auth.token]` 并以 `Authorization: Bearer <token>` 探测 `GET /api/auth/me`，无需 OAuth。
 > 安全：仅本地 `cumora` 库（`postgres://postgres:postgres@localhost:5432/cumora`），生产库不受影响。Token 有效期 7 天，`migrate -fresh` 后需重建。
 
+## 0. 用户名/密码登录（新流程，与 OAuth 并存）
+
+前端登录页（`http://localhost:5180`）已提供「登录 / 注册 / 忘记密码」表单，
+与原有 Google/Apple 按钮并存：
+
+- **注册**：用户名（3-32 位小写字母/数字/_/-）+ 邮箱 + 密码（≥8 位）→ 自动创建
+  personal 工作区并登录
+- **登录**：用户名或邮箱 + 密码（`POST /auth/login` → `{token, companyId}`）
+- **忘记密码**：填邮箱 → 重置邮件走 Resend（`RESEND_API_KEY`）；未配置时
+  mock 模式，重置链接打印在 Go 服务日志（`[auth] password reset link ...`）
+  ——本地直接复制该链接即可（形如 `http://localhost:5180/#resetToken=...`）
+- **重置**：打开链接 → 设新密码 → 所有旧会话失效，重新登录
+- **老 OAuth 用户补设密码**：登录后 `POST /me/password`（无需当前密码）
+- **合并**：密码用户之后用同邮箱走 Google/Apple 登录会自动关联到同一账号
+  （`user_identities` 邮箱自动链接，后端 OAuth 路径不变）
+
 ## 1. 当前可用的测试身份
 
 | 字段 | 值 |

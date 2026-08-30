@@ -164,6 +164,73 @@ func findUserByLogin(ctx context.Context, pool *pgxpool.Pool, login string) (*us
 	return &u, nil
 }
 
+// emailExists reports whether any user (deleted or not) holds the email.
+func emailExists(ctx context.Context, pool *pgxpool.Pool, email string) (bool, error) {
+	var id string
+	err := pool.QueryRow(ctx, `SELECT id FROM users WHERE LOWER(email)=$1 LIMIT 1`, email).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// usernameExists reports whether any user holds the username.
+func usernameExists(ctx context.Context, pool *pgxpool.Pool, username string) (bool, error) {
+	var id string
+	err := pool.QueryRow(ctx, `SELECT id FROM users WHERE LOWER(username)=$1 LIMIT 1`, username).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// mintPersonalWorkspace creates the user's personal company + owner
+// membership + human participant inside tx (OAuth Path C parity).
+// Returns the new company id. Used by self-registration AND admin
+// provisioning so both land the same workspace shape.
+func mintPersonalWorkspace(ctx context.Context, tx pgx.Tx, userID, email, displayName string) (string, error) {
+	companyID := "co-" + shortID()
+	slugSeed := slugify(strings.SplitN(email, "@", 2)[0])
+	if slugSeed == "" || slugSeed == "-" {
+		slugSeed = "workspace"
+	}
+	finalSlug := slugSeed
+	inserted := false
+	for range 3 {
+		var insertedID string
+		err := tx.QueryRow(ctx, `
+			INSERT INTO companies (id, name, slug, owner_user_id) VALUES ($1,$2,$3,$4)
+			ON CONFLICT (slug) DO NOTHING RETURNING id`,
+			companyID, displayName+"'s workspace", finalSlug, userID).Scan(&insertedID)
+		if err == nil {
+			inserted = true
+			break
+		}
+		if err != pgx.ErrNoRows {
+			return "", err
+		}
+		finalSlug = slugSeed + "-" + shortID()[:4]
+		companyID = "co-" + shortID()
+	}
+	if !inserted {
+		return "", fmt.Errorf("company slug collision")
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO company_members (company_id, user_id, role) VALUES ($1,$2,'owner')`,
+		companyID, userID); err != nil {
+		return "", err
+	}
+	initial := strings.ToUpper(string([]rune(displayName)[:1]))
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO participants (id, kind, name, role, initial, avatar_bg, avatar_url, status, company_id)
+		VALUES ($1,'human',$2,NULL,$3,'#FF8870',NULL,'avail',$4)
+		ON CONFLICT (id, company_id) DO NOTHING`,
+		userID, displayName, initial, companyID); err != nil {
+		return "", err
+	}
+	return companyID, nil
+}
+
 // handleRegister creates a user with username/email/password plus their
 // personal workspace (OAuth Path C parity), then returns a session.
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
@@ -197,25 +264,26 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	var existing string
-	if err := s.Auth.Pool.QueryRow(ctx,
-		`SELECT id FROM users WHERE LOWER(email)=$1 LIMIT 1`, email).Scan(&existing); err == nil {
-		// The email is already an account (OAuth or password). Merge path:
-		// OAuth users set a password via /me/password after signing in; a
-		// password user is auto-linked when they later use OAuth with the
-		// same email. Either way, refuse a second registration.
-		writeErr(w, http.StatusConflict, "该邮箱已注册，请直接登录")
-		return
-	} else if !errors.Is(err, pgx.ErrNoRows) {
+	// The email is already an account (OAuth or password). Merge path:
+	// OAuth users set a password via /me/password after signing in; a
+	// password user is auto-linked when they later use OAuth with the
+	// same email. Either way, refuse a second registration.
+	exists, err := emailExists(ctx, s.Auth.Pool, email)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if err := s.Auth.Pool.QueryRow(ctx,
-		`SELECT id FROM users WHERE LOWER(username)=$1 LIMIT 1`, username).Scan(&existing); err == nil {
-		writeErr(w, http.StatusConflict, "用户名已被占用")
+	if exists {
+		writeErr(w, http.StatusConflict, "该邮箱已注册，请直接登录")
 		return
-	} else if !errors.Is(err, pgx.ErrNoRows) {
+	}
+	exists, err = usernameExists(ctx, s.Auth.Pool, username)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if exists {
+		writeErr(w, http.StatusConflict, "用户名已被占用")
 		return
 	}
 
@@ -227,7 +295,6 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 
 	// Create user + personal workspace in one transaction (OAuth Path C parity).
 	userID := "u-" + newOAuthState()[:12]
-	companyID := "co-" + shortID()
 	tx, err := s.Auth.Pool.Begin(ctx)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
@@ -241,45 +308,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	slugSeed := slugify(strings.SplitN(email, "@", 2)[0])
-	if slugSeed == "" || slugSeed == "-" {
-		slugSeed = "workspace"
-	}
-	finalSlug := slugSeed
-	inserted := false
-	for range 3 {
-		var insertedID string
-		err := tx.QueryRow(ctx, `
-			INSERT INTO companies (id, name, slug, owner_user_id) VALUES ($1,$2,$3,$4)
-			ON CONFLICT (slug) DO NOTHING RETURNING id`,
-			companyID, displayName+"'s workspace", finalSlug, userID).Scan(&insertedID)
-		if err == nil {
-			inserted = true
-			break
-		}
-		if err != pgx.ErrNoRows {
-			writeErr(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		finalSlug = slugSeed + "-" + shortID()[:4]
-		companyID = "co-" + shortID()
-	}
-	if !inserted {
-		writeErr(w, http.StatusInternalServerError, "company slug collision")
-		return
-	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO company_members (company_id, user_id, role) VALUES ($1,$2,'owner')`,
-		companyID, userID); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	initial := strings.ToUpper(displayName[:1])
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO participants (id, kind, name, role, initial, avatar_bg, avatar_url, status, company_id)
-		VALUES ($1,'human',$2,NULL,$3,'#FF8870',NULL,'avail',$4)
-		ON CONFLICT (id, company_id) DO NOTHING`,
-		userID, displayName, initial, companyID); err != nil {
+	companyID, err := mintPersonalWorkspace(ctx, tx, userID, email, displayName)
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}

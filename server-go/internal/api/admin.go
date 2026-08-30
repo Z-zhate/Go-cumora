@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) requireAdmin(ctx context.Context, userID string) error {
@@ -66,16 +68,34 @@ func (s *Server) handleAdmin(w http.ResponseWriter, r *http.Request) {
 		s.handleAdminUsers(w, r)
 		return
 	}
+	if rest == "users" && r.Method == http.MethodPost {
+		s.handleAdminUserCreate(w, r)
+		return
+	}
 	if strings.HasPrefix(rest, "users/") {
 		id := strings.TrimPrefix(rest, "users/")
-		if r.Method == http.MethodGet {
-			s.handleAdminUser(w, r, strings.TrimSuffix(id, "/"))
+		id = strings.TrimSuffix(id, "/")
+		if strings.HasSuffix(id, "/pod-config") {
+			uid := strings.TrimSuffix(id, "/pod-config")
+			switch r.Method {
+			case http.MethodGet:
+				s.handleAdminUserPodConfig(w, r, uid)
+			case http.MethodPut:
+				s.handleAdminUserPodConfigPut(w, r, uid)
+			default:
+				writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+			}
 			return
 		}
-		if r.Method == http.MethodPatch {
-			s.handleAdminUserPatch(w, r, strings.TrimSuffix(id, "/"))
-			return
+		switch r.Method {
+		case http.MethodGet:
+			s.handleAdminUser(w, r, id)
+		case http.MethodPatch:
+			s.handleAdminUserPatch(w, r, id)
+		default:
+			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		}
+		return
 	}
 	if rest == "stats" && r.Method == http.MethodGet {
 		s.handleAdminStats(w, r)
@@ -180,7 +200,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	args := []any{}
 	if q != "" {
 		args = append(args, "%"+strings.ToLower(q)+"%")
-		where = append(where, fmt.Sprintf("(LOWER(u.email) LIKE $%d OR LOWER(u.display_name) LIKE $%d)", len(args), len(args)))
+		where = append(where, fmt.Sprintf("(LOWER(u.email) LIKE $%d OR LOWER(u.username) LIKE $%d OR LOWER(u.display_name) LIKE $%d)", len(args), len(args), len(args)))
 	}
 	if tier == "free" || tier == "pro" || tier == "max" {
 		args = append(args, tier)
@@ -197,7 +217,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	listArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := s.Auth.Pool.Query(r.Context(), fmt.Sprintf(`
-		SELECT u.id, u.email, u.display_name, u.avatar_url, u.tier, u.is_admin,
+		SELECT u.id, u.email, u.display_name, u.username, u.avatar_url, u.tier, u.is_admin,
 		       u.sub2api_user_id, u.created_at, u.last_login_at,
 		       u.suspended_at, u.suspension_reason, u.suspended_by,
 		       (SELECT COUNT(*)::int FROM company_members cm WHERE cm.user_id=u.id)
@@ -225,13 +245,14 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 
 func scanAdminUserRow(row interface{ Scan(...any) error }) (map[string]any, error) {
 	var id, email, name, tier string
+	var username *string
 	var avatar, suspensionReason, suspendedBy *string
 	var lastLogin, suspendedAt *time.Time
 	var sub2apiID *int64
 	var isAdmin bool
 	var createdAt time.Time
 	var companyCount int
-	if err := row.Scan(&id, &email, &name, &avatar, &tier, &isAdmin, &sub2apiID, &createdAt, &lastLogin, &suspendedAt, &suspensionReason, &suspendedBy, &companyCount); err != nil {
+	if err := row.Scan(&id, &email, &name, &username, &avatar, &tier, &isAdmin, &sub2apiID, &createdAt, &lastLogin, &suspendedAt, &suspensionReason, &suspendedBy, &companyCount); err != nil {
 		return nil, err
 	}
 	avatarURL := ""
@@ -253,7 +274,7 @@ func scanAdminUserRow(row interface{ Scan(...any) error }) (map[string]any, erro
 		suspendedAtValue = suspendedAt.Format(time.RFC3339Nano)
 	}
 	return map[string]any{
-		"id": id, "email": email, "name": name, "avatarUrl": avatarURL,
+		"id": id, "email": email, "name": name, "username": username, "avatarUrl": avatarURL,
 		"tier": tier, "isAdmin": isAdmin, "sub2apiUserId": sub2,
 		"createdAt": createdAt.Format(time.RFC3339Nano), "lastLoginAt": lastLoginValue,
 		"companyCount": companyCount, "suspended": suspendedAt != nil,
@@ -263,7 +284,7 @@ func scanAdminUserRow(row interface{ Scan(...any) error }) (map[string]any, erro
 
 func (s *Server) handleAdminUser(w http.ResponseWriter, r *http.Request, id string) {
 	row := s.Auth.Pool.QueryRow(r.Context(), `
-		SELECT u.id, u.email, u.display_name, u.avatar_url, u.tier, u.is_admin,
+		SELECT u.id, u.email, u.display_name, u.username, u.avatar_url, u.tier, u.is_admin,
 		       u.sub2api_user_id, u.created_at, u.last_login_at,
 		       u.suspended_at, u.suspension_reason, u.suspended_by,
 		       (SELECT COUNT(*)::int FROM company_members cm WHERE cm.user_id=u.id)
@@ -304,6 +325,8 @@ func (s *Server) handleAdminUserPatch(w http.ResponseWriter, r *http.Request, id
 		IsAdmin          *bool   `json:"isAdmin"`
 		Suspended        *bool   `json:"suspended"`
 		SuspensionReason *string `json:"suspensionReason"`
+		Username         *string `json:"username"`
+		Password         *string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid body")
@@ -396,9 +419,55 @@ func (s *Server) handleAdminUserPatch(w http.ResponseWriter, r *http.Request, id
 			}
 		}
 	}
+	if body.Username != nil {
+		uname := strings.ToLower(strings.TrimSpace(*body.Username))
+		if !usernameRe.MatchString(uname) {
+			writeErr(w, http.StatusBadRequest, "用户名需为 3-32 位小写字母/数字/_/-，且以字母或数字开头")
+			return
+		}
+		var dup string
+		err := s.Auth.Pool.QueryRow(r.Context(),
+			`SELECT id FROM users WHERE LOWER(username)=$1 AND id<>$2 LIMIT 1`, uname, id).Scan(&dup)
+		if err == nil {
+			writeErr(w, http.StatusConflict, "用户名已被占用")
+			return
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if _, err := s.Auth.Pool.Exec(r.Context(),
+			`UPDATE users SET username=$1 WHERE id=$2`, uname, id); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	if body.Password != nil {
+		if len(*body.Password) < passwordMinLen {
+			writeErr(w, http.StatusBadRequest, fmt.Sprintf("密码至少 %d 位", passwordMinLen))
+			return
+		}
+		hash, err := HashPassword(*body.Password)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if _, err := s.Auth.Pool.Exec(r.Context(),
+			`UPDATE users SET password_hash=$1 WHERE id=$2`, hash, id); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		// Admin reset revokes every session: the user re-logs-in with the
+		// new password on all devices.
+		if _, err := s.Auth.Pool.Exec(r.Context(),
+			`DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		auditEvent(r.Context(), s.Auth.Pool, id, clientIP(r), r.UserAgent(), "admin_reset_password")
+	}
 	// PATCH returns the list-row shape in Node, not the detail companies field.
 	row := s.Auth.Pool.QueryRow(r.Context(), `
-		SELECT u.id, u.email, u.display_name, u.avatar_url, u.tier, u.is_admin,
+		SELECT u.id, u.email, u.display_name, u.username, u.avatar_url, u.tier, u.is_admin,
 		       u.sub2api_user_id, u.created_at, u.last_login_at,
 		       u.suspended_at, u.suspension_reason, u.suspended_by,
 		       (SELECT COUNT(*)::int FROM company_members cm WHERE cm.user_id=u.id)

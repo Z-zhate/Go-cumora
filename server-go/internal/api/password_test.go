@@ -13,9 +13,14 @@ import (
 )
 
 func postJSON(t *testing.T, url string, body map[string]any, token string) (*http.Response, map[string]any) {
+	return sendJSON(t, http.MethodPost, url, body, token)
+}
+
+// sendJSON issues body as the given method with an optional Bearer token.
+func sendJSON(t *testing.T, method, url string, body map[string]any, token string) (*http.Response, map[string]any) {
 	t.Helper()
 	buf, _ := json.Marshal(body)
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(buf))
+	req, err := http.NewRequest(method, url, bytes.NewReader(buf))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -76,9 +76,15 @@ func PrepareAgentHome(root string, p AgentPersona) (string, error) {
 	if err := os.MkdirAll(filepath.Join(home, "workspace"), 0o755); err != nil {
 		return "", err
 	}
+	// Sync host skills (/opt/skills) into agent homes (best-effort).
+	if _, err := os.Stat("/opt/skills"); err == nil {
+		_ = exec.Command("sh", "-c", "cp -rn /opt/skills/. "+filepath.Join(home, ".claude", "skills")+"/ 2>/dev/null; mkdir -p "+filepath.Join(home, ".codex", "skills")+" && cp -rn /opt/skills/. "+filepath.Join(home, ".codex", "skills")+"/ 2>/dev/null || true").Run()
+		if _, err := os.Stat(filepath.Join(home, "AGENTS.md")); os.IsNotExist(err) {
+			_ = os.WriteFile(filepath.Join(home, "AGENTS.md"), []byte("# "+p.Name+" — "+p.Role+"\n"), 0o644)
+		}
+	}
 	return home, nil
 }
-
 // EnsureGitRepoForCodex makes the home a throwaway git repo (app-server
 // requires one). Init + ONE empty commit only — never stages operator
 // files (engine.ts ensureGitRepoForCodex parity). Best-effort.

@@ -30,6 +30,7 @@
  */
 import { pool } from '../../db/pool.js'
 import { runAgentTurn, type AgentTurnOptions } from '../turn.js'
+import { runClaudeTurn } from './claude-engine.js'
 import { runtime } from './select.js'
 import { notifyAlert } from '../../alerting.js'
 import { pushSteer } from '../steer.js'
@@ -59,6 +60,11 @@ const state: RunnerState = {
 }
 
 let pendingTurnOptions: AgentTurnOptions | null = null
+
+// engine='claude' agents run their turns through the persistent Claude Code
+// session in claude-engine.ts instead of the OpenAI-Responses loop. The Go
+// orchestrator injects this env for participants.engine='claude' pods.
+const CLAUDE_ENGINE = (process.env.CUMORA_AGENT_ENGINE ?? '').trim().toLowerCase() === 'claude'
 
 function mergeTurnOptions(next: AgentTurnOptions | null): void {
   if (!next || Object.keys(next).length === 0) return
@@ -171,8 +177,13 @@ async function drain(agentId: string, options: AgentTurnOptions | null = null): 
       pendingTurnOptions = null
       const started = Date.now()
       try {
-        await runAgentTurn(agentId, turnOptions)
-        console.log(`[pod-agent] turn ok · ${Date.now() - started}ms`)
+        if (CLAUDE_ENGINE) {
+          await runClaudeTurn(agentId, turnOptions)
+          console.log(`[pod-agent] claude turn ok · ${Date.now() - started}ms`)
+        } else {
+          await runAgentTurn(agentId, turnOptions)
+          console.log(`[pod-agent] turn ok · ${Date.now() - started}ms`)
+        }
       } catch (err) {
         console.error(`[pod-agent] turn failed (${Date.now() - started}ms):`,
           err instanceof Error ? err.message : String(err))

@@ -6,4 +6,10 @@
 !server/docker/agent-computer-cumora.sh
 !server/docker/agent-computer-cumora-web.sh
 !server/docker/agent-computer-entrypoint.sh
+!server/docker/skills-cache/**
+# Baked Claude Code config defaults (seeded into /root/.claude at container start).
+!server/docker/claude-home/**
+# Stray 69MB zip duplicated inside the skills cache — never ship it. (Keep the
+# file on disk; exclude it from the build context only.)
+server/docker/skills-cache/skills.zip
 !agent-fuse/**

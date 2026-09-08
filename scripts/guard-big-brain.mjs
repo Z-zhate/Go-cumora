@@ -38,8 +38,10 @@ const ALLOW = {
   // where it is gated by the local triage (handler='big').
   adapterRun: ['server/src/agents/computer/daemon.ts'],
   // The engine adapter is the ONLY place that spawns the claude/codex binary
-  // (and it splits classify=small vs run=big internally).
-  engineSpawn: ['server/src/agents/computer/engine.ts'],
+  // (and it splits classify=small vs run=big internally). The pod-side claude
+  // engine is the SAME gate for cloud pods: it runs inside a 1-agent-1-pod
+  // sandbox where the whole pod IS the engine session.
+  engineSpawn: ['server/src/agents/computer/engine.ts', 'server/src/agents/runtime/claude-engine.ts'],
 }
 
 function walk(dir) {

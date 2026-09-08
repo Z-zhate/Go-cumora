@@ -59,7 +59,9 @@ FROM node:20-bookworm-slim
 #   and the LLM can't tell what's on the page.
 # unzip — for unpacking the OpenCLI browser-bridge extension at build time
 # procps — for pgrep used by the entrypoint heartbeat
-RUN apt-get update \
+RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || \
+    sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list 2>/dev/null; \
+    apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
        tini \
        bash \
@@ -111,8 +113,14 @@ ARG OPENCLI_EXTENSION_VERSION=1.0.15
 # Global install of @jackwener/opencli — gives us the `opencli` binary on
 # PATH for the in-pod agent. Daemon auto-starts on first use; the agent
 # entrypoint also primes it eagerly so the first browser call has no
-# cold-start lag.
-RUN npm install -g "@jackwener/opencli@${OPENCLI_CLI_VERSION}"
+# Claude Code CLI — PINNED. stream-json event shapes, flag surface and root/
+# bypass behavior change between releases; bump deliberately. 2.1.259 is the
+# first release with --permission-prompts, which the in-pod claude engine needs
+# because pods run as root and --dangerously-skip-permissions is rejected for
+# root (residual permission prompts must become clean denials, not hangs).
+ARG CLAUDE_CODE_VERSION=2.1.259
+RUN npm install -g "@jackwener/opencli@${OPENCLI_CLI_VERSION}" \
+ && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
 # Bundle the OpenCLI browser-bridge extension. Chrome needs the unpacked
 # extension directory passed via --load-extension, so we unzip at build
@@ -126,7 +134,22 @@ RUN mkdir -p /opt/opencli-extension \
   && rm /tmp/opencli-ext.zip \
   && ls /opt/opencli-extension
 
-WORKDIR /app
+# ─── claude + minimax MCP pre-cache ───────────────────────────────────
+# Pod 内 claude/codex 均需此 MCP 以支持联网搜索（web_search/understand_image）。
+RUN uvx --with "mcp[cli]<2.0" minimax-coding-plan-mcp --help 2>&1 | head -20 || true
+
+# ─── Skills: host 68 skills → image /opt/skills ─────────────────────────
+# 本机 ~/.claude/skills + ~/.cc-switch/skills 已聚合至 server/docker/skills-cache，
+# 镜像构建时 COPY；容器启动时 entrypoint 将 /root/.claude/skills 软链到
+# /opt/skills，Claude Code 即可原生发现全部 skills（无需逐 pod 拷贝）。
+COPY server/docker/skills-cache /opt/skills
+
+# ─── Claude Code config defaults: /opt/claude-home ──────────────────
+# Seeded into /root/.claude by agent-entrypoint at container start
+# (no-clobber): global CLAUDE.md + permission pre-approval. Skills stay at
+# /opt/skills and are exposed via a /root/.claude/skills symlink.
+COPY server/docker/claude-home /opt/claude-home
+
 
 # The CJS bundle (esbuild output) — agent loop entry: pod-agent.ts.
 COPY dist/agent/agent-computer.cjs /app/agent-computer.cjs
@@ -158,6 +181,14 @@ ENV CUMORA_RUNTIME_CLIENT=http \
     DISPLAY=:99 \
     OPENCLI_EXTENSION_DIR=/opt/opencli-extension \
     CHROME_PROFILE_DIR=/opt/chrome-profile \
-    CHROMIUM_BIN=/usr/bin/chromium
+    CHROMIUM_BIN=/usr/bin/chromium \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    DISABLE_AUTOUPDATER=1 \
+    DISABLE_TELEMETRY=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 \
+    API_TIMEOUT_MS=3000000 \
+    MCP_TIMEOUT=60000
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/agent-entrypoint"]

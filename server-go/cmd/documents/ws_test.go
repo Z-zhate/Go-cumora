@@ -20,10 +20,12 @@ import (
 // round-trips awareness + persistence.
 
 func testServer(t *testing.T) (*httptest.Server, func()) {
-	t.Helper()
 	dsn := os.Getenv("MIGRATE_DATABASE_URL")
 	if dsn == "" {
-		dsn = "postgres://root:root@192.168.10.241:5432/cumora_poc?sslmode=disable"
+		dsn = os.Getenv("DATABASE_URL")
+	}
+	if dsn == "" {
+		dsn = "postgres://postgres:postgres@localhost:5432/cumora?sslmode=disable"
 	}
 	if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
 		t.Fatalf("refusing non-postgres URL shape: %q", dsn)

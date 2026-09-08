@@ -39,7 +39,7 @@
        --dry-run=client -o yaml | kubectl apply -f -
      ```
    - 预检（Pod 外直连，快速暴露 key/域名问题）：`curl -sS -m 20 https://api.minimaxi.com/anthropic/v1/messages -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" -H "content-type: application/json" -d '{"model":"minimax-m2.5","max_tokens":32,"messages":[{"role":"user","content":"ping"}]}'`；HTTP 非 200 时打印响应体并以明确文案退出（提示可改用 `https://api.minimax.io/anthropic` 或模型 `MiniMax-M2.5` 重试）。
-   - 删除旧 Pod（`--ignore-not-found`）→ `kubectl apply -f server/k8s/claude-minimax-smoke.yaml` → 轮询 `.status.phase` 直到 `Succeeded|Failed`（超时 300s，每 5s 一次）。
+   - 删除旧 Pod（`--ignore-not-found`）→ `kubectl apply -f server/k8s/claude-minimax-smoke.yaml` → 轮询 `.status.phase` 直到 `Succeeded|Failed`（超时 300s，每 5s 一次）。 
    - `Succeeded` 且 `kubectl logs` 含 `SMOKE_PASS` → 打印 `PASS`，尾部 40 行日志；否则打印日志并 `exit 1`。收尾不删 Pod（留现场给用户 `kubectl describe`）。
 
 ### Part B — 受管 Pod 透传（依赖 Part A 无，可并行；改动小）

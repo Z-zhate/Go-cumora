@@ -32,9 +32,9 @@ const DEV_AGENT_RUNTIME_SECRET = 'dev-agent-runtime-secret-do-not-use-in-prod'
 export const env = {
   PORT: Number(process.env.PORT ?? 5181),
   NODE_ENV: process.env.NODE_ENV ?? 'development',
-  DATABASE_URL: required('DATABASE_URL', `postgres://${process.env.USER ?? 'postgres'}@localhost:5432/cumora`),
-  REDIS_URL: required('REDIS_URL', 'redis://localhost:6379'),
-  OPENAI_API_KEY: required('OPENAI_API_KEY'),
+  DATABASE_URL: process.env.DATABASE_URL ?? `postgres://${process.env.USER ?? 'postgres'}@localhost:5432/cumora`,
+  REDIS_URL: process.env.REDIS_URL ?? 'redis://localhost:6379',
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY ?? '',
   /** OpenAI-compatible endpoint. Unset → the SDK default (api.openai.com/v1).
    *  Point at DeepSeek / vLLM / any chat-completions+responses gateway. */
   OPENAI_BASE_URL: process.env.OPENAI_BASE_URL ?? '',

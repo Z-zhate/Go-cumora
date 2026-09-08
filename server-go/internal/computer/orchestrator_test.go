@@ -507,11 +507,9 @@ func TestAgentPodManifestExtraEnv(t *testing.T) {
 	if _, ok := got["EMPTY_SHOULD_DROP"]; ok {
 		t.Fatal("empty ExtraEnv value must be dropped")
 	}
-	if len(env) != 11 { // 8 fixed + 3 extras (OPENAI_API_KEY is a replace)
-		t.Fatalf("env entries = %d, want 11", len(env))
+	if len(env) != 13 { // 10 fixed (incl AGENT_RUNTIME_SECRET + REDIS_URL) + 3 extras (OPENAI_API_KEY is a replace)
+		t.Fatalf("env entries = %d, want 13", len(env))
 	}
-
-	// No ExtraEnv → output unchanged (byte-level backward compatibility).
 	base := AgentPodManifest(PodManifestOptions{AgentID: "plain", RuntimeToken: "t", OpenAIKey: "k"})
 	if len(base) == 0 || !strings.Contains(string(base), `"name":"OPENAI_API_KEY"`) {
 		t.Fatalf("base manifest broken")

@@ -153,6 +153,54 @@ else
   echo "[entrypoint] /workspace mounted via cumora-fuse"
 fi
 
+# ─── 4.5 Claude Code home seeding ─────────────────────────────────────
+# Idempotent + no-clobber: a file the agent (or a previous container on this
+# pod) already wrote always wins over the baked default. Unconditional —
+# manual `kubectl exec … claude` and smoke pods get the same surface as the
+# engine=claude turn loop. Skills stay at /opt/skills (baked); ~/.claude/skills
+# is a symlink so the CLI discovers them without a 166MB per-pod copy.
+mkdir -p /root/.claude
+[ -f /root/.claude/settings.json ] || cp /opt/claude-home/settings.json /root/.claude/settings.json
+[ -f /root/.claude/CLAUDE.md ]     || cp /opt/claude-home/CLAUDE.md /root/.claude/CLAUDE.md
+[ -e /root/.claude/skills ]        || ln -sfn /opt/skills /root/.claude/skills
+# User-scope MCP servers + state gates. Claude Code expands ${VAR} and
+# ${VAR:-default} in mcpServers command/args/env at load time, so the
+# MINIMAX_API_KEY never lands in a file baked into an image. The jq program
+# is single-quoted: the shell must NOT expand these — the literal ${...}
+# text is what claude reads.
+if [ ! -f /root/.claude.json ]; then
+  jq -n '{
+    hasCompletedOnboarding: true,
+    projects: { "/workspace": { hasTrustDialogAccepted: true } },
+    mcpServers: {
+      minimax: {
+        type: "stdio",
+        command: "uvx",
+        args: ["--with", "mcp[cli]<2.0", "minimax-coding-plan-mcp"],
+        env: {
+          MINIMAX_API_HOST: "${MINIMAX_API_HOST:-https://api.minimaxi.com}",
+          MINIMAX_API_KEY: "${MINIMAX_API_KEY:-}"
+        }
+      }
+    }
+  }' > /root/.claude.json
+fi
+# Model-tier mapping: a third-party Anthropic-compatible endpoint must resolve
+# EVERY tier, otherwise background haiku-tier calls (title generation etc.)
+# ask for real Anthropic model ids the gateway doesn't serve. Local setups do
+# the same: all tiers → the one model the endpoint actually serves.
+if [ -n "${ANTHROPIC_MODEL:-}" ]; then
+  : "${ANTHROPIC_DEFAULT_OPUS_MODEL:=$ANTHROPIC_MODEL}"
+  : "${ANTHROPIC_DEFAULT_SONNET_MODEL:=$ANTHROPIC_MODEL}"
+  : "${ANTHROPIC_DEFAULT_HAIKU_MODEL:=$ANTHROPIC_MODEL}"
+  : "${ANTHROPIC_SMALL_FAST_MODEL:=$ANTHROPIC_MODEL}"
+  export ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL \
+         ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_SMALL_FAST_MODEL
+fi
+# Documented onboarding skip (hasCompletedOnboarding above is belt-and-braces).
+export IS_DEMO="${IS_DEMO:-1}"
+echo "[entrypoint] claude home seeded ($(ls /root/.claude/skills 2>/dev/null | wc -l | tr -d ' ') skills, mcp=minimax)"
+
 # ─── 5. agent loop ────────────────────────────────────────────────────
 # Background it so we can keep handling SIGTERM (forwarded above) when
 # the pod terminates.

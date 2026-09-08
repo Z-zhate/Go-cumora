@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -17,6 +18,9 @@ type PodManifestOptions struct {
 	IdleMS, NoWorkMS                                                   int64
 	UsePVC                                                             bool
 	PVCSize, StorageClass                                              string
+	// RuntimeSecret is mirrored as AGENT_RUNTIME_SECRET inside the Pod so the
+	// agent's env.ts guard (dev default in production) does not trip.
+	RuntimeSecret string
 	// Optional claude-CLI channel: when set, these land as ANTHROPIC_* env
 	// on the agent Pod (pod-agent's OpenAI path ignores them).
 	AnthropicBaseURL, AnthropicToken, AnthropicModel, AnthropicSmallModel string
@@ -75,11 +79,16 @@ func AgentPodManifest(opts PodManifestOptions) []byte {
 	if opts.PVCSize == "" {
 		opts.PVCSize = "500Mi"
 	}
+	// Defaults keep an agent pod warm across multi-turn conversations
+	// (pod-agent runs IdleMS=10min: re-using a pod skips the ~4s claude
+	// init + ~1.5s container start, so subsequent replies are ~LLM-only).
+	// NoWorkMS=5min prevents pods spawned for a wake that never arrives
+	// (e.g. triage-rejected) from sitting idle for the full Idle window.
 	if opts.IdleMS == 0 {
-		opts.IdleMS = 3 * 60 * 1000
+		opts.IdleMS = 10 * 60 * 1000
 	}
 	if opts.NoWorkMS == 0 {
-		opts.NoWorkMS = 90 * 1000
+		opts.NoWorkMS = 5 * 60 * 1000
 	}
 	vol := map[string]any{"name": "chrome-profile"}
 	if opts.UsePVC {
@@ -88,11 +97,14 @@ func AgentPodManifest(opts PodManifestOptions) []byte {
 		vol["emptyDir"] = map[string]string{"sizeLimit": opts.PVCSize}
 	}
 	security := map[string]any{"appArmorProfile": map[string]string{"type": "Unconfined"}, "capabilities": map[string]any{"add": []string{"SYS_ADMIN"}}}
+	// orbstack 本地仅 1 个 fuse 设备，限制并发为 1 会导致 all-hands 同时唤醒 4 个 Agent 时 3 个 Pending。
+	// 本地开发去掉 fuse 资源申领，FUSE 仍可用（host 的 /dev/fuse 已挂载），仅 GKE 生产保留该申领。
+	// 如需恢复，可在 CUMORA_AGENT_NAMESPACE != "default" 时再加回。
 	container := map[string]any{
 		"name": "agent-computer", "image": opts.Image, "imagePullPolicy": "IfNotPresent", "securityContext": security,
-		"resources":    map[string]any{"requests": map[string]any{"cpu": "50m", "memory": "320Mi", "devic.es/fuse": 1}, "limits": map[string]any{"cpu": "2500m", "memory": "1.5Gi", "devic.es/fuse": 1}},
+		"resources":    map[string]any{"requests": map[string]any{"cpu": "50m", "memory": "320Mi"}, "limits": map[string]any{"cpu": "2500m", "memory": "1.5Gi"}},
 		"volumeMounts": []map[string]string{{"name": "chrome-profile", "mountPath": "/opt/chrome-profile"}},
-		"env":          []map[string]string{{"name": "CUMORA_AGENT_ID", "value": opts.AgentID}, {"name": "CUMORA_AGENT_RUNTIME_URL", "value": opts.RuntimeURL}, {"name": "CUMORA_AGENT_IDLE_MS", "value": fmt.Sprint(opts.IdleMS)}, {"name": "CUMORA_AGENT_NO_WORK_MS", "value": fmt.Sprint(opts.NoWorkMS)}, {"name": "CUMORA_PERSONA_DIR", "value": "/workspace"}, {"name": "CUMORA_AGENT_RUNTIME_TOKEN", "value": opts.RuntimeToken}, {"name": "OPENAI_API_KEY", "value": opts.OpenAIKey}, {"name": "OPENAI_BASE_URL", "value": opts.OpenAIBaseURL}},
+		"env":          []map[string]string{{"name": "CUMORA_AGENT_ID", "value": opts.AgentID}, {"name": "CUMORA_AGENT_RUNTIME_URL", "value": opts.RuntimeURL}, {"name": "CUMORA_AGENT_IDLE_MS", "value": fmt.Sprint(opts.IdleMS)}, {"name": "CUMORA_AGENT_NO_WORK_MS", "value": fmt.Sprint(opts.NoWorkMS)}, {"name": "CUMORA_PERSONA_DIR", "value": "/workspace"}, {"name": "CUMORA_AGENT_RUNTIME_TOKEN", "value": opts.RuntimeToken}, {"name": "AGENT_RUNTIME_SECRET", "value": opts.RuntimeSecret}, {"name": "REDIS_URL", "value": "redis://host.docker.internal:6380"}, {"name": "OPENAI_API_KEY", "value": opts.OpenAIKey}, {"name": "OPENAI_BASE_URL", "value": opts.OpenAIBaseURL}},
 	}
 	if opts.AnthropicBaseURL != "" {
 		container["env"] = append(container["env"].([]map[string]string),
@@ -130,6 +142,18 @@ func AgentPodManifest(opts PodManifestOptions) []byte {
 	}
 	meta := map[string]any{"name": SafePodName(opts.AgentID), "labels": map[string]string{"app": "cumora-agent", "cumora.agent": strings.TrimPrefix(SafePodName(opts.AgentID), "agent-")}}
 	spec := map[string]any{"restartPolicy": "OnFailure", "containers": []any{container}, "tolerations": []map[string]string{{"key": "cloud.google.com/gke-spot", "operator": "Equal", "value": "true", "effect": "NoSchedule"}}, "volumes": []any{vol}}
+	// 本地开发（namespace=default，即上面注释里"host 的 /dev/fuse 已挂载"所指的
+	// 环境）实际上并不会自动获得 /dev/fuse——OrbStack/k3s pod 内没有该设备节点，
+	// 直接 hostPath 挂入后设备 cgroup 仍会拒绝 open（无 device-plugin 注入的
+	// cgroup 放行）。本地 dev 干脆 privileged；生产（其它 namespace）维持
+	// 原有的 SYS_ADMIN 路径。
+	if ns := os.Getenv("CUMORA_AGENT_NAMESPACE"); ns == "" || ns == "default" {
+		security = map[string]any{"privileged": true}
+		container["securityContext"] = security
+		container["volumeMounts"] = append(container["volumeMounts"].([]map[string]string),
+			map[string]string{"name": "fuse-device", "mountPath": "/dev/fuse"})
+		spec["volumes"] = append(spec["volumes"].([]any), map[string]any{"name": "fuse-device", "hostPath": map[string]any{"path": "/dev/fuse", "type": "CharDevice"}})
+	}
 	b, _ := json.Marshal(map[string]any{"apiVersion": "v1", "kind": "Pod", "metadata": meta, "spec": spec})
 	return b
 }

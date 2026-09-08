@@ -1,0 +1,4 @@
+interface:
+  display_name: "YSC PC Adaptive Spec"
+  short_description: "新增 PC 页面 UI 设计与前端开发 1440-3840 自适应规范"
+  default_prompt: "Use $ysc-pc-adaptive-spec to design, implement, or review a new PC page under the 1440-3840 adaptive specification."

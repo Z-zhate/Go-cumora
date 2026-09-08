@@ -1,0 +1,4 @@
+interface:
+  display_name: "YSC PC Adaptive Team"
+  short_description: "团队版新增 PC 页面 1440-3840 设计与开发规范 skill"
+  default_prompt: "Use $ysc-pc-adaptive-team to design, implement, review, or check a new PC page in this repository under the 1440-3840 adaptive specification."

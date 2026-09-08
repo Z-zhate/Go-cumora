@@ -41,15 +41,16 @@
    * status dot still reads ACTIVE (not the muted resting gray). */
   --thinking: #8A78C8;
   --waiting: #FF7A6B;
-  --resting: #B8C4D1;
   --ink-900: #0A1B2E;
+  --ink-800: #112845;
   --ink-700: #233A53;
+  --ink-600: #3D5A75;
   --ink-500: #5B7186;
+  --ink-400: #7A90AD;
   --ink-300: #94A8BC;
   --ink-200: #C5D2DE;
   --ink-100: #E5ECF2;
-  --paper: #FAFCFE;
-  --cloud: #FFFFFF;
+  --ink-50: #F2F6F9;
 
   --safe-top: env(safe-area-inset-top);
   --safe-bottom: env(safe-area-inset-bottom);

@@ -1,0 +1,203 @@
+{
+  "name": "YSC PC Adaptive Spec 1440-3840 V2",
+  "visualDirection": "Industrial SaaS specification system",
+  "pages": [
+    "00 Cover",
+    "01 Foundations",
+    "02 Responsive Rules",
+    "03 Components",
+    "04 Platform Modules",
+    "05 Page Templates",
+    "06 Handoff & QA"
+  ],
+  "tokens": {
+    "color": {
+      "pageBg": "#F3F5F9",
+      "surface": "#FFFFFF",
+      "surfaceMuted": "#EEF2F7",
+      "textPrimary": "#182033",
+      "textSecondary": "rgba(24, 32, 51, 0.68)",
+      "textMuted": "rgba(24, 32, 51, 0.52)",
+      "brandGreen": "#00AB6B",
+      "brandGreenStrong": "#008D59",
+      "accentBlue": "#276EF1",
+      "accentGold": "#D89500",
+      "borderDefault": "rgba(24, 32, 51, 0.08)"
+    },
+    "radius": {
+      "card": 8,
+      "button": 999
+    },
+    "shadow": {
+      "card": "0 10 24 rgba(24, 32, 51, 0.06)"
+    },
+    "layout": {
+      "pageMinWidth": 1440,
+      "pageMaxWidth": 3840,
+      "headerHeight": 64,
+      "detailRailWidth": 320
+    },
+    "typography": {
+      "pc1440": {
+        "displayXl": { "fontSize": 58, "lineHeight": 68 },
+        "heading2": { "fontSize": 30, "lineHeight": 40 },
+        "title": { "fontSize": 18, "lineHeight": 28 },
+        "body": { "fontSize": 15, "lineHeight": 24 },
+        "bodySm": { "fontSize": 13, "lineHeight": 20 },
+        "caption": { "fontSize": 11, "lineHeight": 18 }
+      },
+      "pc1600": {
+        "displayXl": { "fontSize": 60, "lineHeight": 72 },
+        "heading2": { "fontSize": 31, "lineHeight": 41 },
+        "title": { "fontSize": 19, "lineHeight": 29 },
+        "body": { "fontSize": 15, "lineHeight": 24 },
+        "bodySm": { "fontSize": 14, "lineHeight": 22 },
+        "caption": { "fontSize": 12, "lineHeight": 18 }
+      },
+      "pc1920": {
+        "displayXl": { "fontSize": 64, "lineHeight": 76 },
+        "heading2": { "fontSize": 32, "lineHeight": 42 },
+        "title": { "fontSize": 20, "lineHeight": 30 },
+        "body": { "fontSize": 16, "lineHeight": 26 },
+        "bodySm": { "fontSize": 14, "lineHeight": 22 },
+        "caption": { "fontSize": 12, "lineHeight": 18 }
+      },
+      "pc2560": {
+        "displayXl": { "fontSize": 72, "lineHeight": 84 },
+        "heading2": { "fontSize": 36, "lineHeight": 46 },
+        "title": { "fontSize": 22, "lineHeight": 32 },
+        "body": { "fontSize": 18, "lineHeight": 28 },
+        "bodySm": { "fontSize": 15, "lineHeight": 23 },
+        "caption": { "fontSize": 12, "lineHeight": 19 }
+      },
+      "pc3200": {
+        "displayXl": { "fontSize": 80, "lineHeight": 92 },
+        "heading2": { "fontSize": 40, "lineHeight": 50 },
+        "title": { "fontSize": 23, "lineHeight": 33 },
+        "body": { "fontSize": 20, "lineHeight": 30 },
+        "bodySm": { "fontSize": 16, "lineHeight": 24 },
+        "caption": { "fontSize": 13, "lineHeight": 20 }
+      },
+      "pc3840": {
+        "displayXl": { "fontSize": 90, "lineHeight": 104 },
+        "heading2": { "fontSize": 44, "lineHeight": 56 },
+        "title": { "fontSize": 24, "lineHeight": 34 },
+        "body": { "fontSize": 22, "lineHeight": 34 },
+        "bodySm": { "fontSize": 16, "lineHeight": 24 },
+        "caption": { "fontSize": 13, "lineHeight": 20 }
+      }
+    }
+  },
+  "frames": [
+    {
+      "name": "Template/Adaptive-Showcase/1440",
+      "width": 1440,
+      "height": 3600,
+      "gutter": 72,
+      "contentWidth": 1296,
+      "columns": 12,
+      "resourceColumns": 4,
+      "featureColumns": 3
+    },
+    {
+      "name": "Template/Adaptive-Showcase/1600",
+      "width": 1600,
+      "height": 3600,
+      "gutter": 80,
+      "contentWidth": 1440,
+      "columns": 12,
+      "resourceColumns": 4,
+      "featureColumns": 3
+    },
+    {
+      "name": "Template/Adaptive-Showcase/1920",
+      "width": 1920,
+      "height": 4200,
+      "gutter": 96,
+      "contentWidth": 1728,
+      "columns": 12,
+      "resourceColumns": 5,
+      "featureColumns": 4,
+      "sections": [
+        { "name": "Topbar", "x": 96, "y": 0, "width": 1728, "height": 64 },
+        { "name": "Hero", "x": 96, "y": 144, "width": 1728, "height": 520 },
+        { "name": "Typography Intro", "x": 96, "y": 744, "width": 1728, "height": 300 },
+        { "name": "Support Matrix", "x": 96, "y": 1124, "width": 1728, "height": 300 },
+        { "name": "Resource Grid", "x": 96, "y": 1504, "width": 1728, "height": 620 },
+        { "name": "Feature Grid", "x": 96, "y": 2204, "width": 1728, "height": 420 },
+        { "name": "Media Split", "x": 96, "y": 2704, "width": 1728, "height": 560 },
+        { "name": "Image Showcase", "x": 96, "y": 3344, "width": 1728, "height": 480 },
+        { "name": "Stats", "x": 96, "y": 3904, "width": 1728, "height": 320 },
+        { "name": "Filter + List", "x": 96, "y": 4304, "width": 1728, "height": 520 },
+        { "name": "Platform Case Rows", "x": 96, "y": 4904, "width": 1728, "height": 1180 },
+        { "name": "CTA", "x": 96, "y": 6164, "width": 1728, "height": 260 }
+      ]
+    },
+    {
+      "name": "Template/Adaptive-Showcase/2560",
+      "width": 2560,
+      "height": 3800,
+      "gutter": 120,
+      "contentWidth": 2240,
+      "columns": 12,
+      "resourceColumns": 6,
+      "featureColumns": 5
+    },
+    {
+      "name": "Template/Adaptive-Showcase/3200",
+      "width": 3200,
+      "height": 4000,
+      "gutter": 160,
+      "contentWidth": 2880,
+      "columns": 12,
+      "resourceColumns": 7,
+      "featureColumns": 5
+    },
+    {
+      "name": "Template/Adaptive-Showcase/3840",
+      "width": 3840,
+      "height": 4200,
+      "gutter": 192,
+      "contentWidth": 3456,
+      "columns": 12,
+      "resourceColumns": 7,
+      "featureColumns": 5
+    }
+  ],
+  "components": [
+    "Hero/AdaptiveSpec/Default",
+    "Title/Section/Left",
+    "Card/Resource/Default",
+    "Card/Feature/Default",
+    "Section/MediaSplit/Default",
+    "Block/Stats/Default",
+    "Bar/Filter/Default",
+    "Shell/Table/Default",
+    "Shell/Form/Default",
+    "Layout/DetailRail/Default",
+    "Shell/Tabs/Default",
+    "Block/CTA/Default"
+  ],
+  "platformCases": [
+    {
+      "name": "资源审核列表页",
+      "type": "Table Case",
+      "structure": ["Toolbar", "Table", "Pagination"]
+    },
+    {
+      "name": "专题发布表单页",
+      "type": "Form Case",
+      "structure": ["Header", "Body", "Actions"]
+    },
+    {
+      "name": "资源详情双栏页",
+      "type": "Detail Rail",
+      "structure": ["Main", "Side Rail"]
+    },
+    {
+      "name": "任务中心空状态页",
+      "type": "Tabs + Empty",
+      "structure": ["Tabs", "Empty", "Actions"]
+    }
+  ]
+}

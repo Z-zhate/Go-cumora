@@ -130,7 +130,7 @@ export function PasswordAuth() {
           <button
             type="submit"
             disabled={busy}
-            className="h-11 rounded-[10px] bg-ink-800 hover:bg-ink-900 text-white transition-colors text-[14px] disabled:opacity-60"
+            className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center text-[14px] font-medium disabled:opacity-60"
           >
             {busy ? 'Signing in…' : '登录'}
           </button>
@@ -192,7 +192,7 @@ export function PasswordAuth() {
           <button
             type="submit"
             disabled={busy}
-            className="h-11 rounded-[10px] bg-ink-800 hover:bg-ink-900 text-white transition-colors text-[14px] disabled:opacity-60"
+            className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center text-[14px] font-medium disabled:opacity-60"
           >
             {busy ? 'Creating…' : '注册并登录'}
           </button>
@@ -220,7 +220,7 @@ export function PasswordAuth() {
           <button
             type="submit"
             disabled={busy}
-            className="h-11 rounded-[10px] bg-ink-800 hover:bg-ink-900 text-white transition-colors text-[14px] disabled:opacity-60"
+            className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center text-[14px] font-medium disabled:opacity-60"
           >
             {busy ? 'Sending…' : '发送重置链接'}
           </button>
@@ -260,7 +260,7 @@ export function PasswordAuth() {
           <button
             type="submit"
             disabled={busy}
-            className="h-11 rounded-[10px] bg-ink-800 hover:bg-ink-900 text-white transition-colors text-[14px] disabled:opacity-60"
+            className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center text-[14px] font-medium disabled:opacity-60"
           >
             {busy ? 'Resetting…' : '重置密码'}
           </button>

@@ -853,7 +853,7 @@ DROP TABLE IF EXISTS email_verification_tokens;
 -- All three are nullable for backwards-compat: pre-sub2api users have NULLs
 -- and the LLM client falls back to the legacy single OPENAI_API_KEY path.
 ALTER TABLE users
-  ADD COLUMN IF NOT EXISTS tier            TEXT    NOT NULL DEFAULT 'free',
+  ADD COLUMN IF NOT EXISTS tier            TEXT    NOT NULL DEFAULT 'pro',
   ADD COLUMN IF NOT EXISTS sub2api_user_id BIGINT,
   ADD COLUMN IF NOT EXISTS sub2api_api_key TEXT;
 

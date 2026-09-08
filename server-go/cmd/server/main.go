@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -160,7 +161,7 @@ func main() {
 			if err != nil {
 				return nil
 			}
-			openaiKey, openaiBase := os.Getenv("OPENAI_API_KEY"), ""
+			openaiKey, openaiBase := os.Getenv("OPENAI_API_KEY"), os.Getenv("OPENAI_BASE_URL")
 			if agent.Sub2apiConfigured() {
 				var userKey *string
 				if err := pool.QueryRow(context.Background(), `SELECT u.sub2api_api_key FROM companies c JOIN users u ON u.id=c.owner_user_id WHERE c.id=$1`, companyID).Scan(&userKey); err == nil && userKey != nil && *userKey != "" {
@@ -174,25 +175,148 @@ func main() {
 			}
 			opts := computer.PodManifestOptions{
 				AgentID: agentID, RuntimeToken: token,
+				RuntimeSecret: runtimeSecret,
 				Image:      envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"),
 				RuntimeURL: envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"),
 				OpenAIKey:  openaiKey, OpenAIBaseURL: openaiBase,
-				IdleMS: 3 * 60 * 1000, NoWorkMS: 90 * 1000,
+				IdleMS:    envInt64("CUMORA_AGENT_IDLE_MS_DEFAULT", 10*60*1000),
+				NoWorkMS:  envInt64("CUMORA_AGENT_NO_WORK_MS_DEFAULT", 5*60*1000),
 				UsePVC: os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"),
 				AnthropicBaseURL: anthropicBase, AnthropicToken: anthropicToken,
 				AnthropicModel: os.Getenv("ANTHROPIC_MODEL"), AnthropicSmallModel: os.Getenv("ANTHROPIC_SMALL_FAST_MODEL"),
 			}
 			// Per-user pod service config: the agent's company owner user's
 			// user_pod_configs row decides the injected env + image. No row →
-			// global defaults above apply unchanged (byte-compatible).
 			if extra, img := podUserConfig(context.Background(), pool, companyID, anthropicBase, anthropicToken); extra != nil {
 				opts.ExtraEnv = extra
 				if img != "" {
 					opts.Image = img
 				}
+				// Per-user lifetime overrides: env values already in ExtraEnv
+				// (set via user_pod_configs.env) win over the orchestrator
+				// defaults below; the k8s manifest emits them last so the
+				// container's CUMORA_AGENT_IDLE_MS reflects the override.
+				if idle, noWork := podLifetime(extra); idle > 0 || noWork > 0 {
+					if idle > 0 {
+						opts.IdleMS = idle
+					}
+					if noWork > 0 {
+						opts.NoWorkMS = noWork
+					}
+				}
+			}
+			var m, e string
+			_ = pool.QueryRow(context.Background(), `SELECT COALESCE(model,''), COALESCE(engine,'') FROM participants WHERE id=$1`, agentID).Scan(&m, &e)
+			if opts.ExtraEnv == nil {
+				opts.ExtraEnv = map[string]string{}
+			}
+			// Externalized routing: pod-agent ONLY speaks OpenAI (Responses API), so
+			// minimax-* agents route OPENAI_* to MiniMax's OpenAI-compatible endpoint.
+			// claude CLI / ANTHROPIC_* / MINIMAX_* stay injected for the MCP + skills surface.
+			if m == "minimax-m2.5" || m == "MiniMax-M2.5" || e == "claude" {
+				opts.ExtraEnv["CUMORA_AGENT_SERVICE"] = "managed"
+				opts.OpenAIKey = anthropicToken
+				opts.OpenAIBaseURL = "https://api.minimaxi.com/v1"
+				opts.AnthropicBaseURL = anthropicBase
+				opts.AnthropicToken = anthropicToken
+				if v := os.Getenv("MINIMAX_API_HOST"); v != "" {
+					opts.ExtraEnv["MINIMAX_API_HOST"] = v
+				} else {
+					opts.ExtraEnv["MINIMAX_API_HOST"] = "https://api.minimaxi.com"
+				}
+				if v := os.Getenv("MINIMAX_API_KEY"); v != "" {
+					opts.ExtraEnv["MINIMAX_API_KEY"] = v
+				} else {
+					opts.ExtraEnv["MINIMAX_API_KEY"] = anthropicToken
+				}
+			} else {
+				opts.ExtraEnv["CUMORA_AGENT_SERVICE"] = "managed"
+			}
+			// Engine wiring: participants.engine='claude' runs turns through the
+			// persistent Claude Code session inside the pod (pod-agent.ts →
+			// claude-engine.ts) instead of the OpenAI-Responses loop.
+			// podUserConfig may have pre-set the env from user_pod_configs.service
+			// — participants.engine wins.
+			if e == "claude" {
+				opts.ExtraEnv["CUMORA_AGENT_ENGINE"] = "claude"
+				// ANTHROPIC_AUTH_TOKEN (Bearer) rides via opts.AnthropicToken;
+				// gateways that only read x-api-key need this one too.
+				if anthropicToken != "" {
+					opts.ExtraEnv["ANTHROPIC_API_KEY"] = anthropicToken
+				} else {
+					log.Printf("[agent-pod] agent %s: engine=claude but server env has no ANTHROPIC_AUTH_TOKEN/ANTHROPIC_API_KEY — claude turns will fail auth", agentID)
+				}
+			} else {
+				delete(opts.ExtraEnv, "CUMORA_AGENT_ENGINE")
 			}
 			return computer.AgentPodManifest(opts)
 		}
+		go func() {
+			// CUMORA_AGENT_EAGER_RECENT_MS (default 0): when non-zero, skip
+			// agents whose last wake is older than this. Saves resource when
+			// the user has many idle cloud agents — those will still spin up
+			// the first time a message arrives.
+			recent := envInt64("CUMORA_AGENT_EAGER_RECENT_MS", 0)
+			q := `
+				SELECT p.id, p.company_id FROM participants p
+				 JOIN companies c ON c.id = p.company_id
+				 JOIN users u ON u.id = c.owner_user_id
+				 LEFT JOIN LATERAL (
+				   SELECT MAX(created_at) AS last_wake
+				     FROM messages m
+				    WHERE m.author_id = p.id
+				 ) lw ON TRUE
+				 WHERE p.kind = 'agent' AND p.computer_id LIKE 'cloud-%' AND p.departed_at IS NULL
+				   AND COALESCE(u.tier, 'free') <> 'free'`
+			args := []any{}
+			if recent > 0 {
+				q += ` AND (lw.last_wake IS NULL OR lw.last_wake > now() - ($1::bigint || ' milliseconds')::interval)`
+				args = append(args, recent)
+			}
+			rows, err := pool.Query(ctx, q, args...)
+			if err != nil {
+				log.Printf("[eager-pods] query failed: %v", err)
+				return
+			}
+			defer rows.Close()
+			type ensureJob struct{ agentID, companyID string }
+			jobs := make(chan ensureJob, 16)
+			var wg sync.WaitGroup
+			workerCount := 4
+			var count int64
+			var mu sync.Mutex
+			for i := 0; i < workerCount; i++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for job := range jobs {
+						manifest := sink.EnsurePodManifest(job.agentID, job.companyID)
+						if len(manifest) == 0 {
+							continue
+						}
+						if err := podOrch.EnsurePod(ctx, job.agentID, manifest); err != nil {
+							log.Printf("[eager-pods] ensure %s: %v", job.agentID, err)
+							continue
+						}
+						mu.Lock()
+						count++
+						mu.Unlock()
+					}
+				}()
+			}
+			for rows.Next() {
+				var agentID, companyID string
+				if err := rows.Scan(&agentID, &companyID); err != nil {
+					continue
+				}
+				jobs <- ensureJob{agentID, companyID}
+			}
+			close(jobs)
+			wg.Wait()
+			if count > 0 {
+				log.Printf("[eager-pods] ensured %d cloud agent pods (recent=%dms)", count, recent)
+			}
+		}()
 		defer podOrch.Close()
 	}
 	if os.Getenv("ENABLE_IDLE") != "false" {
@@ -327,6 +451,15 @@ func envDurationMS(key string, fallback time.Duration) time.Duration {
 	return fallback
 }
 
+func envInt64(key string, fallback int64) int64 {
+	if raw := os.Getenv(key); raw != "" {
+		if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
+			return n
+		}
+	}
+	return fallback
+}
+
 // podUserConfig resolves the company owner user's user_pod_configs row
 // into pod env overrides and an optional image override. Returns
 // (nil, "") when no row exists so callers keep global defaults.
@@ -357,6 +490,9 @@ func podUserConfig(ctx context.Context, pool *pgxpool.Pool, companyID, globalAnt
 	extra := map[string]string{}
 	_ = json.Unmarshal(envRaw, &extra)
 	if service == "claude" {
+		// Route this user's pod agents through the in-pod Claude Code engine
+		// (the managed-pod branch re-decides per agent from participants.engine).
+		extra["CUMORA_AGENT_ENGINE"] = "claude"
 		if extra["ANTHROPIC_BASE_URL"] == "" {
 			extra["ANTHROPIC_BASE_URL"] = globalAnthropicBase
 		}
@@ -383,4 +519,18 @@ func podUserConfig(ctx context.Context, pool *pgxpool.Pool, companyID, globalAnt
 		img = *image
 	}
 	return extra, img
+}
+
+// podLifetime reads CUMORA_AGENT_IDLE_MS / CUMORA_AGENT_NO_WORK_MS from
+// a pod env-override map (set via user_pod_configs.env). Returns nil
+// when neither is present — callers fall back to the orchestrator defaults.
+// Values are milliseconds (matching the env contract pod-agent.ts reads).
+func podLifetime(extra map[string]string) (idleMS, noWorkMS int64) {
+	if v, err := strconv.ParseInt(extra["CUMORA_AGENT_IDLE_MS"], 10, 64); err == nil && v > 0 {
+		idleMS = v
+	}
+	if v, err := strconv.ParseInt(extra["CUMORA_AGENT_NO_WORK_MS"], 10, 64); err == nil && v > 0 {
+		noWorkMS = v
+	}
+	return
 }

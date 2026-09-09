@@ -213,12 +213,21 @@ func main() {
 			// Externalized routing: pod-agent ONLY speaks OpenAI (Responses API), so
 			// minimax-* agents route OPENAI_* to MiniMax's OpenAI-compatible endpoint.
 			// claude CLI / ANTHROPIC_* / MINIMAX_* stay injected for the MCP + skills surface.
+			//
+			// Gateway-aware: when sub2api is configured, OPENAI_* keep the
+			// per-user gateway values resolved above and ANTHROPIC_* keep the
+			// global env (which points at the gateway with a per-user key) —
+			// the minimax-direct hardcode below is the legacy fallback only.
+			// MINIMAX_* stays injected either way: the in-pod minimax MCP
+			// (web search etc.) talks to minimax directly, not via the gateway.
 			if m == "minimax-m2.5" || m == "MiniMax-M2.5" || e == "claude" {
 				opts.ExtraEnv["CUMORA_AGENT_SERVICE"] = "managed"
-				opts.OpenAIKey = anthropicToken
-				opts.OpenAIBaseURL = "https://api.minimaxi.com/v1"
-				opts.AnthropicBaseURL = anthropicBase
-				opts.AnthropicToken = anthropicToken
+				if !agent.Sub2apiConfigured() {
+					opts.OpenAIKey = anthropicToken
+					opts.OpenAIBaseURL = "https://api.minimaxi.com/v1"
+					opts.AnthropicBaseURL = anthropicBase
+					opts.AnthropicToken = anthropicToken
+				}
 				if v := os.Getenv("MINIMAX_API_HOST"); v != "" {
 					opts.ExtraEnv["MINIMAX_API_HOST"] = v
 				} else {

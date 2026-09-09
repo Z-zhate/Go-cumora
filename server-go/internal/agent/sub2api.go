@@ -62,13 +62,23 @@ func Sub2apiConfigured() bool {
 
 // Sub2apiOpenAIBaseURL is the OpenAI-compatible base for backend agent
 // traffic (sub2apiOpenAIBaseURL parity: internal URL preferred, public
-// URL fallback).
+// URL fallback). The official gateway serves the OpenAI surface at /v1
+// (aliases /openai/v1); appending /chat/completions to this base must
+// hit the JSON API, not the SPA.
+//
+// SUB2API_POD_OPENAI_BASE overrides the base injected into agent-pod
+// manifests. The server reaches the gateway over 127.0.0.1, but Pods run
+// inside k8s where loopback is the Pod itself — they need the
+// host.docker.internal form.
 func Sub2apiOpenAIBaseURL() string {
+	if p := strings.TrimRight(os.Getenv("SUB2API_POD_OPENAI_BASE"), "/"); p != "" {
+		return p
+	}
 	if u := strings.TrimRight(os.Getenv("SUB2API_INTERNAL_URL"), "/"); u != "" {
-		return u + "/openai"
+		return u + "/v1"
 	}
 	if p := strings.TrimRight(os.Getenv("SUB2API_PUBLIC_URL"), "/"); p != "" {
-		return p + "/openai"
+		return p + "/v1"
 	}
 	return ""
 }

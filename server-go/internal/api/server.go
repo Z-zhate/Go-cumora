@@ -1114,9 +1114,22 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	// Attach the same quoted snapshot the list endpoint computes
+	// (messages.go AS quoted) — without it the renderer's QuoteCard loses
+	// its summary on the WS echo and shows "[message deleted]".
+	var quoted json.RawMessage
+	if req.QuotedMessageID != "" {
+		if q, err := s.Agent.QuotedSummary(r.Context(), convoID, req.QuotedMessageID); err == nil {
+			quoted = q
+		}
+	}
+	var quotedAny any
+	if len(quoted) > 0 {
+		quotedAny = quoted
+	}
 	ev, _ := json.Marshal(map[string]any{
 		"type": "message.new", "conversationId": convoID, "companyId": companyID,
-		"message": map[string]any{"id": messageID, "conversationId": convoID, "authorId": userID, "kind": "text", "body": body, "sequence": seq, "at": time.Now().UTC().Format(time.RFC3339), "attachment": req.Attachment, "quotedMessageId": req.QuotedMessageID},
+		"message": map[string]any{"id": messageID, "conversationId": convoID, "authorId": userID, "kind": "text", "body": body, "sequence": seq, "at": time.Now().UTC().Format(time.RFC3339), "attachment": req.Attachment, "quotedMessageId": req.QuotedMessageID, "quoted": quotedAny},
 	})
 	if s.Redis != nil {
 		_ = s.Redis.Publish(r.Context(), "cumora:msg.new", string(ev))

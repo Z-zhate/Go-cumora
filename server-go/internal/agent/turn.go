@@ -280,6 +280,25 @@ func (s *Store) SendMessageWithQuoteID(ctx context.Context, convoID, authorID, b
 	return id, seq, nil
 }
 
+// QuotedSummary returns the reply-quote snapshot for `quotedID` in the same
+// shape the messages-list query emits (messages.go AS quoted): id, authorId,
+// kind, body (first 240 chars), sequence. Nil when the quoted message is
+// missing (deleted or cross-conversation) — callers pass null through so the
+// renderer keeps its "[message deleted]" placeholder semantics.
+func (s *Store) QuotedSummary(ctx context.Context, convoID, quotedID string) (json.RawMessage, error) {
+	if quotedID == "" {
+		return nil, nil
+	}
+	var raw json.RawMessage
+	err := s.Pool.QueryRow(ctx, `
+		SELECT jsonb_build_object('id', qm.id, 'authorId', qm.author_id, 'kind', qm.kind, 'body', LEFT(qm.body,240), 'sequence', qm.sequence)
+		  FROM messages qm WHERE qm.id=$1 AND qm.conversation_id=$2`, quotedID, convoID).Scan(&raw)
+	if err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
 // PeerMessagesAfter returns peer text messages with seq > baseline,
 // ascending — gate ①'s "what haven't I been shown" query.
 func (s *Store) PeerMessagesAfter(ctx context.Context, convoID, me string, baseline int64, limit int) ([]MessageRow, error) {

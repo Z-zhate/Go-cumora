@@ -1,12 +1,16 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
 
-// Vite proxy target. Default points at the local dev server; set
-// CUMORA_DEV_API_TARGET=https://api.cumora.ai (no trailing slash) to
-// run the dev renderer against production without rebuilding.
-const HTTP_TARGET = process.env.CUMORA_DEV_API_TARGET || 'http://localhost:5181'
-const WS_TARGET = HTTP_TARGET.replace(/^http/, 'ws')
+// Vite proxy target. Resolution order:
+//   shell env CUMORA_DEV_API_TARGET → .env CUMORA_DEV_API_TARGET → :5181 default.
+// Local .env pins :8787 (Go backend); set the shell var to
+// https://api.cumora.ai (no trailing slash) to run the dev renderer
+// against production without rebuilding.
+export default defineConfig(({ mode }) => {
+  const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
+  const HTTP_TARGET = env.CUMORA_DEV_API_TARGET || 'http://localhost:5181'
+  const WS_TARGET = HTTP_TARGET.replace(/^http/, 'ws')
 
 export default defineConfig({
   plugins: [react()],
@@ -43,4 +47,5 @@ export default defineConfig({
       '/ws':       { target: WS_TARGET,   ws: true,           secure: false },
     },
   },
+})
 })

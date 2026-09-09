@@ -493,7 +493,13 @@ export const useMessages = create<MessagesState>((set, get) => ({
         // Carry the optimistic clientId onto the server echo so the React
         // list key (m.clientId ?? m.id) stays stable across the replacement
         // — otherwise the row remounts and re-animates.
-        const merged: Message = prior?.clientId ? { ...m, clientId: prior.clientId } : m
+        // Same-echo preservation for `quoted`: the WS echo may arrive without
+        // the quote snapshot (older backends only put it on the list
+        // endpoint) — dropping the optimistic bubble's summary would flip
+        // the QuoteCard to "[message deleted]". Server-supplied quoted wins.
+        const merged: Message = prior
+          ? { ...m, clientId: prior.clientId ?? m.clientId, quoted: m.quoted ?? prior.quoted }
+          : m
         const without = existing.filter((x) => x !== prior && x.id !== m.id)
         let next = [...without, merged].sort((a, b) => {
           const sa = (a as { sequence?: number }).sequence ?? 0

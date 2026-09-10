@@ -1237,8 +1237,8 @@ function ThreadError({ message, onRetry }: { message: string; onRetry: () => voi
       <div
         className="flex flex-col items-center text-center max-w-[340px] gap-3 rounded-2xl px-6 py-6 backdrop-blur-sm"
         style={{
-          background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 217, 210, 0.18))',
-          border: '1px solid rgba(255, 122, 107, 0.18)',
+          background: 'linear-gradient(180deg, rgba(42, 26, 24, 0.9), rgba(58, 32, 28, 0.4))',
+          border: '1px solid rgba(255, 138, 122, 0.22)',
           boxShadow: '0 12px 32px -16px rgba(200, 78, 63, 0.25)',
         }}
       >
@@ -1846,7 +1846,7 @@ export function ChatPane() {
         // chat surface (header + thread + composer share one continuous
         // background). Putting the gradient on the inner thread div used
         // to clip the coral haze right where the composer started.
-        background: 'radial-gradient(ellipse 80% 40% at 0% 0%, rgba(194, 230, 251, 0.3), transparent 60%), radial-gradient(ellipse 60% 40% at 100% 100%, rgba(255, 217, 210, 0.25), transparent 60%), var(--cloud)',
+        background: 'radial-gradient(ellipse 80% 40% at 0% 0%, rgba(0, 168, 240, 0.08), transparent 60%), radial-gradient(ellipse 60% 40% at 100% 100%, rgba(255, 138, 122, 0.06), transparent 60%), var(--cloud)',
       }}
     >
       <ChatHeader

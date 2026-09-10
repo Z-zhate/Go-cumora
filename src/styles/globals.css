@@ -3,54 +3,120 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: dark;
+
+  /* ── Surfaces ─────────────────────────────────────────────────────── */
+  --cloud: #0B141C;        /* app background */
+  --paper: #101B24;        /* panels */
+  --paper-100: #152230;    /* cards / elevated surfaces */
+
+  /* ── Brand ────────────────────────────────────────────────────────── */
   --skype: #00A8F0;
-  --skype-deep: #0078C8;
-  --skype-ink: #003B6F;
-  --sky-50: #F2FAFE;
-  --sky-100: #E1F3FD;
-  --sky-200: #C2E6FB;
-  --sky-300: #8FD3F7;
+  --skype-deep: #33BDF2;
+  --skype-ink: #BFE9FF;
+  --skype-soft: #0E2A3A;
+  --sky-50: #0E1A24;
+  --sky-100: #142634;
+  --sky-200: #1B3444;
+  --sky-300: #2C4A61;
   --sky-glow: #4FC2F4;
-  /* Aliases matching the Tailwind palette name ("sky2"). Components refer to
-   * both spellings; an undefined var() here doesn't just miss a color — it
+  /* Aliases matching the Tailwind palette name ("sky2"). The chat-bubble
+   * register (50/100/200) is darker than the sky ramp; sky2-300 stays an
+   * alias. An undefined var() here doesn't just miss a color — it
    * invalidates the whole shorthand it appears in (a `border: 1.5px solid
    * var(--sky2-300)` loses the border entirely and the element shrinks). */
-  --sky2-50: var(--sky-50);
-  --sky2-100: var(--sky-100);
-  --sky2-200: var(--sky-200);
+  --sky2-50: #16242E;
+  --sky2-100: #1E3140;
+  --sky2-200: #274156;
   --sky2-300: var(--sky-300);
+  --sky2-700: #071018;
   --sky2-glow: var(--sky-glow);
-  --coral: #FF7A6B;
-  --coral-soft: #FFD9D2;
-  --coral-deep: #C84E3F;
+
+  /* ── Accents ──────────────────────────────────────────────────────── */
+  --coral: #FF8A7A;
+  --coral-soft: #4A2A26;
+  --coral-deep: #FF9C8C;
   --gold: #F4B740;
-  --gold-deep: #BA8418;
-  /* Whisper accent — a refined dusty iris / wisteria purple. Clearly
-   * reads as PURPLE (not gray, not candy), more sophisticated than the
-   * original electric #7C5CFF candy violet. Sits as the "private /
-   * intimate" register opposite the brand sky-blue and the warm coral. */
-  --whisper: #7B6CB0;
-  --whisper-deep: #4E3F8C;
-  --whisper-50: #F7F5FB;
-  --whisper-100: #ECE7F5;
-  --whisper-200: #D2C9E9;
+  --gold-deep: #E0A52E;
+  --gold-soft: #3A2F14;
+  /* Whisper accent — a refined dusty iris / wisteria purple. Reads as
+   * PURPLE on dark surfaces; the "private / intimate" register opposite
+   * the brand sky-blue and the warm coral. */
+  --whisper: #9D8BE0;
+  --whisper-deep: #7A67C8;
+  --whisper-50: #221F33;
+  --whisper-100: #2B2745;
+  --whisper-200: #3A3560;
+  --whisper-300: #4A4380;
+
+  /* ── Status ───────────────────────────────────────────────────────── */
   --avail: #6EC56A;
   --working: #F4B740;
-  /* Thinking = agent is mid-compute / about to act. Sits in the same
-   * purple register as --whisper but a touch more saturated so the small
-   * status dot still reads ACTIVE (not the muted resting gray). */
-  --thinking: #8A78C8;
-  --waiting: #FF7A6B;
-  --ink-900: #0A1B2E;
-  --ink-800: #112845;
-  --ink-700: #233A53;
-  --ink-600: #3D5A75;
-  --ink-500: #5B7186;
-  --ink-400: #7A90AD;
-  --ink-300: #94A8BC;
-  --ink-200: #C5D2DE;
-  --ink-100: #E5ECF2;
-  --ink-50: #F2F6F9;
+  /* Thinking = agent is mid-compute / about to act. Same purple register
+   * as --whisper but a touch more saturated so the small status dot still
+   * reads ACTIVE (not the muted resting gray). */
+  --thinking: #A08FE0;
+  --waiting: #FF8A7A;
+  --resting: #8CA0B4;
+  --leaf-700: #2D8C72;
+
+  /* ── Ink (text / borders, light-on-dark) ──────────────────────────── */
+  --ink-900: #E8F0F7;
+  --ink-800: #D3DFE9;
+  --ink-700: #B4C4D2;
+  --ink-600: #93A8BA;
+  --ink-500: #75899C;
+  --ink-400: #5A7085;
+  --ink-300: #3E5468;
+  --ink-200: #2C4152;  /* borders */
+  --ink-100: #1D2F3E;  /* borders */
+  --ink-50: #152230;   /* hover surface */
+
+  /* ── RGB triplets for Tailwind `rgb(var(--x-rgb) / <alpha>)` ──────── */
+  --cloud-rgb: 11 20 28;
+  --paper-rgb: 16 27 36;
+  --paper-100-rgb: 21 34 48;
+  --skype-rgb: 0 168 240;
+  --skype-deep-rgb: 51 189 242;
+  --skype-ink-rgb: 191 233 255;
+  --skype-soft-rgb: 14 42 58;
+  --sky-50-rgb: 14 26 36;
+  --sky-100-rgb: 20 38 52;
+  --sky-200-rgb: 27 52 68;
+  --sky-300-rgb: 44 74 97;
+  --sky-glow-rgb: 79 194 244;
+  --sky2-50-rgb: 22 36 46;
+  --sky2-100-rgb: 30 49 64;
+  --sky2-200-rgb: 39 65 86;
+  --sky2-700-rgb: 7 16 24;
+  --coral-rgb: 255 138 122;
+  --coral-soft-rgb: 74 42 38;
+  --coral-deep-rgb: 255 156 140;
+  --gold-rgb: 244 183 64;
+  --gold-deep-rgb: 224 165 46;
+  --gold-soft-rgb: 58 47 20;
+  --whisper-rgb: 157 139 224;
+  --whisper-deep-rgb: 122 103 200;
+  --whisper-50-rgb: 34 31 51;
+  --whisper-100-rgb: 43 39 69;
+  --whisper-200-rgb: 58 53 96;
+  --whisper-300-rgb: 74 67 128;
+  --avail-rgb: 110 197 106;
+  --working-rgb: 244 183 64;
+  --thinking-rgb: 160 143 224;
+  --waiting-rgb: 255 138 122;
+  --resting-rgb: 140 160 180;
+  --leaf-700-rgb: 45 140 114;
+  --ink-900-rgb: 232 240 247;
+  --ink-800-rgb: 211 223 233;
+  --ink-700-rgb: 180 196 210;
+  --ink-600-rgb: 147 168 186;
+  --ink-500-rgb: 117 137 156;
+  --ink-400-rgb: 90 112 133;
+  --ink-300-rgb: 62 84 104;
+  --ink-200-rgb: 44 65 82;
+  --ink-100-rgb: 29 47 62;
+  --ink-50-rgb: 21 34 48;
 
   --safe-top: env(safe-area-inset-top);
   --safe-bottom: env(safe-area-inset-bottom);
@@ -204,10 +270,10 @@ body {
 @media (min-width: 768px) {
   body:not(.electron) {
     background:
-      radial-gradient(ellipse 80% 60% at 20% 0%, rgba(143, 211, 247, 0.55), transparent 60%),
-      radial-gradient(ellipse 70% 50% at 90% 100%, rgba(255, 217, 210, 0.45), transparent 55%),
-      radial-gradient(ellipse 60% 40% at 50% 50%, rgba(194, 230, 251, 0.35), transparent 65%),
-      linear-gradient(180deg, #E6F3FB 0%, #F5F0EA 100%);
+      radial-gradient(ellipse 80% 60% at 20% 0%, rgba(0, 168, 240, 0.10), transparent 60%),
+      radial-gradient(ellipse 70% 50% at 90% 100%, rgba(255, 138, 122, 0.08), transparent 55%),
+      radial-gradient(ellipse 60% 40% at 50% 50%, rgba(79, 194, 244, 0.06), transparent 65%),
+      linear-gradient(180deg, #0B141C 0%, #0D141A 100%);
     background-attachment: fixed;
   }
   body:not(.electron)::before, body:not(.electron)::after {
@@ -221,13 +287,13 @@ body {
   }
   body:not(.electron)::before {
     width: 500px; height: 300px;
-    background: radial-gradient(ellipse, rgba(255,255,255,0.9), transparent 70%);
+    background: radial-gradient(ellipse, rgba(79, 194, 244, 0.25), transparent 70%);
     top: 8%; left: 60%;
     animation: drift 40s ease-in-out infinite;
   }
   body:not(.electron)::after {
     width: 400px; height: 250px;
-    background: radial-gradient(ellipse, rgba(255, 217, 210, 0.6), transparent 70%);
+    background: radial-gradient(ellipse, rgba(255, 138, 122, 0.18), transparent 70%);
     bottom: 10%; left: 10%;
     animation: drift 55s ease-in-out infinite reverse;
   }
@@ -401,7 +467,7 @@ body {
 .cumora-code .hljs-link { color: var(--skype-deep); }
 .cumora-code .hljs-emphasis { font-style: italic; }
 .cumora-code .hljs-strong { font-weight: 700; }
-.cumora-code .hljs-addition { background: rgba(110, 197, 106, 0.12); color: #2D6F2A; }
+.cumora-code .hljs-addition { background: rgba(110, 197, 106, 0.12); color: #8FE08A; }
 .cumora-code .hljs-deletion { background: rgba(255, 122, 107, 0.12); color: var(--coral-deep); }
 
 /* Scrollbars */

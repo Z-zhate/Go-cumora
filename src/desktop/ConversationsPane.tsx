@@ -173,9 +173,9 @@ function ConvoAvatar({ c }: { c: Conversation }) {
         <span
           className="absolute -bottom-1 -right-1 w-[18px] h-[18px] rounded-full grid place-items-center"
           style={{
-            background: 'linear-gradient(135deg, #FBF8F0, #E8DEC0)',
+            background: 'linear-gradient(135deg, #2A241A, #1C1913)',
             border: '1.5px solid var(--paper)',
-            color: '#7A6A3F',
+            color: '#C9B980',
           }}
           title="Email thread"
         >
@@ -262,11 +262,11 @@ function ConvoRow({ c, selected, onClick, onContextMenu }: RowProps) {
         'grid grid-cols-[44px_1fr_auto] gap-[11px] py-2.5 px-2 rounded-[11px] cursor-pointer items-center transition relative',
         !selected && 'hover:bg-sky2-50',
         selected && !isFreshPulled && 'bg-gradient-to-b from-sky2-100 to-sky2-50 ring-1 ring-inset ring-sky2-200',
-        isFreshPulled && selected && 'bg-gradient-to-b from-[rgba(244,183,64,0.13)] to-[rgba(244,183,64,0.04)] ring-1 ring-inset ring-[rgba(244,183,64,0.45)] shadow-[0_0_24px_-4px_rgba(244,183,64,0.3)]',
+        isFreshPulled && selected && 'bg-gradient-to-b from-[rgba(244,183,64,0.16)] to-[rgba(244,183,64,0.06)] ring-1 ring-inset ring-[rgba(244,183,64,0.5)] shadow-[0_0_24px_-4px_rgba(244,183,64,0.3)]',
       )}
     >
       {isFreshPulled && selected && (
-        <span className="absolute -top-2 right-3 bg-cloud border border-[rgba(244,183,64,0.5)] text-gold-deep text-[9px] font-extrabold tracking-wider uppercase py-0.5 px-2 rounded-full shadow">
+        <span className="absolute -top-2 right-3 bg-cloud border border-[rgba(244,183,64,0.55)] text-gold-deep text-[9px] font-extrabold tracking-wider uppercase py-0.5 px-2 rounded-full shadow">
           {pulledByName ? `NEW · pulled by ${pulledByName}` : 'NEW'}
         </span>
       )}

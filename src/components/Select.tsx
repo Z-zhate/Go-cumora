@@ -146,14 +146,14 @@ export function Select<T extends string = string>({
         onKeyDown={onButtonKeyDown}
         className={cn(
           'group flex h-11 w-full items-center justify-between gap-3 rounded-[14px] border border-ink-100 bg-cloud px-3.5 text-left text-[13px] font-semibold text-ink-900 outline-none transition',
-          'shadow-[0_1px_0_rgba(255,255,255,0.92)_inset,0_10px_24px_-24px_rgba(26,78,120,0.55)]',
+          'shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_10px_24px_-24px_rgba(0,0,0,0.6)]',
           'hover:border-sky2-200 hover:bg-sky2-50/60',
-          'focus:border-sky2-300 focus:bg-white focus:ring-4 focus:ring-sky2-100',
-          open && 'border-sky2-300 bg-white ring-4 ring-sky2-100',
+          'focus:border-sky2-300 focus:bg-paper-100 focus:ring-4 focus:ring-sky2-100',
+          open && 'border-sky2-300 bg-paper-100 ring-4 ring-sky2-100',
           disabled && 'cursor-not-allowed opacity-55',
         )}
         style={{
-          backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.98), rgba(246,250,253,0.94))',
+          backgroundImage: 'linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0))',
         }}
       >
         <span className="min-w-0 flex-1 truncate">{selected?.label ?? 'Select'}</span>
@@ -164,7 +164,7 @@ export function Select<T extends string = string>({
           aria-hidden="true"
           className={cn(
             'grid h-7 w-7 shrink-0 place-items-center rounded-[9px] border border-sky2-100 bg-sky2-50 text-skype-deep transition',
-            'group-hover:bg-white group-focus:bg-sky2-50',
+            'group-hover:bg-paper-100 group-focus:bg-sky2-50',
             open && 'rotate-180 border-sky2-200 bg-sky2-50',
           )}
         >
@@ -181,7 +181,7 @@ export function Select<T extends string = string>({
         aria-hidden={!open}
         onAnimationEnd={() => setAnimateMenu(false)}
         className={cn(
-          'absolute left-0 right-0 top-full z-[70] mt-2 max-h-72 overflow-auto rounded-[16px] border border-sky2-100 bg-cloud p-2.5 shadow-[0_22px_55px_-24px_rgba(10,30,60,0.38),0_8px_18px_-12px_rgba(10,30,60,0.2),0_0_0_1px_rgba(255,255,255,0.72)_inset]',
+          'absolute left-0 right-0 top-full z-[70] mt-2 max-h-72 overflow-auto rounded-[16px] border border-sky2-100 bg-cloud p-2.5 shadow-[0_22px_55px_-24px_rgba(0,0,0,0.6),0_8px_18px_-12px_rgba(0,0,0,0.45),inset_0_0_0_1px_rgba(255,255,255,0.04)]',
           'origin-top transition-[opacity,transform,visibility] duration-150 ease-out',
           open ? 'visible translate-y-0 scale-100 opacity-100' : 'invisible pointer-events-none -translate-y-1 scale-[0.985] opacity-0',
           animateMenu && 'animate-rise',

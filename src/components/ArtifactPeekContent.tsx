@@ -235,7 +235,7 @@ export function BoardPeekContent({
         onOpenFull={onOpenFull}
       />
       {snap.description && (
-        <div className="shrink-0 px-4 py-3 border-b border-ink-100 text-[12.5px] leading-relaxed text-ink-600 bg-white/55">
+        <div className="shrink-0 px-4 py-3 border-b border-ink-100 text-[12.5px] leading-relaxed text-ink-600 bg-paper/60">
           {snap.description}
         </div>
       )}
@@ -244,7 +244,7 @@ export function BoardPeekContent({
           {snap.columns.map((col) => {
             const cards = cardsByColumn.get(col.id) ?? []
             return (
-              <section key={col.id} className="w-[220px] shrink-0 h-full min-h-0 flex flex-col rounded-[10px] border border-ink-100 bg-white/70">
+              <section key={col.id} className="w-[220px] shrink-0 h-full min-h-0 flex flex-col rounded-[10px] border border-ink-100 bg-paper-100/70">
                 <div className="px-3 py-2.5 border-b border-ink-100 flex items-center gap-2">
                   <div className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink-800">{col.title}</div>
                   <span className="text-[11px] font-semibold text-ink-400">{cards.length}</span>

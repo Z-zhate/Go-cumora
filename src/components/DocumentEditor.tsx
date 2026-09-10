@@ -148,12 +148,12 @@ export function DocumentEditor({ documentId, variant = 'full', onClose, onOpenFu
   }, [documentId, user])
 
   if (!doc) return (
-    <div className="h-full flex items-center justify-center text-stone-400 text-sm">
+    <div className="h-full flex items-center justify-center text-ink-400 text-sm">
       Document not found.
     </div>
   )
   if (!user || !session) return (
-    <div className="h-full flex items-center justify-center text-stone-400 text-sm">
+    <div className="h-full flex items-center justify-center text-ink-400 text-sm">
       Loading…
     </div>
   )
@@ -173,7 +173,7 @@ export function DocumentEditor({ documentId, variant = 'full', onClose, onOpenFu
     <div className="h-full flex flex-col bg-white">
       <header
         className={cn(
-          'border-b border-stone-200 flex items-center gap-2.5 min-w-0',
+          'border-b border-ink-200 flex items-center gap-2.5 min-w-0',
           isPeek ? 'px-4 py-3 bg-gradient-to-b from-white to-sky2-50/35' : 'px-6 py-3',
         )}
       >
@@ -226,7 +226,7 @@ export function DocumentEditor({ documentId, variant = 'full', onClose, onOpenFu
               if (!confirm('Delete this document?')) return
               void remove(doc.id).catch(() => { /* swallow */ })
             }}
-            className="text-xs leading-none text-stone-500 hover:text-red-600 transition-colors"
+            className="text-xs leading-none text-ink-500 hover:text-red-600 transition-colors"
           >
             Delete
           </button>
@@ -406,18 +406,18 @@ interface ToolbarProps { editor: Editor | null; disabled: boolean }
 
 function Toolbar({ editor, disabled }: ToolbarProps) {
   if (!editor) {
-    return <div className="border-b border-stone-100 px-4 py-2 h-[42px] bg-stone-50/60" />
+    return <div className="border-b border-ink-100 px-4 py-2 h-[42px] bg-sky2-50/60" />
   }
   const btn = (active: boolean) => cn(
     'w-8 h-8 grid place-items-center rounded-md transition-colors',
-    disabled ? 'text-stone-300' : (
+    disabled ? 'text-ink-300' : (
       active
         ? 'bg-skype/15 text-skype-deep'
-        : 'text-stone-600 hover:bg-stone-100'
+        : 'text-ink-600 hover:bg-ink-100'
     ),
   )
   return (
-    <div className="border-b border-stone-100 px-3 py-1.5 bg-stone-50/60 flex items-center gap-0.5 flex-wrap">
+    <div className="border-b border-ink-100 px-3 py-1.5 bg-sky2-50/60 flex items-center gap-0.5 flex-wrap">
       <button
         type="button" className={btn(editor.isActive('bold'))} disabled={disabled}
         onClick={() => editor.chain().focus().toggleBold().run()}
@@ -494,7 +494,7 @@ function Toolbar({ editor, disabled }: ToolbarProps) {
 }
 
 function ToolbarSep() {
-  return <span className="w-px h-5 bg-stone-200 mx-1" />
+  return <span className="w-px h-5 bg-ink-200 mx-1" />
 }
 
 function ImageButton({ editor, disabled }: { editor: Editor; disabled: boolean }) {
@@ -562,10 +562,10 @@ function ImageButton({ editor, disabled }: { editor: Editor; disabled: boolean }
         }}
         className={cn(
           'w-8 h-8 grid place-items-center rounded-md transition-colors',
-          disabled || uploading ? 'text-stone-300' : (
+          disabled || uploading ? 'text-ink-300' : (
             editor.isActive('image')
               ? 'bg-skype/15 text-skype-deep'
-              : 'text-stone-600 hover:bg-stone-100'
+              : 'text-ink-600 hover:bg-ink-100'
           ),
         )}
         title={uploading ? 'Uploading image' : 'Insert image'}
@@ -595,10 +595,10 @@ function LinkButton({ editor, disabled }: { editor: Editor; disabled: boolean })
       }}
       className={cn(
         'w-8 h-8 grid place-items-center rounded-md transition-colors',
-        disabled ? 'text-stone-300' : (
+        disabled ? 'text-ink-300' : (
           isActive
             ? 'bg-skype/15 text-skype-deep'
-            : 'text-stone-600 hover:bg-stone-100'
+            : 'text-ink-600 hover:bg-ink-100'
         ),
       )}
       title="Link"
@@ -634,22 +634,22 @@ function PresenceStrip({ session, synced }: { session: YDocSession; synced: bool
   // ascent/descent (16.5px for 12px Manrope), not line-height, so it
   // centers on a different baseline than the 12px-tall Delete button.
   // As a block, height = leading-none line-height = 12px = same box.
-  if (!synced) return <span className="block text-xs leading-none text-stone-400">syncing…</span>
-  if (peers.length === 0) return <span className="block text-xs leading-none text-stone-400">only you</span>
+  if (!synced) return <span className="block text-xs leading-none text-ink-400">syncing…</span>
+  if (peers.length === 0) return <span className="block text-xs leading-none text-ink-400">only you</span>
   return (
     <div className="flex items-center -space-x-1.5">
       {peers.slice(0, 6).map((p) => (
         <div
           key={p.clientId}
           title={p.name}
-          className="w-6 h-6 rounded-full border-2 border-white text-white text-[10px] flex items-center justify-center font-medium"
+          className="w-6 h-6 rounded-full border-2 border-cloud text-white text-[10px] flex items-center justify-center font-medium"
           style={{ background: p.color }}
         >
           {p.name.slice(0, 1).toUpperCase()}
         </div>
       ))}
       {peers.length > 6 && (
-        <div className="w-6 h-6 rounded-full bg-stone-200 text-stone-600 text-[10px] flex items-center justify-center font-medium border-2 border-white">
+        <div className="w-6 h-6 rounded-full bg-ink-200 text-ink-600 text-[10px] flex items-center justify-center font-medium border-2 border-cloud">
           +{peers.length - 6}
         </div>
       )}

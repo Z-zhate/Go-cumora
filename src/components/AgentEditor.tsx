@@ -328,7 +328,7 @@ export function AgentEditor({ agent, onClose }: Props) {
                       type="button"
                       onClick={() => { void navigator.clipboard?.writeText(repairCommand); setRepairCopied(true) }}
                       className="mt-2 inline-flex items-center justify-center min-w-[108px] text-[11.5px] font-semibold px-3 py-1.5 rounded-[9px] text-white transition-colors duration-200"
-                      style={{ background: repairCopied ? '#3BB273' : 'var(--skype)' }}
+                      style={{ background: repairCopied ? 'var(--avail)' : 'var(--skype)' }}
                     >
                       {repairCopied ? '✓ Copied!' : 'Copy command'}
                     </button>

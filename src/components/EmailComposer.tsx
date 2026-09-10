@@ -389,8 +389,8 @@ export function EmailComposer() {
       <div
         className="relative pointer-events-auto w-full max-w-[640px] h-full flex flex-col animate-slide-in-right"
         style={{
-          background: 'linear-gradient(180deg, #FBF8F0, #F4EEDD)',
-          boxShadow: '-12px 0 32px -10px rgba(60, 50, 30, 0.18)',
+          background: 'linear-gradient(180deg, #241F17, #1C1913)',
+          boxShadow: '-12px 0 32px -10px rgba(0, 0, 0, 0.5)',
         }}
         onDragEnter={onDragEnter}
         onDragLeave={onDragLeave}
@@ -418,8 +418,8 @@ export function EmailComposer() {
             </div>
           </div>
         )}
-        <div className="flex items-center gap-2 py-3 px-4 border-b border-[rgba(120,110,95,0.25)]">
-          <IMail className="w-4 h-4 text-[#7A6A3F]" strokeWidth={2} />
+        <div className="flex items-center gap-2 py-3 px-4 border-b border-[rgba(138,122,79,0.35)]">
+          <IMail className="w-4 h-4 text-[#C9B980]" strokeWidth={2} />
           <h2 className="text-[14px] font-semibold text-ink-900 tracking-tight">
             {isReply ? 'Reply by email' : 'New email'}
           </h2>
@@ -458,7 +458,7 @@ export function EmailComposer() {
           </div>
         ))}
         {!isReply && (
-          <div className="grid grid-cols-[60px_1fr] gap-2 items-center py-2 px-3 border-b border-[rgba(120,110,95,0.25)]">
+          <div className="grid grid-cols-[60px_1fr] gap-2 items-center py-2 px-3 border-b border-[rgba(138,122,79,0.35)]">
             <span className="text-[10.5px] font-bold text-ink-300 uppercase tracking-wider">Subject</span>
             <input
               type="text"
@@ -470,7 +470,7 @@ export function EmailComposer() {
           </div>
         )}
         {isReply && replyOriginal?.email && (
-          <div className="py-2 px-3 border-b border-[rgba(120,110,95,0.18)] bg-[rgba(120,110,95,0.04)] text-[11.5px] text-ink-500">
+          <div className="py-2 px-3 border-b border-[rgba(138,122,79,0.25)] bg-[rgba(138,122,79,0.08)] text-[11.5px] text-ink-500">
             <div className="flex items-baseline gap-2">
               <span className="font-bold text-ink-300 uppercase tracking-wider text-[10px]">Re:</span>
               <span className="text-ink-700 font-medium">{replyOriginal.email.subject || '(no subject)'}</span>
@@ -499,7 +499,7 @@ export function EmailComposer() {
         />
 
         {attachments.length > 0 && (
-          <div className="py-2 px-3 border-t border-[rgba(120,110,95,0.18)] space-y-1">
+          <div className="py-2 px-3 border-t border-[rgba(138,122,79,0.25)] space-y-1">
             {attachments.map((a) => (
               <div key={a.localId} className="flex items-center gap-2 text-[12px]">
                 <span className="text-[14px] leading-none">
@@ -530,7 +530,7 @@ export function EmailComposer() {
           </div>
         )}
 
-        <div className="flex items-center gap-2 py-3 px-4 border-t border-[rgba(120,110,95,0.25)]">
+        <div className="flex items-center gap-2 py-3 px-4 border-t border-[rgba(138,122,79,0.35)]">
           <input
             ref={fileInputRef}
             type="file"

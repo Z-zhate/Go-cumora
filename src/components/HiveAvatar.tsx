@@ -111,7 +111,7 @@ export function HiveAvatar({ ps, size = 44, ringColor = 'var(--cloud)', showStat
         // Three-layer ring: subtle inner dark hairline (defines the circle
         // against the tiles) → solid white outer band (the "cut" the user
         // asked for) → soft drop shadow under it for depth.
-        boxShadow: 'inset 0 0 0 1.5px rgba(0, 80, 140, 0.10), 0 0 0 2.5px #ffffff, 0 2px 6px rgba(10, 30, 60, 0.10)',
+        boxShadow: 'inset 0 0 0 1.5px rgba(0, 80, 140, 0.25), 0 0 0 2.5px var(--cloud), 0 2px 6px rgba(0, 0, 0, 0.4)',
       }}
     >
       {tiles.map((p, i) => {

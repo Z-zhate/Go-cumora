@@ -93,11 +93,11 @@ export function Combobox<T extends string = string>({
       <div
         className={cn(
           'group relative flex h-11 w-full items-center rounded-[14px] border border-ink-100 bg-cloud text-left text-[13px] font-semibold text-ink-900 outline-none transition',
-          'shadow-[0_1px_0_rgba(255,255,255,0.92)_inset,0_10px_24px_-24px_rgba(26,78,120,0.55)]',
+          'shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_10px_24px_-24px_rgba(0,0,0,0.6)]',
           'hover:border-sky2-200 hover:bg-sky2-50/60',
-          open && 'border-sky2-300 bg-white ring-4 ring-sky2-100',
+          open && 'border-sky2-300 bg-paper-100 ring-4 ring-sky2-100',
         )}
-        style={{ backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.98), rgba(246,250,253,0.94))' }}
+        style={{ backgroundImage: 'linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0))' }}
       >
         <input
           ref={inputRef}
@@ -150,7 +150,7 @@ export function Combobox<T extends string = string>({
           id={`${id}-listbox`}
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 right-0 top-full z-[70] mt-2 max-h-72 overflow-auto rounded-[16px] border border-sky2-100 bg-cloud p-2.5 shadow-[0_22px_55px_-24px_rgba(10,30,60,0.38),0_8px_18px_-12px_rgba(10,30,60,0.2),0_0_0_1px_rgba(255,255,255,0.72)_inset] animate-rise"
+          className="absolute left-0 right-0 top-full z-[70] mt-2 max-h-72 overflow-auto rounded-[16px] border border-sky2-100 bg-cloud p-2.5 shadow-[0_22px_55px_-24px_rgba(0,0,0,0.6),0_8px_18px_-12px_rgba(0,0,0,0.45),inset_0_0_0_1px_rgba(255,255,255,0.04)] animate-rise"
         >
           {filtered.map((option, idx) => {
             const active = idx === activeIndex

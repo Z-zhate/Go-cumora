@@ -697,7 +697,7 @@ function SkypeSoundSection() {
 
 const ENGINE_LABEL: Record<string, string> = { managed: '全能个人企业', claude: 'Claude Code', codex: 'Codex' }
 const KIND_ICON: Record<string, string> = { cloud: '☁', local: '💻', vps: '🖥' }
-const STATUS_COLOR: Record<string, string> = { online: '#3BB273', busy: '#E6A23C', offline: 'var(--ink-300)' }
+const STATUS_COLOR: Record<string, string> = { online: 'var(--avail)', busy: 'var(--working)', offline: 'var(--ink-300)' }
 
 function ComputersTab() {
   const byId = useComputers((s) => s.byId)
@@ -838,7 +838,7 @@ function ComputersTab() {
                         <pre className="bg-ink-900 text-cloud rounded-[10px] p-3 text-[12px] overflow-x-auto whitespace-pre-wrap break-all font-mono select-all">{repairCmd}</pre>
                         <button onClick={(e) => { e.stopPropagation(); void navigator.clipboard?.writeText(repairCmd); setRepairCopied(true) }}
                           className="mt-2 inline-flex items-center justify-center min-w-[120px] text-[12px] font-semibold px-3 py-1.5 rounded-[9px] text-white transition-colors duration-200"
-                          style={{ background: repairCopied ? '#3BB273' : 'var(--skype)' }}>
+                          style={{ background: repairCopied ? 'var(--avail)' : 'var(--skype)' }}>
                           {repairCopied ? '✓ Copied!' : 'Copy command'}
                         </button>
                       </>
@@ -890,7 +890,7 @@ function ComputersTab() {
             <div className="flex gap-2 mt-3">
               <button onClick={copyCommand} aria-live="polite"
                 className="inline-flex items-center justify-center gap-1.5 min-w-[128px] text-[12px] font-semibold px-3 py-1.5 rounded-[9px] text-white transition-colors duration-200"
-                style={{ background: copied ? '#3BB273' : 'var(--skype)' }}>
+                style={{ background: copied ? 'var(--avail)' : 'var(--skype)' }}>
                 {copied ? (
                   <>
                     <svg key="ck" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"

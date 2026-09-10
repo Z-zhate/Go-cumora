@@ -150,7 +150,7 @@ export function ConveneView() {
             if (t.kind === 'decision' && t.decision) {
               return (
                 <div key={t.id} className="my-4 py-3.5 px-4 rounded-[12px] relative"
-                  style={{ background: 'linear-gradient(135deg, var(--whisper-50), rgba(255,255,255,0.5))', border: '1.5px solid var(--whisper)' }}>
+                  style={{ background: 'linear-gradient(135deg, var(--whisper-50), rgba(157, 139, 224, 0.2))', border: '1.5px solid var(--whisper)' }}>
                   <div className="absolute -top-2.5 left-4 bg-whisper text-white text-[9.5px] font-extrabold tracking-[0.15em] py-1 px-2.5 rounded">
                     DECISION
                   </div>
@@ -177,7 +177,7 @@ export function ConveneView() {
       </main>
 
       <aside className="border-l border-ink-100 overflow-y-auto"
-        style={{ background: 'linear-gradient(180deg, #FBFDFE, #F4F8FC)' }}>
+        style={{ background: 'linear-gradient(180deg, #101B24, #0D1720)' }}>
         <div className="py-3.5 px-[18px] pb-2.5 border-b border-ink-100">
           <h4 className="font-display font-medium text-[16px] tracking-tight mb-1">
             Live <em className="italic text-skype-deep" style={{ fontWeight: 400 }}>transcript</em>

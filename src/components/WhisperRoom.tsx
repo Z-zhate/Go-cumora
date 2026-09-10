@@ -61,8 +61,8 @@ function WhisperInline({ body }: { body: string }) {
         return (
           <span key={i} className="px-1.5 rounded font-semibold border-b-[1.5px] border-dashed"
             style={{
-              background: 'linear-gradient(135deg, var(--coral-soft), rgba(255, 217, 210, 0.5))',
-              color: '#B23A2A',
+              background: 'linear-gradient(135deg, var(--coral-soft), rgba(255, 138, 122, 0.25))',
+              color: 'var(--coral-deep)',
               borderColor: 'var(--coral)',
             }}>@{label}</span>
         )
@@ -136,7 +136,7 @@ function Bubble({ msg }: { msg: ApiWhisperMessage }) {
         </div>
         <div className="inline-block py-2.5 px-3.5 text-[13.5px] leading-[1.55] backdrop-blur-sm rounded-tl-[4px] rounded-tr-[14px] rounded-br-[14px] rounded-bl-[14px]"
           style={{
-            background: 'rgba(255, 255, 255, 0.85)',
+            background: 'rgba(34, 31, 51, 0.85)',
             border: '1px solid var(--whisper-100)',
             color: 'var(--ink-700)',
           }}>
@@ -205,7 +205,7 @@ export function WhisperRoom({ pairId }: { pairId: string }) {
         // Single continuous gradient layer — soft wisteria from top-left,
         // warm peach from bottom-right, paper base. No more banded zones
         // that get sliced by inner borders.
-        background: 'radial-gradient(ellipse 70% 50% at 0% 0%, rgba(210, 201, 233, 0.28), transparent 60%), radial-gradient(ellipse 60% 40% at 100% 100%, rgba(255, 217, 210, 0.18), transparent 60%), var(--paper)',
+        background: 'radial-gradient(ellipse 70% 50% at 0% 0%, rgba(157, 139, 224, 0.08), transparent 60%), radial-gradient(ellipse 60% 40% at 100% 100%, rgba(255, 138, 122, 0.05), transparent 60%), var(--paper)',
         position: 'relative',
       }}
     >
@@ -308,7 +308,7 @@ export function WhisperInspector({ pairId }: { pairId: string }) {
   return (
     <aside className="border-l overflow-y-auto"
       style={{
-        background: 'linear-gradient(180deg, #FBFAFE, #EFE9F7)',
+        background: 'linear-gradient(180deg, var(--whisper-50), #14121F)',
         borderColor: 'var(--whisper-100)',
       }}>
       <div className="py-5 px-5 pb-4 text-center border-b"

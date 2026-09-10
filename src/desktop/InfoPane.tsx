@@ -63,7 +63,7 @@ export function InfoPane() {
   return (
     <aside
       className="border-l border-ink-100 overflow-y-auto relative"
-      style={{ background: 'linear-gradient(180deg, #FBFDFE, #F4F8FC)' }}
+      style={{ background: 'linear-gradient(180deg, #101B24, #0D1720)' }}
     >
       <button
         onClick={close}

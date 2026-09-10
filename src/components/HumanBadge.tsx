@@ -11,9 +11,9 @@ export function HumanBadge() {
       style={{
         color: 'var(--skype-deep)',
         background:
-          'linear-gradient(180deg, rgba(255,255,255,0.4) 0%, rgba(194,230,251,0.22) 100%)',
-        border: '1px solid rgba(0, 120, 200, 0.1)',
-        boxShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.7)',
+          'linear-gradient(180deg, rgba(211,223,233,0.10) 0%, rgba(0,168,240,0.08) 100%)',
+        border: '1px solid rgba(51, 189, 242, 0.18)',
+        boxShadow: 'inset 0 0.5px 0 rgba(255, 255, 255, 0.08)',
       }}
     >
       human

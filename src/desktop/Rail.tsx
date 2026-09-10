@@ -70,7 +70,7 @@ export function Rail() {
   return (
     <aside
       className="flex flex-col items-center py-[18px] gap-1.5 border-r border-ink-100"
-      style={{ background: 'linear-gradient(180deg, #F8FBFD, #EDF4F9)' }}
+      style={{ background: 'linear-gradient(180deg, #101B24, #0D1720)' }}
     >
       <button
         className="mb-3.5 relative"

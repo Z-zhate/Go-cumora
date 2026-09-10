@@ -202,7 +202,7 @@ export function CodeBlock({ lang, code }: { lang: string; code: string }) {
     <div
       className="my-1.5 rounded-[8px] overflow-hidden font-mono"
       style={{
-        background: 'rgba(15, 30, 50, 0.035)',
+        background: 'rgba(255, 255, 255, 0.03)',
         border: '1px solid var(--ink-100)',
         maxWidth: '100%',
       }}
@@ -488,7 +488,7 @@ const cumoraMarkdownComponents = {
     return (
       <code
         className="font-mono text-[12.5px] py-px px-1.5 rounded-[5px] mx-px align-[0.05em]"
-        style={{ background: 'rgba(15, 30, 50, 0.06)', color: 'var(--ink-900)', border: '1px solid rgba(15, 30, 50, 0.08)' }}
+        style={{ background: 'rgba(255, 255, 255, 0.05)', color: 'var(--ink-900)', border: '1px solid rgba(255, 255, 255, 0.09)' }}
       >{children}</code>
     )
   },
@@ -918,7 +918,7 @@ function ToolCard({ msg }: { msg: Message }) {
   }
   return (
     <div className="mt-2 max-w-[min(100%,580px)] bg-cloud border border-ink-100 rounded-[11px] overflow-hidden shadow-soft">
-      <div className="flex items-center gap-2 px-3 py-2.5 bg-gradient-to-b from-[#F8FBFD] to-[#F2F7FB] border-b border-ink-100 text-[11.5px] font-semibold text-ink-700">
+      <div className="flex items-center gap-2 px-3 py-2.5 bg-gradient-to-b from-[#152230] to-[#101B24] border-b border-ink-100 text-[11.5px] font-semibold text-ink-700">
         <div
           className="w-[22px] h-[22px] rounded-md grid place-items-center text-white font-mono font-bold text-[11px]"
           style={{ background: icoBg[ico] ?? icoBg.web }}
@@ -926,7 +926,7 @@ function ToolCard({ msg }: { msg: Message }) {
         <div className="font-mono text-[11.5px] font-medium">
           {t.name} <span className="text-ink-300">· {t.arg}</span>
         </div>
-        <div className="ml-auto text-[10.5px] font-bold tracking-wider px-2 py-0.5 rounded bg-[rgba(110,197,106,0.15)] text-[#3D8B3F]">
+        <div className="ml-auto text-[10.5px] font-bold tracking-wider px-2 py-0.5 rounded bg-[rgba(110,197,106,0.18)] text-[#8FE08A]">
           {t.status}
         </div>
       </div>
@@ -1084,17 +1084,17 @@ function _EmailCard({ msg }: { msg: Message }) {
     ? 'rgba(196, 60, 50, 0.55)'
     : isOut
       ? 'rgba(0, 168, 240, 0.35)'
-      : 'rgba(120, 110, 95, 0.30)'
+      : 'rgba(138, 122, 79, 0.45)'
   const dirChipBg = isFailed
     ? 'var(--coral-soft)'
     : isOut
       ? 'var(--sky-100, #E1F3FD)'
-      : '#F4EEDD'
+      : '#241F17'
   const dirChipColor = isFailed
-    ? '#B23A2A'
+    ? '#FF7A6B'
     : isOut
       ? 'var(--skype-deep)'
-      : '#7A6A3F'
+      : '#C9B980'
   const recipients = [
     ...e.to.map((t) => ({ label: 'To', value: t })),
     ...e.cc.map((c) => ({ label: 'Cc', value: c })),
@@ -1103,13 +1103,13 @@ function _EmailCard({ msg }: { msg: Message }) {
     <div
       className="mt-1 max-w-[min(100%,640px)] overflow-hidden"
       style={{
-        background: 'linear-gradient(180deg, #FBF8F0, #F4EEDD)',
+        background: 'linear-gradient(180deg, #241F17, #1C1913)',
         border: `1px solid ${ringColor}`,
         borderRadius: '14px',
         boxShadow: '0 1px 0 rgba(0,0,0,0.02), 0 8px 20px -16px rgba(60, 50, 30, 0.18)',
       }}
     >
-      <div className="px-4 pt-3 pb-2 border-b border-[rgba(120,110,95,0.18)]">
+      <div className="px-4 pt-3 pb-2 border-b border-[rgba(138,122,79,0.25)]">
         <div className="flex items-center gap-2 mb-1.5">
           <span
             className="inline-flex items-center gap-1 text-[10px] font-bold py-0.5 px-1.5 rounded uppercase tracking-wider"
@@ -1125,8 +1125,8 @@ function _EmailCard({ msg }: { msg: Message }) {
               className={cn(
                 'text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded transition',
                 showHtml
-                  ? 'bg-[#7A6A3F] text-[#FBF8F0]'
-                  : 'text-ink-400 hover:text-ink-700 hover:bg-[rgba(120,110,95,0.10)]',
+                  ? 'bg-[#8A7A4F] text-[#F4EEDD]'
+                  : 'text-ink-400 hover:text-ink-700 hover:bg-[rgba(138,122,79,0.15)]',
               )}
               aria-pressed={showHtml}
               title={showHtml ? 'Hide HTML version' : 'Show HTML version'}
@@ -1748,9 +1748,9 @@ function MessageRowImpl({ msg, author, delay = 0, animate = true }: MessageRowPr
                 : 'bg-sky2-50 border border-sky2-100 text-ink-700'
             )}
             style={isMine ? {
-              background: 'linear-gradient(135deg, #FFE8E1, #FFD9D2)',
-              borderColor: 'rgba(255, 122, 107, 0.25)',
-              color: '#5A2B22',
+              background: 'linear-gradient(135deg, #33231F, #26191A)',
+              borderColor: 'rgba(255, 138, 122, 0.28)',
+              color: '#F6D9D2',
             } : undefined}
           >
             <RichBody body={msg.body} conversationId={msg.conversationId} />

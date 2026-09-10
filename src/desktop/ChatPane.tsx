@@ -21,78 +21,15 @@ import { isImeComposing } from '@/lib/keyboard'
 import { MessageRow, TypingRow } from '@/components/Message'
 import { PollComposer } from '@/components/PollComposer'
 import { ScrollToLatestButton } from '@/components/ScrollToLatestButton'
-import { ISearch, IPin, IClip, IAt, ISmile, ISend, IConvene } from '@/components/icons'
+import { ISearch, IPin, IClip, IAt, ISmile, ISend } from '@/components/icons'
 import type { Participant } from '@/types'
-
-/** Soft "Coming soon" popover anchored beneath the trigger. Auto-dismisses
- *  after a beat; also closes on outside-click or Escape. The sparkle
- *  drifts gently so the bubble feels alive rather than static. */
-function ComingSoonPop({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    // Defer outside-click + key listeners by one tick so the click that
-    // opened the bubble doesn't immediately close it again.
-    let armed = false
-    const arm = setTimeout(() => { armed = true }, 0)
-    const auto = setTimeout(onClose, 3200)
-    const onDown = () => { if (armed) onClose() }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      clearTimeout(arm)
-      clearTimeout(auto)
-      window.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
-
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="absolute right-0 top-full mt-2 z-30 animate-rise"
-      onMouseDown={(e) => e.stopPropagation()}
-    >
-      <div
-        className="relative bg-cloud border border-ink-100 rounded-[14px] pl-3 pr-3.5 py-2.5 w-[260px]"
-        style={{ boxShadow: '0 18px 38px -18px rgba(10, 30, 60, 0.28), 0 2px 8px -2px rgba(10, 30, 60, 0.06)' }}
-      >
-        {/* caret poking up out of the bubble's top edge */}
-        <div
-          aria-hidden
-          className="absolute -top-[5px] right-6 w-2.5 h-2.5 bg-cloud rotate-45 border-l border-t border-ink-100"
-        />
-        <div className="flex items-start gap-2.5">
-          <span
-            aria-hidden
-            className="text-[18px] leading-none mt-px"
-            style={{ animation: 'cumora-sparkle-drift 2.4s ease-in-out infinite' }}
-          >✨</span>
-          <div className="min-w-0">
-            <div className="text-[12.5px] font-semibold text-ink-900 leading-tight">Coming soon</div>
-            <div className="text-[11.5px] text-ink-500 font-display italic leading-snug mt-0.5">
-              Live working sessions are still on the way.
-            </div>
-          </div>
-        </div>
-      </div>
-      <style>{`
-        @keyframes cumora-sparkle-drift {
-          0%, 100% { transform: translateY(0) rotate(0deg); opacity: 0.95; }
-          50%      { transform: translateY(-2px) rotate(8deg); opacity: 1; }
-        }
-      `}</style>
-    </div>
-  )
-}
 
 function ChatHeader({
   convoId, onConvene, onToggleSearch, searchOpen,
 }: {
   convoId: string
-  // Kept wired so the underlying Convene flow can be re-enabled by
-  // flipping the button's onClick back; for now the button shows a
-  // ComingSoonPop instead.
+  // The Convene button was removed from the header; the prop stays wired
+  // so the underlying flow can be re-enabled by adding the button back.
   onConvene: () => void
   onToggleSearch: () => void
   searchOpen: boolean
@@ -105,7 +42,6 @@ function ChatHeader({
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
   const [membersAnchor, setMembersAnchor] = useState<DOMRect | null>(null)
-  const [showConveneSoon, setShowConveneSoon] = useState(false)
   const memberStackRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -335,20 +271,6 @@ function ChatHeader({
         >
           <IPin className="w-[19px] h-[19px]" />
         </button>
-        <div className="relative">
-          <button
-            onClick={() => setShowConveneSoon((v) => !v)}
-            title="Convene"
-            className="px-3.5 inline-flex items-center gap-1.5 font-semibold text-[12.5px] rounded-full text-white"
-            style={{ height: 36, background: 'var(--skype)', boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)' }}
-          >
-            <IConvene className="w-4 h-4" />
-            <span>Convene</span>
-          </button>
-          {showConveneSoon && (
-            <ComingSoonPop onClose={() => setShowConveneSoon(false)} />
-          )}
-        </div>
       </div>
     </div>
   )

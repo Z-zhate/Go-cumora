@@ -15,7 +15,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
  */
 const config: CapacitorConfig = {
   appId: 'io.cumora.app',
-  appName: 'Cumora',
+  appName: '全能个人企业',
   webDir: 'dist',
   ios: {
     contentInset: 'never',

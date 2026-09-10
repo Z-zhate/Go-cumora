@@ -76,7 +76,7 @@ function WebHandoff() {
         <div className="space-y-1">
           <div className="font-display text-[22px] text-ink-900">You're signed in</div>
           <div className="font-display italic text-[13px] text-ink-400">
-            Opening Cumora on your desktop…
+            正在打开全能个人企业…
           </div>
         </div>
         <div className="w-full flex flex-col gap-2.5">
@@ -87,7 +87,7 @@ function WebHandoff() {
               background: 'var(--skype)',
               boxShadow: '0 6px 16px -4px rgba(0, 168, 240, 0.5)',
             }}
-          >Open in Cumora desktop</button>
+          >在全能个人企业桌面端打开</button>
           <GetDesktopAppLink variant="button-secondary" />
           <button
             onClick={() => void signOut()}
@@ -95,7 +95,7 @@ function WebHandoff() {
           >Sign out</button>
         </div>
         <div className="text-[11px] text-ink-300 font-display italic">
-          Cumora only runs as a desktop app — open it or install it to continue.
+          全能个人企业仅支持桌面端运行——请打开或安装桌面应用以继续。
         </div>
       </div>
     </div>
@@ -131,7 +131,7 @@ function WebLanding() {
       <div className="w-[360px] flex flex-col items-center gap-7">
         <CloudLogo size={64} />
         <div className="text-center space-y-1">
-          <div className="font-display text-[22px] text-ink-900">Cumora is a desktop app</div>
+          <div className="font-display text-[22px] text-ink-900">全能个人企业是桌面应用</div>
           <div className="font-display italic text-[13px] text-ink-400">
             Sign in to join, or open the desktop app if it's already installed
           </div>
@@ -178,7 +178,7 @@ function WebLanding() {
             onClick={() => tryDeepLink('cumora://open')}
             className="w-full py-3 rounded-[12px] text-[14px] font-semibold text-ink-700 transition"
             style={{ background: 'var(--cloud)', border: '1px solid var(--ink-100)' }}
-          >Open in Cumora desktop</button>
+          >在全能个人企业桌面端打开</button>
           <GetDesktopAppLink
             variant="button-secondary"
             gateBypass={approvedEntry}

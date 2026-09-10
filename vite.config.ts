@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
   const HTTP_TARGET = env.CUMORA_DEV_API_TARGET || 'http://localhost:5181'
   const WS_TARGET = HTTP_TARGET.replace(/^http/, 'ws')
 
-export default defineConfig({
+  return {
   plugins: [react()],
   resolve: {
     alias: {
@@ -47,5 +47,5 @@ export default defineConfig({
       '/ws':       { target: WS_TARGET,   ws: true,           secure: false },
     },
   },
-})
+  }
 })

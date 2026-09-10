@@ -6,7 +6,7 @@ import { useComputers } from '@/stores/computers'
 import { useDevtools } from '@/stores/devtools'
 import { useParticipants } from '@/stores/participants'
 import { Avatar } from '@/components/Avatar'
-import { IChat, IWhisper, IAgent, IAgents, IBoard, IDoc, ICalendar, IObserve, IExit, IShip } from '@/components/icons'
+import { IChat, IWhisper, IAgent, IAgents, IDoc, ICalendar, IObserve, IExit } from '@/components/icons'
 import { api } from '@/api/client'
 import { cn } from '@/lib/utils'
 import type { Participant, ViewKey } from '@/types'
@@ -14,8 +14,6 @@ import type { Participant, ViewKey } from '@/types'
 const baseItems: Array<{ key: ViewKey['view']; Icon: typeof IChat; label: string }> = [
   { key: 'conversations', Icon: IChat, label: 'Conversations' },
   { key: 'whispers', Icon: IWhisper, label: 'Whispers' },
-  { key: 'shipping', Icon: IShip, label: 'Ship' },
-  { key: 'boards', Icon: IBoard, label: 'Boards' },
   { key: 'calendar', Icon: ICalendar, label: 'Calendar' },
   { key: 'documents', Icon: IDoc, label: 'Docs' },
   { key: 'agents', Icon: IAgent, label: 'Agents' },
@@ -44,9 +42,9 @@ export function Rail() {
   const isOwner = useAuth((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.role === 'owner')
   const assembled = devtoolsEnabled
     ? [
-        ...baseItems.slice(0, 3),
+        ...baseItems.slice(0, 2),
         { key: 'observability' as const, Icon: IObserve, label: 'Observe' },
-        ...baseItems.slice(3),
+        ...baseItems.slice(2),
       ]
     : baseItems
   const items = isOwner ? assembled : assembled.filter((i) => i.key !== 'whispers')

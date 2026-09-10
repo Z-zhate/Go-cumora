@@ -162,7 +162,7 @@ export function NotificationToasts() {
           authorInitial: author?.initial ?? (author?.name ?? m.authorId).charAt(0).toUpperCase(),
           authorAvatarBg: author?.avatarBg,
           conversationTitle: title,
-          body: m.body || '(empty)',
+          body: m.body || '(空)',
           at,
           unreadCount,
         })
@@ -178,7 +178,7 @@ export function NotificationToasts() {
         if (idx >= 0) {
           const next = prev.slice()
           next[idx] = {
-            ...next[idx], authorId: m.authorId, body: m.body || '(empty)',
+            ...next[idx], authorId: m.authorId, body: m.body || '(空)',
             at, count: next[idx].count + 1, conversationTitle: title,
           }
           return next
@@ -189,7 +189,7 @@ export function NotificationToasts() {
           kind: 'message',
           conversationId: e.conversationId,
           authorId: m.authorId,
-          body: m.body || '(empty)',
+          body: m.body || '(空)',
           conversationTitle: title,
           at, count: 1,
         }
@@ -220,7 +220,7 @@ export function NotificationToasts() {
             ...next[idx], authorId: e.mentionerId,
             at, count: next[idx].count + 1,
             conversationTitle: e.documentTitle,
-            body: `${e.mentionerName} @-mentioned you in “${e.documentTitle}”`,
+            body: `${e.mentionerName} 在“${e.documentTitle}”中提及了你`,
           }
           return next
         }
@@ -230,7 +230,7 @@ export function NotificationToasts() {
           kind: 'doc.mention',
           documentId: e.documentId,
           authorId: e.mentionerId,
-          body: `${e.mentionerName} @-mentioned you in “${e.documentTitle}”`,
+          body: `${e.mentionerName} 在“${e.documentTitle}”中提及了你`,
           conversationTitle: e.documentTitle,
           at, count: 1,
         }
@@ -260,10 +260,10 @@ export function NotificationToasts() {
         }
         queueMicrotask(playNotificationChime)
         const inText = e.leadMinutes <= 1
-          ? 'starting now'
+          ? '即将开始'
           : e.leadMinutes < 60
-            ? `in ${e.leadMinutes} min`
-            : `in ${Math.round(e.leadMinutes / 60)}h`
+            ? `${e.leadMinutes} 分钟后`
+            : `${Math.round(e.leadMinutes / 60)} 小时后`
         const fresh: Toast = {
           id: `toast-reminder-${e.eventId}-${at}`,
           kind: 'calendar.reminder',
@@ -271,7 +271,7 @@ export function NotificationToasts() {
           occurrenceAt: e.occurrenceAt,
           leadMinutes: e.leadMinutes,
           authorId: '',                          // unused — calendar icon shown
-          body: `Coming up ${inText}`,
+          body: `即将开始——${inText}`,
           conversationTitle: e.title,
           at, count: 1,
         }
@@ -412,14 +412,14 @@ function ToastCard({ toast, onClick, onDismiss }: { toast: Toast; onClick: () =>
               {toast.kind === 'calendar.reminder' ? toast.conversationTitle : (author?.name ?? toast.authorId)}
             </span>
             <span className="text-[10.5px] text-ink-300 italic font-display truncate">
-              {toast.kind === 'calendar.reminder' ? 'Calendar reminder' : toast.conversationTitle}
+              {toast.kind === 'calendar.reminder' ? '日历提醒' : toast.conversationTitle}
             </span>
             {toast.count > 1 && (
               <span
                 className="ml-auto text-[9.5px] font-bold py-px px-1.5 rounded-full shrink-0"
                 style={{ background: 'var(--sky-100)', color: 'var(--skype-deep)' }}
-                title={`${toast.count - 1} more message${toast.count - 1 === 1 ? '' : 's'} from this conversation`}
-              >+{toast.count - 1} more</span>
+                title={`${toast.count - 1} 条来自此会话的更多消息`}
+              >+{toast.count - 1} 条</span>
             )}
           </div>
           <div

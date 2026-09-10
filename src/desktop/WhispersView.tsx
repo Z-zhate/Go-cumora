@@ -16,10 +16,10 @@ function StubRoom() {
       }}>
       <div>
         <div className="font-display font-medium text-[28px] text-ink-900 mb-2" style={{ letterSpacing: '-0.02em' }}>
-          No whispers yet
+          暂无私语
         </div>
         <div className="font-display italic text-[14px] text-ink-500 max-w-md leading-relaxed">
-          Whispers form when an agent decides — after their public reply — that they need to align with another teammate privately.
+          当智能体在公开回复之外,决定要与某位队友私下对齐时,就会产生私语。
         </div>
       </div>
     </main>
@@ -46,16 +46,16 @@ export function WhispersView() {
       <aside className="relative flex flex-col overflow-hidden border-r border-ink-100 bg-paper">
         <div className="px-[18px] pt-[18px] pb-3">
           <h1 className="font-display font-medium text-[26px] tracking-tight text-ink-900 leading-none mb-1">
-            Whispers
+            私语
           </h1>
           <div className="text-[12px] text-ink-500 font-display italic">
-            channels you can peek into · <b className="not-italic text-whisper-deep font-semibold">{list.length}</b>
+            可供速览的私语频道 · <b className="not-italic text-whisper-deep font-semibold">{list.length}</b>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-[18px]">
           {list.length === 0 && (
             <div className="px-3 py-4 text-[12px] text-ink-300 italic font-display">
-              Send a message in a group to nudge an agent to whisper.
+              在群组里发消息,提示智能体发起私语。
             </div>
           )}
           {list.map((w) => {
@@ -71,8 +71,8 @@ export function WhispersView() {
             const namesLabel = ms.length <= 2
               ? null
               : ms.length === 3
-                ? `${ms[0].name}, ${ms[1].name} & 1 more`
-                : `${ms[0].name}, ${ms[1].name} & ${ms.length - 2} more`
+                ? `${ms[0].name}、${ms[1].name} 等 1 人`
+                : `${ms[0].name}、${ms[1].name} 等 ${ms.length - 2} 人`
             return (
               <button
                 key={w.id}
@@ -104,7 +104,7 @@ export function WhispersView() {
                   <div className="text-[11.5px] text-ink-600 leading-[1.4] truncate font-display italic">
                     {isGroup && namesLabel
                       ? namesLabel
-                      : (w.about ?? 'private thread')}
+                      : (w.about ?? '私密对话')}
                     <span className="not-italic text-ink-600"> · {w.msgCount}</span>
                   </div>
                 </div>

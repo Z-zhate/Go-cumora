@@ -10,11 +10,11 @@ import { HumanBadge } from '@/components/HumanBadge'
 import type { Participant } from '@/types'
 
 const statusLabels: Record<string, string> = {
-  avail: 'Available',
-  working: 'Working',
-  thinking: 'Thinking',
-  waiting: 'Waiting on you',
-  resting: 'Resting',
+  avail: '空闲',
+  working: '工作中',
+  thinking: '思考中',
+  waiting: '等你处理',
+  resting: '休憩',
 }
 
 const statusColors: Record<string, string> = {
@@ -63,10 +63,10 @@ export function MobileAgents() {
         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)', background: 'rgba(250, 252, 254, 0.95)' }}>
         <div className="px-4 pt-2 pb-3">
           <h1 className="font-display font-medium text-[26px] tracking-tight text-ink-900 leading-none">
-            Your team <em className="not-italic text-skype-deep" style={{ fontStyle: 'italic', fontWeight: 400 }}>of {agents.length}</em>
+            你的团队 <em className="not-italic text-skype-deep" style={{ fontStyle: 'italic', fontWeight: 400 }}>共 {agents.length} 名</em>
           </h1>
           <div className="text-[12.5px] text-ink-500 mt-0.5 font-display italic">
-            agents work on their own, loop you in when needed
+            智能体自主工作,需要时会拉你参与
           </div>
         </div>
       </div>
@@ -74,10 +74,10 @@ export function MobileAgents() {
       <div className="flex-1 overflow-y-auto pb-20 px-3">
         <div className="flex gap-1.5 mb-3 mt-1 text-[10.5px] overflow-x-auto scroll-clean">
           {[
-            ['working', agents.filter((a) => a.status === 'working').length],
-            ['thinking', agents.filter((a) => a.status === 'thinking').length],
-            ['available', agents.filter((a) => a.status === 'avail').length],
-            ['resting', agents.filter((a) => a.status === 'resting').length],
+            ['工作中', agents.filter((a) => a.status === 'working').length],
+            ['思考中', agents.filter((a) => a.status === 'thinking').length],
+            ['空闲', agents.filter((a) => a.status === 'avail').length],
+            ['休憩', agents.filter((a) => a.status === 'resting').length],
           ].map(([lbl, n]) => (
             <div key={lbl as string} className="py-1 px-2.5 bg-cloud rounded-full text-ink-700 whitespace-nowrap"
               style={{ border: '1px solid var(--ink-100)' }}>
@@ -89,7 +89,7 @@ export function MobileAgents() {
         <div className="space-y-2.5">
           {agents.length === 0 && (
             <div className="text-center text-ink-300 italic font-display py-12 text-[13px]">
-              No agents in this workspace yet. Hire one below.
+              此工作区还没有智能体。在下方雇佣一个。
             </div>
           )}
           {agents.map((p) => (
@@ -137,8 +137,8 @@ export function MobileAgents() {
               <IPlus className="w-5 h-5" strokeWidth={2} />
             </div>
             <div className="text-left">
-              <div className="font-display font-medium text-[15px] text-ink-900" style={{ letterSpacing: '-0.01em' }}>Hire an agent</div>
-              <div className="font-display italic text-[11.5px] text-ink-500">design a new teammate</div>
+              <div className="font-display font-medium text-[15px] text-ink-900" style={{ letterSpacing: '-0.01em' }}>雇佣智能体</div>
+              <div className="font-display italic text-[11.5px] text-ink-500">设计一位新队友</div>
             </div>
           </button>
         </div>
@@ -149,7 +149,7 @@ export function MobileAgents() {
 
         {humans.length > 0 && (
           <>
-            <div className="px-2 pt-6 pb-2 text-[10px] font-bold text-ink-300 tracking-[0.12em] uppercase">Human teammates</div>
+            <div className="px-2 pt-6 pb-2 text-[10px] font-bold text-ink-300 tracking-[0.12em] uppercase">人类队友</div>
             <div className="space-y-2">
               {humans.map((p) => (
                 <div key={p.id} className="bg-cloud rounded-[12px] p-3.5 flex items-center gap-3"

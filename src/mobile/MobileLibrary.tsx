@@ -20,9 +20,9 @@ import { cn } from '@/lib/utils'
 type LibTab = 'documents' | 'boards' | 'calendar'
 
 const TABS: Array<{ key: LibTab; label: string; Icon: typeof IDoc }> = [
-  { key: 'documents', label: 'Documents', Icon: IDoc },
-  { key: 'boards', label: 'Boards', Icon: IBoard },
-  { key: 'calendar', label: 'Calendar', Icon: ICalendar },
+  { key: 'documents', label: '文档', Icon: IDoc },
+  { key: 'boards', label: '看板', Icon: IBoard },
+  { key: 'calendar', label: '日历', Icon: ICalendar },
 ]
 
 export function MobileLibrary() {
@@ -43,10 +43,10 @@ export function MobileLibrary() {
     setCreating(true)
     try {
       if (tab === 'documents') {
-        const d = await create({ title: 'Untitled' })
+        const d = await create({ title: '未命名' })
         openDocumentPeek(d.id)
       } else if (tab === 'boards') {
-        const id = await createBoard('Untitled board')
+        const id = await createBoard('未命名看板')
         openBoardPeek(id, null)
       }
     } catch (err) {
@@ -62,10 +62,10 @@ export function MobileLibrary() {
         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)' }}>
         <div className="px-4 pt-2 pb-2">
           <h1 className="font-display font-medium text-[26px] tracking-tight text-ink-900 leading-none">
-            Library
+            资料库
           </h1>
           <div className="text-[12.5px] text-ink-500 mt-0.5 font-display italic">
-            documents, boards & schedule
+            文档、看板与日程
           </div>
         </div>
         <div className="px-3 pb-3 flex gap-1.5">
@@ -103,7 +103,7 @@ export function MobileLibrary() {
       <button
         onClick={onPlus}
         disabled={creating}
-        aria-label={tab === 'documents' ? 'New document' : tab === 'boards' ? 'New board' : 'New event'}
+        aria-label={tab === 'documents' ? '新建文档' : tab === 'boards' ? '新建看板' : '新建日程'}
         className="absolute right-4 bottom-4 z-20 w-14 h-14 rounded-full grid place-items-center text-white active:scale-95 transition disabled:opacity-50"
         style={{
           background: tab === 'documents'
@@ -130,9 +130,9 @@ export function MobileLibrary() {
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime()
-  if (ms < 60_000) return 'just now'
-  if (ms < 3600_000) return `${Math.floor(ms / 60_000)}m ago`
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h ago`
+  if (ms < 60_000) return '刚刚'
+  if (ms < 3600_000) return `${Math.floor(ms / 60_000)} 分钟前`
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} 小时前`
   return new Date(iso).toLocaleDateString()
 }
 
@@ -149,17 +149,17 @@ function DocumentsList() {
   return (
     <div className="pb-24">
       {!loaded && (
-        <div className="px-6 py-10 text-center text-[13px] text-ink-300 font-display italic">Loading…</div>
+        <div className="px-6 py-10 text-center text-[13px] text-ink-300 font-display italic">加载中…</div>
       )}
       {loaded && list.length === 0 && (
         <div className="px-6 py-12 text-center text-[13px] text-ink-500 font-display italic leading-relaxed">
-          No documents yet. Tap the + to create one — humans and agents both edit live.
+          还没有文档。点击 + 创建一个——人类和智能体都可以实时编辑。
         </div>
       )}
       <div className="divide-y divide-ink-100">
         {list.map((d) => {
           const author = byId[d.createdBy]
-          const authorName = author?.name ?? (d.createdBy === me?.id ? 'You' : d.createdBy)
+          const authorName = author?.name ?? (d.createdBy === me?.id ? '你' : d.createdBy)
           return (
             <button
               key={d.id}
@@ -170,7 +170,7 @@ function DocumentsList() {
                 <IDoc className="w-[18px] h-[18px]" />
               </div>
               <div className="min-w-0">
-                <div className="text-[14px] font-semibold text-ink-900 truncate">{d.title || 'Untitled'}</div>
+                <div className="text-[14px] font-semibold text-ink-900 truncate">{d.title || '未命名'}</div>
                 <div className="text-[11.5px] text-ink-500 truncate font-display italic">
                   {authorName} · {timeAgo(d.updatedAt)}
                 </div>
@@ -197,17 +197,17 @@ function BoardsList() {
   return (
     <div className="pb-24">
       {loadingList && list.length === 0 && (
-        <div className="px-6 py-10 text-center text-[13px] text-ink-300 font-display italic">Loading…</div>
+        <div className="px-6 py-10 text-center text-[13px] text-ink-300 font-display italic">加载中…</div>
       )}
       {!loadingList && list.length === 0 && (
         <div className="px-6 py-12 text-center text-[13px] text-ink-500 font-display italic leading-relaxed">
-          No boards yet. Tap the + to start one — agents can move cards through it on their own.
+          还没有看板。点击 + 创建一个——智能体可以自行在上面移动卡片。
         </div>
       )}
       <div className="divide-y divide-ink-100">
         {list.map((b) => {
           const author = byId[b.createdBy]
-          const authorName = author?.name ?? (b.createdBy === me?.id ? 'You' : b.createdBy)
+          const authorName = author?.name ?? (b.createdBy === me?.id ? '你' : b.createdBy)
           return (
             <button
               key={b.id}
@@ -219,7 +219,7 @@ function BoardsList() {
                 <IBoard className="w-[18px] h-[18px]" />
               </div>
               <div className="min-w-0">
-                <div className="text-[14px] font-semibold text-ink-900 truncate">{b.title || 'Untitled board'}</div>
+                <div className="text-[14px] font-semibold text-ink-900 truncate">{b.title || '未命名看板'}</div>
                 <div className="text-[11.5px] text-ink-500 truncate font-display italic">
                   {b.description ? b.description : `${authorName} · ${timeAgo(b.updatedAt)}`}
                 </div>

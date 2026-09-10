@@ -41,23 +41,22 @@ export function SuspendedScreen({ email, reason }: { email: string | null; reaso
     <div className="cumora-waitlist-screen">
       <div className="cumora-waitlist-card">
         <div className="cumora-waitlist-emoji" aria-hidden>🔒</div>
-        <div className="cumora-waitlist-title">Your account is suspended</div>
+        <div className="cumora-waitlist-title">你的账号已被暂停</div>
         <div className="cumora-waitlist-sub" style={{ marginBottom: reason ? 16 : 24 }}>
-          <span className="cumora-waitlist-email">{email ?? 'your account'}</span> 已被管理员暂时
+          <span className="cumora-waitlist-email">{email ?? '你的账号'}</span> 已被管理员暂时
           停用。
         </div>
         {reason ? (
           <div className="cumora-suspended-reason" role="note">
-            <div className="cumora-suspended-reason-label">Reason from the admin</div>
+            <div className="cumora-suspended-reason-label">管理员给出的原因</div>
             <div className="cumora-suspended-reason-body">{reason}</div>
           </div>
         ) : null}
         <div className="cumora-waitlist-sub" style={{ marginTop: 16, marginBottom: 24 }}>
-          If you think this is a mistake, reply to your most recent message from us, or
-          reach out to your workspace owner.
+          如果你认为这是误判，请回复我们最近发给你的消息，或联系你的工作区所有者。
         </div>
         <button className="btn-ghost" onClick={() => setDismissed(true)}>
-          Done
+          完成
         </button>
       </div>
     </div>

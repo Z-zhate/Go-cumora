@@ -33,7 +33,7 @@ const LOG = {
 }
 
 const SUPPORTED = new Set(['darwin', 'win32', 'linux'])
-const UNSUPPORTED_MSG = 'Auto-update is only available in installed builds.'
+const UNSUPPORTED_MSG = '自动更新仅限已安装版本。'
 
 let _updater = null
 let _initialized = false
@@ -181,8 +181,8 @@ function initialize() {
 
 async function checkManually() {
   if (!isSupported()) return { status: 'unsupported', message: UNSUPPORTED_MSG }
-  if (!_initialized) return { status: 'error', message: 'updater not initialised' }
-  if (_manualInFlight) return { status: 'error', message: 'check already in flight' }
+  if (!_initialized) return { status: 'error', message: '更新器未初始化' }
+  if (_manualInFlight) return { status: 'error', message: '检查已在进行中' }
 
   _manualInFlight = true
   const u = getUpdater()
@@ -209,7 +209,7 @@ async function checkManually() {
 
 async function download() {
   if (!isSupported()) return { ok: false, error: UNSUPPORTED_MSG }
-  if (!_initialized) return { ok: false, error: 'updater not initialised' }
+  if (!_initialized) return { ok: false, error: '更新器未初始化' }
   try {
     await getUpdater().downloadUpdate()
     return { ok: true }
@@ -228,7 +228,7 @@ async function download() {
         await getUpdater().downloadUpdate()
         return { ok: true }
       } catch (retry) {
-        return { ok: false, error: `retry failed: ${retry?.message || retry}` }
+        return { ok: false, error: `重试失败:${retry?.message || retry}` }
       }
     }
     return { ok: false, error: msg }

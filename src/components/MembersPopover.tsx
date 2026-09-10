@@ -11,7 +11,7 @@ import { useMe } from '@/stores/auth'
 import type { Participant } from '@/types'
 
 const STATUS_LABEL: Record<string, string> = {
-  avail: 'Available', working: 'Working', thinking: 'Thinking', waiting: 'Waiting on you', resting: 'Resting',
+  avail: '空闲', working: '工作中', thinking: '思考中', waiting: '等你处理', resting: '休憩',
 }
 const STATUS_COLOR: Record<string, string> = {
   avail: 'var(--avail)', working: 'var(--working)', thinking: 'var(--thinking)', waiting: 'var(--waiting)', resting: 'var(--resting)',
@@ -74,7 +74,7 @@ export function MembersPopover({ members, anchor, triggerRef, onClose }: Props) 
     <div
       ref={ref}
       role="dialog"
-      aria-label="Conversation members"
+      aria-label="会话成员"
       className="fixed z-[60] w-[280px] py-1 rounded-[12px] bg-cloud animate-rise"
       style={{
         left: anchor.right - 280,
@@ -83,7 +83,7 @@ export function MembersPopover({ members, anchor, triggerRef, onClose }: Props) 
       }}
     >
       <div className="px-3 pt-2 pb-1.5 text-[10.5px] font-bold tracking-[0.12em] uppercase text-ink-300">
-        {members.length} {members.length === 1 ? 'member' : 'members'}
+        {members.length} 位成员
       </div>
       <div className="max-h-[400px] overflow-y-auto py-0.5">
         {sorted.map((p) => {
@@ -102,7 +102,7 @@ export function MembersPopover({ members, anchor, triggerRef, onClose }: Props) 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[13px] font-semibold text-ink-900 truncate">{p.name}</span>
-                  {isYou && <span className="text-[9.5px] font-bold py-px px-1.5 rounded uppercase tracking-wider bg-sky2-100 text-skype-deep">you</span>}
+                  {isYou && <span className="text-[9.5px] font-bold py-px px-1.5 rounded uppercase tracking-wider bg-sky2-100 text-skype-deep">你</span>}
                   {!isYou && p.kind === 'human' && <HumanBadge />}
                 </div>
                 <div className="text-[11.5px] text-ink-500 truncate flex items-center gap-1.5">
@@ -110,7 +110,7 @@ export function MembersPopover({ members, anchor, triggerRef, onClose }: Props) 
                     className="inline-block w-1.5 h-1.5 rounded-full"
                     style={{ background: STATUS_COLOR[p.status] ?? 'var(--resting)' }}
                   />
-                  {STATUS_LABEL[p.status] ?? 'idle'}
+                  {STATUS_LABEL[p.status] ?? '空闲'}
                   {p.role && <><span className="text-ink-300">·</span><em className="not-italic font-display italic">{p.role}</em></>}
                 </div>
               </div>

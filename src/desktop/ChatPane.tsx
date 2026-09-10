@@ -140,7 +140,7 @@ function ChatHeader({
           ) : (
             <span
               className={cn('truncate', canRename && 'cursor-text hover:text-skype-deep transition')}
-              title={canRename ? 'Click to rename group' : c.title}
+              title={canRename ? '点击重命名群组' : c.title}
               onClick={canRename ? startEditTitle : undefined}
             >{c.title}</span>
           )}
@@ -152,7 +152,7 @@ function ChatHeader({
                 color: c.projectColor ? 'white' : 'var(--ink-700)',
                 border: c.projectColor ? 'none' : '1px solid var(--ink-100)',
               }}
-              title={`Part of project: ${c.projectName}`}
+              title={`所属项目:${c.projectName}`}
             >{c.projectName}</span>
           )}
         </h2>
@@ -161,7 +161,7 @@ function ChatHeader({
           {humanCount > 0 && (
             <>
               <span className="w-1 h-1 rounded-full bg-ink-300 shrink-0" />
-              <span className="shrink-0">+ {humanCount === 1 ? 'you' : `${humanCount} humans`}</span>
+              <span className="shrink-0">+ {humanCount === 1 ? '你' : `${humanCount} 位人类`}</span>
             </>
           )}
           {!c.topic && !editingTopic && (
@@ -170,8 +170,8 @@ function ChatHeader({
               <button
                 onClick={startEditTopic}
                 className="text-ink-300 italic font-display hover:text-skype-deep transition shrink-0"
-                title="Set a topic"
-              >+ topic</button>
+                title="设置话题"
+              >+ 话题</button>
             </>
           )}
         </div>
@@ -189,7 +189,7 @@ function ChatHeader({
               if (e.key === 'Enter') { e.preventDefault(); void saveTopic() }
               if (e.key === 'Escape') setEditingTopic(false)
             }}
-            placeholder="What's this group for?"
+            placeholder="这个群组用来做什么?"
             className="mt-0.5 w-full bg-transparent text-[12px] text-ink-700 italic placeholder:text-ink-300 outline-none border-b border-sky2-200 focus:border-skype-deep transition pb-0.5"
             maxLength={200}
           />
@@ -201,7 +201,7 @@ function ChatHeader({
             // final character. pr-1 + max-w-full keeps the layout
             // honest while leaving room for the slant.
             className="mt-0.5 text-[12px] text-ink-500 italic hover:text-skype-deep transition truncate text-left max-w-full font-display pr-1 block leading-[1.5]"
-            title="Click to edit topic"
+            title="点击编辑话题"
           >
             {c.topic}
           </button>
@@ -219,7 +219,7 @@ function ChatHeader({
           'rounded-full transition hover:opacity-80 active:scale-95 shrink-0 hidden lg:block focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky2-300',
           membersAnchor && 'opacity-100',
         )}
-        title="Show conversation members"
+        title="显示会话成员"
       >
         <AvatarStack ps={agentMembers} size={28} max={4} />
       </button>
@@ -237,8 +237,8 @@ function ChatHeader({
       <div className="flex gap-1 text-ink-500 shrink-0">
         <button
           onClick={onToggleSearch}
-          title="Search in this conversation"
-          aria-label="Search in this conversation"
+          title="在此会话中搜索"
+          aria-label="在此会话中搜索"
           className={cn(
             'w-9 h-9 rounded-[9px] hidden md:grid place-items-center transition',
             searchOpen ? 'bg-sky2-100 text-skype-deep' : 'hover:bg-sky2-50 hover:text-skype-deep',
@@ -262,8 +262,8 @@ function ChatHeader({
               }))
             }
           }}
-          title={c.pinned ? 'Unpin from top' : 'Pin to top'}
-          aria-label={c.pinned ? 'Unpin from top' : 'Pin to top'}
+          title={c.pinned ? '取消置顶' : '置顶'}
+          aria-label={c.pinned ? '取消置顶' : '置顶'}
           className={cn(
             'w-9 h-9 rounded-[9px] hidden md:grid place-items-center transition',
             c.pinned ? 'bg-gold/15 text-gold-deep' : 'hover:bg-sky2-50 hover:text-skype-deep',
@@ -337,7 +337,7 @@ function EmojiPopover({ onPick, onClose }: { onPick: (e: string) => void; onClos
               'flex-1 text-[11px] font-semibold uppercase tracking-wider py-1 rounded-[6px] transition',
               tab === k ? 'bg-sky2-100 text-skype-deep' : 'text-ink-500 hover:bg-sky2-50',
             )}
-          >{k === 'std' ? 'Standard' : 'Skype'}</button>
+          >{k === 'std' ? '标准' : 'Skype'}</button>
         ))}
       </div>
       {tab === 'std' ? (
@@ -768,8 +768,8 @@ export function Composer({
   const slashCommands = useMemo<SlashCommand[]>(() => [
     {
       id: 'poll',
-      label: 'Poll',
-      hint: '发起一次投票，agents 和人都能参与',
+      label: '投票',
+      hint: '发起一次投票,智能体和人都能参与',
       keywords: ['poll', 'vote', '投票', 'p'],
       run: () => openPollComposer(),
     },
@@ -957,12 +957,12 @@ export function Composer({
             <button
               onClick={() => setAttachment(null)}
               className="ml-1 w-6 h-6 rounded-md grid place-items-center text-ink-500 hover:bg-cloud hover:text-ink-900 transition shrink-0"
-              aria-label="Remove attachment"
+              aria-label="移除附件"
             >×</button>
           </div>
         )}
         {uploading && (
-          <div className="mb-2 text-[11.5px] text-ink-500 italic">uploading…</div>
+          <div className="mb-2 text-[11.5px] text-ink-500 italic">上传中…</div>
         )}
         {uploadError && (
           <div className="mb-2 text-[11.5px] py-1 px-2 rounded-md text-coral-deep bg-coral-soft inline-block max-w-full truncate">
@@ -974,7 +974,7 @@ export function Composer({
             <div className="w-[3px] rounded bg-skype shrink-0" />
             <div className="min-w-0 flex-1 flex flex-col gap-0.5">
               <div className="text-[10.5px] font-bold uppercase tracking-wider text-skype-deep">
-                Replying to {byId[replyingToMsg?.authorId ?? '']?.name ?? replyingToMsg?.authorId ?? '…'}
+                回复 {byId[replyingToMsg?.authorId ?? '']?.name ?? replyingToMsg?.authorId ?? '…'}
               </div>
               {/* CJK text has no whitespace, so `truncate` (white-space: nowrap)
                   blocks any soft break and the flex item's min-content equals
@@ -988,14 +988,14 @@ export function Composer({
               >
                 {replyingToMsg
                   ? <PreviewText body={replyingToMsg.body.slice(0, 140).replace(/\n/g, ' ')} />
-                  : '(loading…)'}
+                  : '(加载中…)'}
               </div>
             </div>
             <button
               onClick={() => setReplyingTo(convoId, null)}
               className="w-6 h-6 rounded-md grid place-items-center text-ink-500 hover:bg-cloud hover:text-ink-900 transition shrink-0 self-center"
-              aria-label="Cancel reply"
-              title="Cancel reply (Esc)"
+              aria-label="取消回复"
+              title="取消回复(Esc)"
             >×</button>
           </div>
         )}
@@ -1003,8 +1003,8 @@ export function Composer({
           <RichInput
             ref={editorRef}
             defaultValue={draft}
-            placeholder={placeholder ?? 'Message the team. Type @ to summon, drop a file to attach.'}
-            ariaLabel="Message composer"
+            placeholder={placeholder ?? '向团队发消息。输入 @ 召唤成员,拖入文件即可附加。'}
+            ariaLabel="消息编辑器"
             className="rich-input whitespace-pre-wrap w-full bg-transparent text-[14px] text-ink-900 leading-[1.5]"
             style={{ minHeight: '1.5em' }}
             maxHeight={200}
@@ -1020,7 +1020,7 @@ export function Composer({
               const p = byId[id]
               if (!p) return null
               return {
-                name: p.id === meId ? 'you' : p.name,
+                name: p.id === meId ? '你' : p.name,
                 initial: p.initial || p.name.charAt(0).toUpperCase(),
                 avatarBg: typeof p.avatarBg === 'string' ? p.avatarBg : 'var(--ink-300)',
                 kind: p.kind,
@@ -1037,7 +1037,7 @@ export function Composer({
               onMouseDown={(e) => e.preventDefault()}
             >
               <div className="px-3 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">
-                Slash command {slashQuery ? `· "/${slashQuery}"` : ''}
+                斜杠命令{slashQuery ? ` · 「/${slashQuery}」` : ''}
               </div>
               {filteredSlashCommands.map((cmd, i) => {
                 const active = i === slashIndex
@@ -1077,7 +1077,7 @@ export function Composer({
               onMouseDown={(e) => e.preventDefault()}
             >
               <div className="px-3 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">
-                Mention {mention.query ? `· "${mention.query}"` : ''}
+                提及{mention.query ? ` · 「${mention.query}」` : ''}
               </div>
               {filteredMentions.map((entry, i) => {
                 const active = i === mentionIndex
@@ -1099,8 +1099,8 @@ export function Composer({
                         className="w-[26px] h-[26px] rounded-full object-cover"
                       />
                       <div className="flex-1 min-w-0">
-                        <div className="text-[12.5px] font-semibold text-ink-900 truncate">Everyone</div>
-                        <div className="text-[10.5px] text-ink-500 truncate">Notify all members of this room</div>
+                        <div className="text-[12.5px] font-semibold text-ink-900 truncate">所有人</div>
+                        <div className="text-[10.5px] text-ink-500 truncate">通知此会话的所有成员</div>
                       </div>
                     </button>
                   )
@@ -1142,13 +1142,13 @@ export function Composer({
           <button
             onClick={() => fileRef.current?.click()}
             className="w-7 h-7 rounded-[7px] grid place-items-center hover:bg-sky2-50 hover:text-skype-deep transition"
-            title="Attach file"
+            title="附加文件"
           ><IClip className="w-[17px] h-[17px]" /></button>
           <button
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => insertAtCursor('@')}
             className="w-7 h-7 rounded-[7px] grid place-items-center hover:bg-sky2-50 hover:text-skype-deep transition"
-            title="Mention"
+            title="提及"
           ><IAt className="w-[17px] h-[17px]" /></button>
           <div className="relative">
             <button
@@ -1157,7 +1157,7 @@ export function Composer({
                 'w-7 h-7 rounded-[7px] grid place-items-center hover:bg-sky2-50 hover:text-skype-deep transition',
                 emojiOpen && 'bg-sky2-50 text-skype-deep',
               )}
-              title="Emoji"
+              title="表情"
             ><ISmile className="w-[17px] h-[17px]" /></button>
             {emojiOpen && (
               <EmojiPopover
@@ -1175,7 +1175,7 @@ export function Composer({
               boxShadow: canSend ? '0 4px 12px -3px rgba(0, 168, 240, 0.5)' : 'none',
             }}
           >
-            Send <ISend className="w-3.5 h-3.5" strokeWidth={2} />
+            发送 <ISend className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
         </div>
       </div>
@@ -1215,7 +1215,7 @@ function ThreadLoader() {
           </div>
         </div>
         <div className="font-display italic text-[13px] text-ink-500 tracking-tight">
-          Gathering messages…
+          正在汇集消息…
         </div>
       </div>
     </div>
@@ -1259,7 +1259,7 @@ function ThreadError({ message, onRetry }: { message: string; onRetry: () => voi
           </svg>
         </div>
         <div className="font-display font-medium text-[15px] tracking-tight text-ink-700">
-          Couldn't load messages
+          无法加载消息
         </div>
         <div className="text-[12.5px] text-ink-500 leading-relaxed break-words">
           {message}
@@ -1276,7 +1276,7 @@ function ThreadError({ message, onRetry }: { message: string; onRetry: () => voi
           {retrying ? (
             <>
               <span className="w-3 h-3 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-              Retrying…
+              重试中…
             </>
           ) : (
             <>
@@ -1286,7 +1286,7 @@ function ThreadError({ message, onRetry }: { message: string; onRetry: () => voi
                   stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
                 />
               </svg>
-              Try again
+              重试
             </>
           )}
         </button>
@@ -1428,7 +1428,7 @@ function EmptyConversationState() {
                 <button
                   type="button"
                   onClick={onCloudPoke}
-                  aria-label="Hello cloud"
+                  aria-label="和云朵打个招呼"
                   className="cumora-cloud-poke group block w-full h-full cursor-pointer p-0 border-0 bg-transparent focus:outline-none"
                   style={{
                     // Silky-spring transition. The hover-state CSS rule
@@ -1565,22 +1565,22 @@ function EmptyConversationState() {
               className="font-display font-medium text-[28px] text-ink-900 leading-[1.12]"
               style={{ letterSpacing: '-0.025em' }}
             >
-              Pick up where you left off
+              从上次中断的地方继续
             </h2>
             <p className="mt-2.5 font-display italic text-[14px] text-ink-500 leading-relaxed max-w-[360px]">
-              Choose a thread on the left to slip back in.
+              从左侧选择一个会话,继续之前的对话。
             </p>
 
             {total > 0 && (
               <div className="mt-6 text-[12px] text-ink-400 font-display italic flex items-center gap-1.5">
                 <span className="text-gold leading-none not-italic" style={{ fontSize: 10 }}>★</span>
                 <b className="not-italic text-ink-700 font-semibold tabular-nums">{total}</b>
-                <span>{total === 1 ? 'thread waiting' : 'threads waiting'}</span>
+                <span>个会话在等待</span>
                 {unread > 0 && (
                   <>
                     <span className="text-ink-200" aria-hidden>·</span>
                     <b className="not-italic text-coral-deep font-semibold tabular-nums">{unread}</b>
-                    <span>unread</span>
+                    <span>条未读</span>
                   </>
                 )}
               </div>
@@ -1828,7 +1828,7 @@ export function ChatPane() {
   const onConvene = async () => {
     if (!convoId) return
     try {
-      await api.startConvene(convoId, c?.title ?? 'live work session')
+      await api.startConvene(convoId, c?.title ?? '实时工作会话')
       setView('convene')
     } catch (err) { console.warn('start convene failed', err) }
   }
@@ -1871,12 +1871,12 @@ export function ChatPane() {
                 if ((e.key === 'Enter' && e.shiftKey) || e.key === 'ArrowUp') { e.preventDefault(); setMatchIdx((i) => (i - 1 + n) % n); return }
                 if (e.key === 'ArrowDown') { e.preventDefault(); setMatchIdx((i) => (i + 1) % n) }
               }}
-              placeholder="Search in this conversation…"
+              placeholder="在此会话中搜索…"
               className="flex-1 min-w-0 bg-transparent outline-none text-ink-900 placeholder:text-ink-300"
             />
             <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-300">
               {matchedIds.length === 0
-                ? (searchQuery.trim() ? 'no matches' : '')
+                ? (searchQuery.trim() ? '无匹配' : '')
                 : `${matchIdx + 1} / ${matchedIds.length}`}
             </span>
           </div>
@@ -1884,7 +1884,7 @@ export function ChatPane() {
             type="button"
             onClick={() => setMatchIdx((i) => (i - 1 + matchedIds.length) % Math.max(1, matchedIds.length))}
             disabled={matchedIds.length === 0}
-            title="Previous match (Shift+Enter / ↑)"
+            title="上一个匹配(Shift+Enter / ↑)"
             className="w-8 h-8 rounded-[8px] grid place-items-center text-ink-500 hover:bg-sky2-50 hover:text-skype-deep transition disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-500"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
@@ -1895,7 +1895,7 @@ export function ChatPane() {
             type="button"
             onClick={() => setMatchIdx((i) => (i + 1) % Math.max(1, matchedIds.length))}
             disabled={matchedIds.length === 0}
-            title="Next match (Enter / ↓)"
+            title="下一个匹配(Enter / ↓)"
             className="w-8 h-8 rounded-[8px] grid place-items-center text-ink-500 hover:bg-sky2-50 hover:text-skype-deep transition disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-500"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
@@ -1905,7 +1905,7 @@ export function ChatPane() {
           <button
             type="button"
             onClick={() => { setSearchOpen(false); setSearchQuery('') }}
-            title="Close (Esc)"
+            title="关闭(Esc)"
             className="w-8 h-8 rounded-[8px] grid place-items-center text-ink-500 hover:bg-sky2-50 transition"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="w-4 h-4">
@@ -1953,12 +1953,12 @@ export function ChatPane() {
                 <div className="px-6 pt-6 flex flex-col gap-2">
                   {hasMoreOlder ? (
                     <div className="self-center py-1 px-2.5 rounded-full text-[10.5px] font-medium text-ink-400">
-                      {loadingOlder ? 'Loading earlier…' : ' '}
+                      {loadingOlder ? '正在加载更早的消息…' : ' '}
                     </div>
                   ) : (
                     <div className="flex items-center gap-3 text-ink-300 text-[11px] font-bold tracking-[0.08em] uppercase">
                       <span className="flex-1 h-px bg-gradient-to-r from-transparent via-ink-100 to-transparent" />
-                      Beginning
+                      从此开始
                       <span className="flex-1 h-px bg-gradient-to-r from-transparent via-ink-100 to-transparent" />
                     </div>
                   )}

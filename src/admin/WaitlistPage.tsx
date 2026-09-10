@@ -10,6 +10,7 @@ import { Pager } from './Pager'
 type Tab = 'pending' | 'approved' | 'rejected'
 
 const PAGE = 50
+const TAB_LABELS: Record<Tab, string> = { pending: '待处理', approved: '已批准', rejected: '已拒绝' }
 
 export function WaitlistPage({ onChanged }: { onChanged: () => void }) {
   const [tab, setTab] = useState<Tab>('pending')
@@ -38,20 +39,20 @@ export function WaitlistPage({ onChanged }: { onChanged: () => void }) {
 
   const approve = async (entry: AdminWaitlistEntry) => {
     if (busyId) return
-    if (!confirm(`Approve ${entry.email}?\nThis creates a real user + workspace + sub2api account.`)) return
+    if (!confirm(`批准 ${entry.email}？\n这将创建真实的用户、工作区和 sub2api 账号。`)) return
     setBusyId(entry.id)
     try {
       await adminApi.approveWaitlist(entry.id)
       await load(offset)
       onChanged()
     } catch (e) {
-      alert(`approve failed: ${e instanceof Error ? e.message : e}`)
+      alert(`批准失败：${e instanceof Error ? e.message : e}`)
     } finally { setBusyId(null) }
   }
 
   const reject = async (entry: AdminWaitlistEntry) => {
     if (busyId) return
-    const note = prompt(`Reject ${entry.email}? Optional note:`, '')
+    const note = prompt(`拒绝 ${entry.email}？可选备注：`, '')
     if (note === null) return
     setBusyId(entry.id)
     try {
@@ -59,7 +60,7 @@ export function WaitlistPage({ onChanged }: { onChanged: () => void }) {
       await load(offset)
       onChanged()
     } catch (e) {
-      alert(`reject failed: ${e instanceof Error ? e.message : e}`)
+      alert(`拒绝失败：${e instanceof Error ? e.message : e}`)
     } finally { setBusyId(null) }
   }
 
@@ -67,15 +68,15 @@ export function WaitlistPage({ onChanged }: { onChanged: () => void }) {
     <div className="admin-page">
       <header className="admin-page-head">
         <div>
-          <h1 className="admin-h1">Waitlist</h1>
+          <h1 className="admin-h1">候补名单</h1>
           <div className="admin-sub">
-            Decide who gets in. Approve provisions the account end-to-end.
+            决定谁能加入。批准后将自动完成账号的全部开通。
           </div>
         </div>
         <div className="admin-filters">
           <input
             type="search"
-            placeholder="email, name, provider, note"
+            placeholder="邮箱、姓名、来源、备注"
             className="admin-input"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -89,7 +90,7 @@ export function WaitlistPage({ onChanged }: { onChanged: () => void }) {
             className={`admin-tab${tab === t ? ' is-active' : ''}`}
             onClick={() => setTab(t)}
           >
-            {t}
+            {TAB_LABELS[t]}
           </button>
         ))}
       </div>
@@ -98,18 +99,18 @@ export function WaitlistPage({ onChanged }: { onChanged: () => void }) {
 
       <div className="admin-table">
         <div className="admin-thead admin-thead-waitlist">
-          <div>User</div>
-          <div>Provider</div>
-          <div>Requested</div>
-          <div>Decided</div>
-          <div>Actions</div>
+          <div>用户</div>
+          <div>来源</div>
+          <div>申请时间</div>
+          <div>处理时间</div>
+          <div>操作</div>
         </div>
-        {loading && items.length === 0 && <div className="admin-row admin-empty">Loading…</div>}
+        {loading && items.length === 0 && <div className="admin-row admin-empty">加载中…</div>}
         {!loading && items.length === 0 && (
           <div className="admin-row admin-empty">
             {q
-              ? `No ${tab} entries match.`
-              : tab === 'pending' ? 'No pending requests.' : `No ${tab} entries.`}
+              ? `没有符合条件的${TAB_LABELS[tab]}记录。`
+              : tab === 'pending' ? '暂无待处理申请。' : `暂无${TAB_LABELS[tab]}记录。`}
           </div>
         )}
         {items.map((entry) => (
@@ -119,14 +120,14 @@ export function WaitlistPage({ onChanged }: { onChanged: () => void }) {
               <div className="admin-cell-user-text">
                 <div className="admin-cell-user-name">{entry.displayName}</div>
                 <div className="admin-cell-user-email">{entry.email}</div>
-                {entry.note && <div className="admin-note">note: {entry.note}</div>}
+                {entry.note && <div className="admin-note">备注：{entry.note}</div>}
               </div>
             </div>
-            <div data-label="Provider">
+            <div data-label="来源">
               <span className={`admin-pill admin-pill-${entry.provider}`}>{entry.provider}</span>
             </div>
-            <div className="admin-cell-mono" data-label="Requested">{fmtDateTime(entry.requestedAt)}</div>
-            <div className="admin-cell-mono" data-label="Decided">
+            <div className="admin-cell-mono" data-label="申请时间">{fmtDateTime(entry.requestedAt)}</div>
+            <div className="admin-cell-mono" data-label="处理时间">
               {entry.decidedAt ? fmtDateTime(entry.decidedAt) : '—'}
             </div>
             <div className="admin-row-actions">
@@ -136,13 +137,13 @@ export function WaitlistPage({ onChanged }: { onChanged: () => void }) {
                     disabled={busyId === entry.id}
                     onClick={() => approve(entry)}
                   >
-                    {busyId === entry.id ? '…' : 'Approve'}
+                    {busyId === entry.id ? '…' : '批准'}
                   </button>
                   <button className="btn-ghost"
                     disabled={busyId === entry.id}
                     onClick={() => reject(entry)}
                   >
-                    Reject
+                    拒绝
                   </button>
                 </>
               ) : (

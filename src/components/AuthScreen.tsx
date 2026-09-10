@@ -22,8 +22,8 @@ import { WindowDragStrip } from './WindowDragStrip'
 
 interface ServerPreset { label: string; origin: string }
 const PRESETS: ServerPreset[] = [
-  { label: 'Production',  origin: 'https://api.cumora.ai' },
-  { label: 'Local Dev',   origin: 'http://localhost:5181' },
+  { label: '生产环境',  origin: 'https://api.cumora.ai' },
+  { label: '本地开发',   origin: 'http://localhost:5181' },
 ]
 
 export function AuthScreen() {
@@ -139,14 +139,14 @@ export function AuthScreen() {
           const u = new URL(callbackUrl)
           const hash = u.hash || (u.search ? `#${u.search.replace(/^\?/, '')}` : '')
           if (!hash) {
-            setErr('Sign-in completed but no token was returned.')
+            setErr('登录已完成,但未返回令牌。')
             setBusy(null)
             return
           }
           history.replaceState(null, '', location.pathname + location.search + hash)
           window.dispatchEvent(new CustomEvent('cumora:oauth-token', { detail: hash }))
         } catch (err) {
-          setErr(err instanceof Error ? err.message : 'sign-in failed')
+          setErr(err instanceof Error ? err.message : '登录失败')
           setBusy(null)
         }
       })()
@@ -173,7 +173,7 @@ export function AuthScreen() {
         <div className="text-center">
           <div className="font-display text-[22px] text-ink-900">欢迎使用全能个人企业</div>
           <div className="font-display italic text-[13px] text-ink-400 mt-1">
-            Sign in to continue
+            登录以继续
           </div>
         </div>
         <div className="w-full flex flex-col gap-3">
@@ -197,7 +197,7 @@ export function AuthScreen() {
               className="h-11 rounded-[10px] bg-black hover:bg-[#111] text-white transition-colors flex items-center justify-center gap-3 text-[14px] disabled:opacity-60"
             >
               <AppleMark />
-              {busy === 'apple' ? 'Signing in…' : 'Continue with Apple'}
+              {busy === 'apple' ? '登录中…' : '使用 Apple 继续'}
             </button>
           )}
           <button
@@ -207,7 +207,7 @@ export function AuthScreen() {
             className="h-11 rounded-[10px] border border-ink-200 bg-white hover:bg-cloud transition-colors flex items-center justify-center gap-3 text-[14px] text-ink-800 disabled:opacity-60"
           >
             <GoogleMark />
-            {busy === 'google' ? 'Redirecting…' : 'Continue with Google'}
+            {busy === 'google' ? '跳转中…' : '使用 Google 继续'}
           </button>
           <button
             type="button"
@@ -216,7 +216,7 @@ export function AuthScreen() {
             className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center gap-3 text-[14px] disabled:opacity-60"
           >
             <GitHubMark />
-            {busy === 'github' ? 'Redirecting…' : 'Continue with GitHub'}
+            {busy === 'github' ? '跳转中…' : '使用 GitHub 继续'}
           </button>
         </div>
         {err && (
@@ -225,7 +225,7 @@ export function AuthScreen() {
           </div>
         )}
         <div className="text-[11px] text-ink-300 text-center font-display italic">
-          We use your provider only to verify it's you — no posting, no scope creep.
+          我们只用你的账号验证身份——不发帖,不越权。
         </div>
         <ServerSwitch open={picker} onToggle={() => setPicker((v) => !v)} />
       </div>
@@ -237,7 +237,7 @@ export function AuthScreen() {
  *  api.client computed at module init. */
 function currentOriginLabel(): string {
   const origin = getServerOrigin()
-  if (!origin) return 'same-origin (Vite proxy / static)'
+  if (!origin) return '同源(Vite 代理 / 静态)'
   const match = PRESETS.find((p) => p.origin === origin)
   return match ? `${match.label} · ${origin}` : origin
 }
@@ -260,15 +260,15 @@ function ServerSwitch({ open, onToggle }: { open: boolean; onToggle: () => void 
         onClick={onToggle}
         className="text-[11px] text-ink-300 hover:text-ink-500 transition-colors font-display"
       >
-        API server: <span className="underline decoration-dotted">{currentOriginLabel()}</span>
+        API 服务器:<span className="underline decoration-dotted">{currentOriginLabel()}</span>
       </button>
     )
   }
   return (
     <div className="w-full border border-ink-200 rounded-[10px] p-3 bg-white/60 flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <div className="text-[12px] font-display text-ink-700">API server</div>
-        <button type="button" onClick={onToggle} className="text-[11px] text-ink-300 hover:text-ink-500">close</button>
+        <div className="text-[12px] font-display text-ink-700">API 服务器</div>
+        <button type="button" onClick={onToggle} className="text-[11px] text-ink-300 hover:text-ink-500">收起</button>
       </div>
       {PRESETS.map((p) => (
         <button
@@ -295,7 +295,7 @@ function ServerSwitch({ open, onToggle }: { open: boolean; onToggle: () => void 
           onClick={() => apply(custom.trim())}
           className="h-9 px-3 rounded-[6px] bg-ink-800 text-white text-[12px] disabled:opacity-40"
         >
-          Use
+          使用
         </button>
       </div>
       {current && (
@@ -304,7 +304,7 @@ function ServerSwitch({ open, onToggle }: { open: boolean; onToggle: () => void 
           onClick={() => apply(null)}
           className="text-[11px] text-ink-400 hover:text-ink-600 self-start"
         >
-          Clear override (use build default)
+          清除覆盖(使用构建默认值)
         </button>
       )}
     </div>

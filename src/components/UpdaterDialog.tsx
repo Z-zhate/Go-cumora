@@ -160,7 +160,7 @@ export function UpdateBanner({ forceOpen, onOpen }: BannerProps) {
       </span>
       <div className="flex-1 min-w-0">
         <div className="text-[13px] font-semibold text-ink-900 truncate">
-          {isDownloaded ? 'Update ready' : isDownloading ? '正在更新全能个人企业' : '全能个人企业有新版本'}
+          {isDownloaded ? '更新已就绪' : isDownloading ? '正在更新全能个人企业' : '全能个人企业有新版本'}
           {version && <span className="ml-1.5 text-ink-500 font-normal">v{version}</span>}
         </div>
         {isDownloading && status.percent !== undefined && (
@@ -174,13 +174,13 @@ export function UpdateBanner({ forceOpen, onOpen }: BannerProps) {
         className="px-3 py-1.5 rounded-[8px] text-[12px] font-semibold text-white transition shrink-0"
         style={{ background: 'var(--skype-btn)' }}
       >
-        {isDownloaded ? 'Restart' : isDownloading ? 'View' : 'Update'}
+        {isDownloaded ? '重启' : isDownloading ? '查看' : '更新'}
       </button>
       {!isDownloading && (
         <button
           onClick={() => setDismissed(true)}
           className="w-6 h-6 rounded-[6px] grid place-items-center text-ink-400 hover:text-ink-700 hover:bg-cloud transition text-[14px] shrink-0"
-          aria-label="Dismiss"
+          aria-label="关闭"
         >×</button>
       )}
       </div>
@@ -235,14 +235,14 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
             全能个人企业更新
           </h2>
           <div className="mt-1 text-[12.5px] text-ink-500 italic font-display">
-            {kind === 'idle' && 'You\'re on the latest version.'}
-            {kind === 'checking' && 'Checking for updates…'}
-            {kind === 'update-not-available' && 'You\'re on the latest version.'}
-            {kind === 'update-available' && 'A new version is ready to download.'}
-            {kind === 'downloading' && 'Downloading the update…'}
-            {kind === 'update-downloaded' && 'Update downloaded. Restart to install.'}
-            {kind === 'error' && 'Update check failed.'}
-            {isUnsupported && 'Auto-update is not available in this build.'}
+            {kind === 'idle' && '已是最新版本。'}
+            {kind === 'checking' && '正在检查更新…'}
+            {kind === 'update-not-available' && '已是最新版本。'}
+            {kind === 'update-available' && '新版本已可下载。'}
+            {kind === 'downloading' && '正在下载更新…'}
+            {kind === 'update-downloaded' && '更新已下载,重启即可安装。'}
+            {kind === 'error' && '检查更新失败。'}
+            {isUnsupported && '此版本不支持自动更新。'}
           </div>
         </div>
 
@@ -262,7 +262,7 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
           {changelog && (
             <div>
               <div className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500 mb-2">
-                What's new
+                更新内容
               </div>
               <div
                 className="text-[13px] text-ink-700 max-h-44 overflow-y-auto leading-relaxed rounded-[8px] p-3"
@@ -277,7 +277,7 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
           {kind === 'downloading' && (
             <div>
               <div className="flex justify-between text-[11.5px] text-ink-500 mb-1.5 font-display italic">
-                <span>Downloading</span>
+                <span>正在下载</span>
                 <span className="font-mono text-ink-700">
                   {(status.percent ?? 0).toFixed(0)}% · {fmtBytes(status.transferred ?? 0)} / {fmtBytes(status.total ?? 0)}
                 </span>
@@ -326,7 +326,7 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
             className="px-4 py-2 rounded-[9px] text-[12.5px] font-semibold text-ink-700 hover:bg-paper transition"
             style={{ border: '1px solid var(--ink-100)' }}
           >
-            {kind === 'update-downloaded' ? 'Later' : 'Close'}
+            {kind === 'update-downloaded' ? '稍后' : '关闭'}
           </button>
           <div className="flex-1" />
 
@@ -335,14 +335,14 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
               onClick={() => void check()}
               className="px-4 py-2 rounded-[9px] text-[12.5px] font-semibold text-white transition"
               style={{ background: 'var(--skype-btn)' }}
-            >Check again</button>
+            >再次检查</button>
           )}
           {kind === 'checking' && (
             <button
               disabled
               className="px-4 py-2 rounded-[9px] text-[12.5px] font-semibold text-white opacity-60"
               style={{ background: 'var(--skype-btn)' }}
-            >Checking…</button>
+            >检查中…</button>
           )}
           {kind === 'update-available' && (
             <button
@@ -352,14 +352,14 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
                 background: 'var(--skype-btn)',
                 boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
               }}
-            >Download</button>
+            >下载</button>
           )}
           {kind === 'downloading' && (
             <button
               disabled
               className="px-5 py-2 rounded-[9px] text-[12.5px] font-semibold text-white opacity-60"
               style={{ background: 'var(--skype-btn)' }}
-            >Downloading…</button>
+            >下载中…</button>
           )}
           {kind === 'update-downloaded' && (
             <button
@@ -369,7 +369,7 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
                 background: 'var(--skype-btn)',
                 boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
               }}
-            >Restart now</button>
+            >立即重启</button>
           )}
         </div>
       </div>

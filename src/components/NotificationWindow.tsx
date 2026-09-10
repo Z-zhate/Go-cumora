@@ -307,7 +307,7 @@ function ToastCard({ toast, onClick, onDismiss }: { toast: Toast; onClick: () =>
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onDismiss() }}
-        aria-label="Dismiss"
+        aria-label="关闭"
         className="absolute grid place-items-center rounded-full text-ink-500 hover:bg-ink-100 hover:text-ink-900 transition"
         style={{
           top: 6, right: 6,
@@ -338,7 +338,7 @@ function ToastCard({ toast, onClick, onDismiss }: { toast: Toast; onClick: () =>
                 // looked like a foreign dialect of the same color family.
                 className="ml-auto inline-grid place-items-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold shrink-0 tabular-nums"
                 style={{ background: 'var(--coral)', color: 'white' }}
-                title={`${toast.unreadCount} unread in this conversation`}
+                title={`${toast.unreadCount} 条此会话未读消息`}
               >{toast.unreadCount}</span>
             )}
           </div>

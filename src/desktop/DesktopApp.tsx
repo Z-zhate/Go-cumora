@@ -105,7 +105,7 @@ export function DesktopApp() {
         {view === 'boards' && <BoardsView />}
         {view === 'calendar' && <CalendarView />}
         {view === 'documents' && <DocumentsView />}
-        {view === 'shipping' && <Suspense fallback={<div className="h-full grid place-items-center text-sm text-ink-400">Opening Ship…</div>}><ShippingView /></Suspense>}
+        {view === 'shipping' && <Suspense fallback={<div className="h-full grid place-items-center text-sm text-ink-400">正在打开交付…</div>}><ShippingView /></Suspense>}
         {view === 'observability' && devtoolsEnabled && <ObservabilityView />}
         {view === 'me' && <MeView />}
       </div>

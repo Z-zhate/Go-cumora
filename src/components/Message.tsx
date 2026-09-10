@@ -59,7 +59,7 @@ function MentionChip({ id }: { id: string }) {
 
   const isMe = p.id === meId
   const isAgent = p.kind === 'agent'
-  const label = isMe ? 'you' : p.name
+  const label = isMe ? '你' : p.name
 
   const enter = () => {
     if (!ref.current) return
@@ -136,7 +136,7 @@ function MentionCard({ p, x, y }: { p: Participant; x: number; y: number }) {
     if (top + r.height > window.innerHeight - margin) top = y - r.height - 18  // flip above the anchor
     setAdjusted({ left, top })
   }, [x, y])
-  const role = p.role || (p.kind === 'human' ? 'human teammate' : 'agent')
+  const role = p.role || (p.kind === 'human' ? '人类队友' : '智能体')
   return (
     <div
       ref={ref}
@@ -224,7 +224,7 @@ export function CodeBlock({ lang, code }: { lang: string; code: string }) {
             background: copied ? 'rgba(110, 197, 106, 0.10)' : 'transparent',
           }}
         >
-          {copied ? 'COPIED' : 'COPY'}
+          {copied ? '已复制' : '复制'}
         </button>
       </div>
       <pre
@@ -329,7 +329,7 @@ function MessageRefChip({ n }: { n: number }) {
         // the chip on the CJK glyph center; -0.15em (the MentionChip value)
         // visibly sits low here because there's no avatar to anchor it.
         style={{ verticalAlign: '-0.05em' }}
-        title={`Jump to message #${n}`}
+        title={`跳转到消息 #${n}`}
         role="link"
       >
         {/* Cap the inner height + line-height so the chip is a stable 20px
@@ -372,7 +372,7 @@ function MessagePeekCard(
           </div>
         </div>
         <div className="text-[12.5px] text-ink-700 leading-[1.55] line-clamp-5 break-words">
-          {bodyPreview || <span className="italic text-ink-400">(no text)</span>}
+          {bodyPreview || <span className="italic text-ink-400">(无正文)</span>}
         </div>
       </div>
     </div>
@@ -560,10 +560,10 @@ function artifactRefsForMessage(msg: Message): ArtifactRef[] {
 function timeAgo(iso: string): string {
   const then = new Date(iso).getTime()
   const ms = Date.now() - then
-  if (!Number.isFinite(then)) return 'recently'
-  if (ms < 60_000) return 'just now'
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h ago`
+  if (!Number.isFinite(then)) return '最近'
+  if (ms < 60_000) return '刚刚'
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} 分钟前`
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} 小时前`
   return new Date(iso).toLocaleDateString()
 }
 
@@ -580,7 +580,7 @@ function DocumentArtifactCard({ id: rawId, conversationId }: { id: string; conve
     if (!loaded) void loadDocuments()
   }, [loadDocuments, loaded])
 
-  const title = doc?.title?.trim() || (loaded ? 'Document unavailable' : 'Opening document…')
+  const title = doc?.title?.trim() || (loaded ? '文档不可用' : '正在打开文档…')
   const author = doc ? byId[doc.createdBy]?.name ?? doc.createdBy : null
   const updated = doc ? timeAgo(doc.updatedAt) : null
   const isPinnedHere = doc?.conversationId === conversationId
@@ -595,7 +595,7 @@ function DocumentArtifactCard({ id: rawId, conversationId }: { id: string; conve
       type="button"
       onClick={open}
       className="mt-2 group block w-full max-w-[min(100%,580px)] text-left rounded-[12px] border border-ink-100 bg-cloud overflow-hidden transition hover:border-sky2-200 hover:shadow-[0_16px_34px_-22px_rgba(0,80,140,0.42)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky2-300"
-      aria-label={`Open document ${title}`}
+      aria-label={`打开文档 ${title}`}
     >
       <div className="grid grid-cols-[52px_minmax(0,1fr)_auto] gap-3 px-3 py-3 items-center">
         <div
@@ -616,7 +616,7 @@ function DocumentArtifactCard({ id: rawId, conversationId }: { id: string; conve
 
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-skype-deep">Document</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-skype-deep">文档</span>
             <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />
             <span className="text-[10.5px] text-ink-400 truncate">{id}</span>
           </div>
@@ -624,18 +624,18 @@ function DocumentArtifactCard({ id: rawId, conversationId }: { id: string; conve
           <div className="mt-1 flex items-center gap-1.5 min-w-0 text-[11.5px] text-ink-500">
             {author && <span className="truncate">{author}</span>}
             {author && updated && <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />}
-            {updated && <span className="shrink-0">Updated {updated}</span>}
+            {updated && <span className="shrink-0">更新于 {updated}</span>}
             {isPinnedHere && (
               <>
                 <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />
-                <span className="shrink-0 text-gold-deep">in this conversation</span>
+                <span className="shrink-0 text-gold-deep">本会话内</span>
               </>
             )}
           </div>
         </div>
 
         <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-skype-btn group-hover:text-white">
-          Open
+          打开
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
             <path d="M9 18l6-6-6-6" />
           </svg>
@@ -674,7 +674,7 @@ function BoardArtifactCard({ id: rawId }: { id: string }) {
   }, [id, loadBoard, loadingBoardId, snapshot])
 
   const isBoardPending = !snapshot && (loadingBoardId === id || requestedBoardId.current !== id)
-  const title = snapshot?.title?.trim() || summary?.title?.trim() || (isBoardPending ? 'Opening board...' : 'Board unavailable')
+  const title = snapshot?.title?.trim() || summary?.title?.trim() || (isBoardPending ? '正在打开看板…' : '看板不可用')
   const updated = snapshot?.updatedAt || summary?.updatedAt
   const columns = snapshot?.columns.length ?? null
   const cards = snapshot?.cards.length ?? null
@@ -689,7 +689,7 @@ function BoardArtifactCard({ id: rawId }: { id: string }) {
       type="button"
       onClick={open}
       className="mt-2 group block w-full max-w-[min(100%,580px)] text-left rounded-[12px] border border-ink-100 bg-cloud overflow-hidden transition hover:border-sky2-200 hover:shadow-[0_16px_34px_-24px_rgba(0,80,140,0.24)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky2-200"
-      aria-label={`Open board ${title}`}
+      aria-label={`打开看板 ${title}`}
     >
       <div className="grid grid-cols-[52px_minmax(0,1fr)_auto] gap-3 px-3 py-3 items-center">
         <div className="relative w-[52px] h-[64px] rounded-[9px] bg-white border border-sky2-100 shadow-[0_10px_24px_-22px_rgba(0,80,140,0.22)] overflow-hidden" aria-hidden>
@@ -706,26 +706,26 @@ function BoardArtifactCard({ id: rawId }: { id: string }) {
 
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-skype-deep">Kanban</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-skype-deep">看板</span>
             <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />
             <span className="text-[10.5px] text-ink-400 truncate">{id}</span>
           </div>
           <div className="mt-1 text-[14px] font-semibold text-ink-900 truncate">{title}</div>
           <div className="mt-1 flex items-center gap-1.5 min-w-0 text-[11.5px] text-ink-500">
-            {columns !== null && <span>{columns} columns</span>}
+            {columns !== null && <span>{columns} 列</span>}
             {columns !== null && cards !== null && <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />}
-            {cards !== null && <span>{cards} cards</span>}
+            {cards !== null && <span>{cards} 张卡片</span>}
             {updated && (
               <>
                 <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />
-                <span className="shrink-0">Updated {timeAgo(updated)}</span>
+                <span className="shrink-0">更新于 {timeAgo(updated)}</span>
               </>
             )}
           </div>
         </div>
 
         <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-[#0078C8] group-hover:text-white">
-          Open
+          打开
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
             <path d="M9 18l6-6-6-6" />
           </svg>
@@ -754,9 +754,9 @@ function CardArtifactCard({ id: rawId }: { id: string }) {
 
   const card = lookup?.card ?? null
   const assignee = card?.assigneeId ? byId[card.assigneeId]?.name ?? card.assigneeId : null
-  const title = card?.title.trim() || (failed ? 'Card unavailable' : 'Opening card...')
+  const title = card?.title.trim() || (failed ? '卡片不可用' : '正在打开卡片…')
   const updated = card?.updatedAt ? timeAgo(card.updatedAt) : null
-  const location = lookup ? `${lookup.board.title} -> ${lookup.column.title}` : id
+  const location = lookup ? `${lookup.board.title} → ${lookup.column.title}` : id
 
   const open = () => {
     if (lookup) {
@@ -777,7 +777,7 @@ function CardArtifactCard({ id: rawId }: { id: string }) {
       type="button"
       onClick={open}
       className="mt-2 group block w-full max-w-[min(100%,580px)] text-left rounded-[12px] border border-ink-100 bg-cloud overflow-hidden transition hover:border-sky2-200 hover:shadow-[0_16px_34px_-24px_rgba(0,80,140,0.24)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky2-200"
-      aria-label={`Open card ${title}`}
+      aria-label={`打开卡片 ${title}`}
     >
       <div className="grid grid-cols-[52px_minmax(0,1fr)_auto] gap-3 px-3 py-3 items-center">
         <div className="relative w-[52px] h-[64px] rounded-[9px] bg-white border border-sky2-100 shadow-[0_10px_24px_-22px_rgba(0,80,140,0.22)] overflow-hidden" aria-hidden>
@@ -794,7 +794,7 @@ function CardArtifactCard({ id: rawId }: { id: string }) {
 
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-skype-deep">Kanban card</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-skype-deep">看板卡片</span>
             <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />
             <span className="text-[10.5px] text-ink-400 truncate">{id}</span>
           </div>
@@ -810,14 +810,14 @@ function CardArtifactCard({ id: rawId }: { id: string }) {
             {updated && (
               <>
                 <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />
-                <span className="shrink-0">Updated {updated}</span>
+                <span className="shrink-0">更新于 {updated}</span>
               </>
             )}
           </div>
         </div>
 
         <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-[#0078C8] group-hover:text-white">
-          Peek
+          速览
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
             <path d="M9 18l6-6-6-6" />
           </svg>
@@ -844,7 +844,7 @@ function CalendarArtifactCard({ id: rawId }: { id: string }) {
     }
   }, [event, failed, id, loadEvent, loadingEventId])
 
-  const title = event?.title?.trim() || (failed ? 'Event unavailable' : 'Opening event...')
+  const title = event?.title?.trim() || (failed ? '日程不可用' : '正在打开日程…')
   const assignee = event?.assigneeId ? byId[event.assigneeId]?.name ?? event.assigneeId : null
   const start = event ? new Date(event.startAt) : null
   const startLabel = start && Number.isFinite(start.getTime())
@@ -856,7 +856,7 @@ function CalendarArtifactCard({ id: rawId }: { id: string }) {
       type="button"
       onClick={() => openCalendarEventPeek(id)}
       className="mt-2 group block w-full max-w-[min(100%,580px)] text-left rounded-[12px] border border-ink-100 bg-cloud overflow-hidden transition hover:border-sky2-200 hover:shadow-[0_16px_34px_-24px_rgba(0,168,240,0.20)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky2-200"
-      aria-label={`Open calendar event ${title}`}
+      aria-label={`打开日程 ${title}`}
     >
       <div className="grid grid-cols-[52px_minmax(0,1fr)_auto] gap-3 px-3 py-3 items-center">
         <div className="relative w-[52px] h-[64px] rounded-[9px] bg-white border border-sky2-100 shadow-[0_10px_24px_-22px_rgba(0,168,240,0.18)] overflow-hidden" aria-hidden>
@@ -873,7 +873,7 @@ function CalendarArtifactCard({ id: rawId }: { id: string }) {
 
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-skype-deep">Calendar</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-skype-deep">日历</span>
             <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />
             <span className="text-[10.5px] text-ink-400 truncate">{id}</span>
           </div>
@@ -883,7 +883,7 @@ function CalendarArtifactCard({ id: rawId }: { id: string }) {
             {event?.kind === 'agent_task' && assignee && (
               <>
                 <span className="w-1 h-1 rounded-full bg-ink-200 shrink-0" />
-                <span className="truncate">for {assignee}</span>
+                <span className="truncate">指派给 {assignee}</span>
               </>
             )}
             {event?.status && (
@@ -896,7 +896,7 @@ function CalendarArtifactCard({ id: rawId }: { id: string }) {
         </div>
 
         <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-skype-btn group-hover:text-white">
-          Open
+          打开
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
             <path d="M9 18l6-6-6-6" />
           </svg>
@@ -1096,8 +1096,8 @@ function _EmailCard({ msg }: { msg: Message }) {
       ? 'var(--skype-deep)'
       : '#C9B980'
   const recipients = [
-    ...e.to.map((t) => ({ label: 'To', value: t })),
-    ...e.cc.map((c) => ({ label: 'Cc', value: c })),
+    ...e.to.map((t) => ({ label: '收件人', value: t })),
+    ...e.cc.map((c) => ({ label: '抄送', value: c })),
   ]
   return (
     <div
@@ -1116,7 +1116,7 @@ function _EmailCard({ msg }: { msg: Message }) {
             style={{ background: dirChipBg, color: dirChipColor }}
           >
             <IMail className="w-3 h-3" strokeWidth={2} />
-            {isFailed ? 'failed' : isQueued ? 'queued' : isOut ? 'sent' : 'received'}
+            {isFailed ? '发送失败' : isQueued ? '排队中' : isOut ? '已发送' : '已接收'}
           </span>
           {e.hasHtml && (
             <button
@@ -1129,9 +1129,9 @@ function _EmailCard({ msg }: { msg: Message }) {
                   : 'text-ink-400 hover:text-ink-700 hover:bg-[rgba(138,122,79,0.15)]',
               )}
               aria-pressed={showHtml}
-              title={showHtml ? 'Hide HTML version' : 'Show HTML version'}
+              title={showHtml ? '隐藏 HTML 版本' : '查看 HTML 版本'}
             >
-              {showHtml ? 'plain' : 'html'}
+              {showHtml ? '纯文本' : 'html'}
             </button>
           )}
           {e.smtpMessageId && (
@@ -1144,17 +1144,17 @@ function _EmailCard({ msg }: { msg: Message }) {
           )}
         </div>
         <div className="font-display font-medium text-[16px] leading-snug text-ink-900 break-words">
-          {e.subject || <span className="text-ink-400 italic">(no subject)</span>}
+          {e.subject || <span className="text-ink-400 italic">(无主题)</span>}
         </div>
       </div>
       <div className="px-4 py-2.5 text-[11.5px] text-ink-500 space-y-0.5 border-b border-[rgba(120,110,95,0.18)]">
         <div className="flex gap-2">
-          <span className="font-semibold w-7 shrink-0 text-ink-300 uppercase tracking-wider text-[10px] pt-0.5">From</span>
+          <span className="font-semibold w-10 shrink-0 text-ink-300 uppercase tracking-wider text-[10px] pt-0.5">发件人</span>
           <span className="text-ink-700 break-all">{e.from}</span>
         </div>
         {recipients.length > 0 && recipients.map((r, i) => (
           <div key={i} className="flex gap-2">
-            <span className="font-semibold w-7 shrink-0 text-ink-300 uppercase tracking-wider text-[10px] pt-0.5">{r.label}</span>
+            <span className="font-semibold w-10 shrink-0 text-ink-300 uppercase tracking-wider text-[10px] pt-0.5">{r.label}</span>
             <span className="text-ink-700 break-all">{r.value}</span>
           </div>
         ))}
@@ -1162,11 +1162,11 @@ function _EmailCard({ msg }: { msg: Message }) {
       {showHtml ? (
         <div className="px-2 py-2 bg-white">
           {htmlLoading && (
-            <div className="px-3 py-6 text-[12px] text-ink-400 italic">loading html…</div>
+            <div className="px-3 py-6 text-[12px] text-ink-400 italic">正在加载 HTML…</div>
           )}
           {htmlError && (
             <div className="px-3 py-3 text-[12px] text-coral-deep">
-              couldn't load html: {htmlError}
+              HTML 加载失败:{htmlError}
             </div>
           )}
           {htmlBody !== null && !htmlError && (
@@ -1190,7 +1190,7 @@ function _EmailCard({ msg }: { msg: Message }) {
           className="px-4 py-2 text-[11.5px] text-coral-deep border-t border-[rgba(196,60,50,0.25)]"
           style={{ background: 'rgba(196, 60, 50, 0.06)' }}
         >
-          delivery failed: {e.transportError}
+          投递失败:{e.transportError}
         </div>
       )}
       <div className="flex items-center gap-2 px-4 py-2 border-t border-[rgba(120,110,95,0.18)]">
@@ -1200,7 +1200,7 @@ function _EmailCard({ msg }: { msg: Message }) {
           className="inline-flex items-center gap-1.5 py-1.5 px-3 text-[11.5px] font-semibold text-ink-700 bg-cloud border border-ink-100 rounded-[7px] hover:border-sky2-200 hover:text-skype-deep transition"
         >
           <IMail className="w-3.5 h-3.5" strokeWidth={2} />
-          Reply
+          回复
         </button>
       </div>
     </div>
@@ -1225,7 +1225,7 @@ function EmailAttachmentRow({ att }: { att: NonNullable<NonNullable<Message['ema
         <div className="truncate font-medium">{att.filename}</div>
         <div className="text-[10.5px] text-ink-400 uppercase tracking-wider">
           {att.mimeType}{att.sizeBytes > 0 && ` · ${humanSize(att.sizeBytes)}`}
-          {att.truncated && ' · skipped (too large)'}
+          {att.truncated && ' · 已跳过(文件过大)'}
         </div>
       </div>
       {att.url ? (
@@ -1236,10 +1236,10 @@ function EmailAttachmentRow({ att }: { att: NonNullable<NonNullable<Message['ema
           download={att.filename}
           className="shrink-0 text-[11.5px] font-semibold text-skype-deep hover:underline"
         >
-          download
+          下载
         </a>
       ) : (
-        <span className="shrink-0 text-[11.5px] text-ink-300 italic">unavailable</span>
+        <span className="shrink-0 text-[11.5px] text-ink-300 italic">不可用</span>
       )}
     </div>
   )
@@ -1297,7 +1297,7 @@ function EmailHtmlFrame({ html }: { html: string }) {
       sandbox="allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       style={{ width: '100%', height: h, border: 0, background: 'white', borderRadius: 6 }}
-      title="HTML email body"
+      title="HTML 邮件正文"
     />
   )
 }
@@ -1321,9 +1321,9 @@ function WhisperLink({ msg }: { msg: Message }) {
         <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M3 12c0-4 4-8 9-8s9 4 9 8-4 8-9 8a10 10 0 01-3-.5L3 21l1.5-5A8 8 0 013 12z"/></svg>
       </div>
       <div className="min-w-0 flex-1">
-        <span className="text-whisper-deep font-bold">{a?.name}</span> and <span className="text-whisper-deep font-bold">{b?.name}</span> are whispering — <em className="font-display italic font-normal text-whisper-deep">{w.snippet}</em> · {w.count} messages
+        <span className="text-whisper-deep font-bold">{a?.name}</span> 和 <span className="text-whisper-deep font-bold">{b?.name}</span> 正在私语——<em className="font-display italic font-normal text-whisper-deep">{w.snippet}</em> · {w.count} 条消息
       </div>
-      <div className="ml-auto text-[11px] font-semibold py-1 px-2.5 rounded-full bg-[rgba(124,92,255,0.15)] text-whisper-deep shrink-0">Peek →</div>
+      <div className="ml-auto text-[11px] font-semibold py-1 px-2.5 rounded-full bg-[rgba(124,92,255,0.15)] text-whisper-deep shrink-0">速览 →</div>
     </div>
   )
 }
@@ -1355,7 +1355,7 @@ function ReactionPill({ msgId, r }: { msgId: string; r: import('@/types').Reacti
     const me: string[] = []
     const others: string[] = []
     for (const uid of userIds) {
-      if (uid === meId) { me.push('You'); continue }
+      if (uid === meId) { me.push('你'); continue }
       const name = byId[uid]?.name
       if (!name) continue  // participant not loaded → omit, never leak raw id
       others.push(name)
@@ -1436,8 +1436,8 @@ function QuickReactionButton({ msgId, emoji }: { msgId: string; emoji: string })
         void toggleReaction(msgId, emoji)
       }}
       className="reaction-control reaction-quick-button w-6 h-6 rounded-full hover:bg-sky2-50 grid place-items-center"
-      title={`React ${emoji}`}
-      aria-label={`React ${emoji}`}
+      title={`回应 ${emoji}`}
+      aria-label={`回应 ${emoji}`}
     >
       <TwEmoji emoji={emoji} size={16} />
       {burst > 0 && <ReactionBurst key={burst} />}
@@ -1553,12 +1553,12 @@ export function SystemRow({ msg, delay = 0, animate = true }: { msg: { body: str
   }
 
   if (payload.kind === 'calendar_event') {
-    const title = typeof payload.title === 'string' && payload.title.trim() ? payload.title.trim() : 'Calendar event'
+    const title = typeof payload.title === 'string' && payload.title.trim() ? payload.title.trim() : '日历日程'
     return (
       <div className={cn('flex justify-center my-3', riseCls)} style={riseStyle}>
         <div className="max-w-[min(100%,540px)] flex items-center gap-2 px-3 py-1.5 rounded-md bg-skype/10 border border-skype/20 text-skype text-[11.5px] font-display">
           <span className="leading-[1.4] shrink-0">📅</span>
-          <span className="leading-[1.4]">Calendar fired: {title}</span>
+          <span className="leading-[1.4]">日程触发:{title}</span>
           {typeof payload.eventId === 'string' && <CalendarLink id={payload.eventId} />}
         </div>
       </div>
@@ -1585,16 +1585,16 @@ export function SystemRow({ msg, delay = 0, animate = true }: { msg: { body: str
         {payload.kind === 'kicked' && actor ? (
           <>
             <SystemActor p={actor} onClick={() => openAgentInfo(actor.id)} />
-            <span>— removed</span>
+            <span>将</span>
             <SystemActor p={subject} onClick={onClick} />
-            <span>from the group</span>
+            <span>移出了群组</span>
           </>
         ) : (
           <>
             <SystemActor p={subject} onClick={onClick} />
-            <span>— {payload.kind === 'joined' ? 'joined the group'
-              : payload.kind === 'left'     ? 'left the group'
-              : payload.kind ?? 'updated the group'}</span>
+            <span>—— {payload.kind === 'joined' ? '加入了群组'
+              : payload.kind === 'left'     ? '退出了群组'
+              : payload.kind ?? '更新了群组'}</span>
           </>
         )}
       </div>
@@ -1638,19 +1638,19 @@ function QuoteCard({ msg }: { msg: Message }) {
         className="mb-1 max-w-[min(100%,580px)] flex items-stretch gap-2 text-left rounded-md bg-cloud/60 border border-ink-100 hover:border-ink-200 px-2 py-1.5 transition-colors"
       >
         <span className="w-[3px] rounded bg-ink-200" />
-        <span className="min-w-0 text-[11.5px] text-ink-400 italic">[message deleted]</span>
+        <span className="min-w-0 text-[11.5px] text-ink-400 italic">[消息已删除]</span>
       </button>
     )
   }
   const authorName = summary.authorName ?? byId[summary.authorId]?.name ?? summary.authorId
   const bodyPreview = summary.kind === 'tool'
-    ? '[tool call]'
+    ? '[工具调用]'
     : summary.body.slice(0, 140).replace(/\n/g, ' ')
   return (
     <button
       onClick={jump}
       className="mb-1 max-w-[min(100%,580px)] flex items-stretch gap-2 text-left rounded-md bg-cloud/60 border border-ink-100 hover:border-ink-200 hover:bg-cloud px-2 py-1.5 transition-colors"
-      title="Jump to original"
+      title="跳转到原消息"
     >
       <span className="w-[3px] rounded bg-skype" />
       <span className="min-w-0 flex flex-col gap-0.5">
@@ -1670,8 +1670,8 @@ function ReplyIconButton({ msg }: { msg: Message }) {
     <button
       onClick={() => setReplyingTo(msg.conversationId, msg.id)}
       className="w-6 h-6 rounded-full hover:bg-sky2-50 grid place-items-center text-ink-400 hover:text-skype-deep"
-      title="Reply"
-      aria-label="Reply to this message"
+      title="回复"
+      aria-label="回复这条消息"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="9 17 4 12 9 7" />
@@ -1723,7 +1723,7 @@ function MessageRowImpl({ msg, author, delay = 0, animate = true }: MessageRowPr
         onClick={onAvatarClick}
         disabled={isMine}
         className={cn('rounded-full transition', !isMine && 'hover:opacity-80 active:scale-95 cursor-pointer')}
-        title={isMine ? undefined : `Show ${author.name}'s info`}
+        title={isMine ? undefined : `查看 ${author.name} 的资料`}
       >
         <Avatar p={author} size={38} ringColor="var(--cloud)" />
       </button>
@@ -1794,18 +1794,18 @@ function MessageRowImpl({ msg, author, delay = 0, animate = true }: MessageRowPr
           // attachment / quote; Dismiss just drops the bubble locally
           // so it stops clogging the bottom of the conversation.
           <div className="mt-1 flex items-center gap-2 text-[11px] text-coral-deep">
-            <span>Failed to send</span>
+            <span>发送失败</span>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); void retryFailedMessage(msg.conversationId, msg.id) }}
               className="font-semibold underline underline-offset-2 hover:text-coral-700"
-            >Retry</button>
+            >重试</button>
             <span className="text-ink-300">·</span>
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); discardFailedMessage(msg.conversationId, msg.id) }}
               className="font-semibold underline underline-offset-2 hover:text-coral-700"
-            >Dismiss</button>
+            >忽略</button>
           </div>
         )}
 
@@ -1818,7 +1818,7 @@ function MessageRowImpl({ msg, author, delay = 0, animate = true }: MessageRowPr
               <polyline points="9 17 4 12 9 7" />
               <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
             </svg>
-            {msg.replyCount} {msg.replyCount === 1 ? 'reply' : 'replies'}
+            {msg.replyCount} 条回复
           </button>
         )}
 
@@ -1863,16 +1863,16 @@ export function TypingRow({ names }: { names: string[] }) {
   const visible = names.length > 0
   let body: React.ReactNode = null
   if (names.length === 1) {
-    body = <><b className="text-ink-700 font-semibold">{names[0]}</b> is typing…</>
+    body = <><b className="text-ink-700 font-semibold">{names[0]}</b> 正在输入…</>
   } else if (names.length === 2) {
-    body = <><b className="text-ink-700 font-semibold">{names[0]}</b> and <b className="text-ink-700 font-semibold">{names[1]}</b> are typing…</>
+    body = <><b className="text-ink-700 font-semibold">{names[0]}</b> 和 <b className="text-ink-700 font-semibold">{names[1]}</b> 正在输入…</>
   } else if (names.length >= 3) {
     body = (
       <>
-        <b className="text-ink-700 font-semibold">{names[0]}</b>, <b className="text-ink-700 font-semibold">{names[1]}</b>
+        <b className="text-ink-700 font-semibold">{names[0]}</b>、<b className="text-ink-700 font-semibold">{names[1]}</b>
         {names.length === 3
-          ? <> and <b className="text-ink-700 font-semibold">{names[2]}</b> are typing…</>
-          : <> and <b className="text-ink-700 font-semibold">{names.length - 2} more</b> are typing…</>}
+          ? <> 和 <b className="text-ink-700 font-semibold">{names[2]}</b> 正在输入…</>
+          : <> 和另外 <b className="text-ink-700 font-semibold">{names.length - 2} 人</b> 正在输入…</>}
       </>
     )
   }

@@ -36,11 +36,11 @@ export function Combobox<T extends string = string>({
   value,
   options,
   onValueChange,
-  placeholder = 'Select',
-  searchPlaceholder = 'Search…',
+  placeholder = '选择',
+  searchPlaceholder = '搜索…',
   ariaLabel,
   className,
-  emptyText = 'No matches',
+  emptyText = '无匹配',
 }: ComboboxProps<T>) {
   const id = useId()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -129,7 +129,7 @@ export function Combobox<T extends string = string>({
         )}
         <button
           type="button"
-          aria-label="Toggle menu"
+          aria-label="切换菜单"
           tabIndex={-1}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => { if (open) { setOpen(false); setQuery('') } else openMenu() }}

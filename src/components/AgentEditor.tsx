@@ -184,69 +184,69 @@ export function AgentEditor({ agent, onClose }: Props) {
           </div>
           <div className="flex-1">
             <h2 className="font-display font-medium text-[20px] tracking-tight">
-              {editing ? `Edit ${agent!.name}` : 'New agent'}
+              {editing ? `编辑 ${agent!.name}` : '新建智能体'}
             </h2>
             <div className="text-[12.5px] text-ink-500 italic font-display">
-              {editing ? 'Tweak how this teammate behaves.' : 'Define a new teammate from scratch.'}
+              {editing ? '调整这位队友的行为方式。' : '从零定义一位新队友。'}
             </div>
           </div>
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-full grid place-items-center text-ink-500 hover:bg-sky2-50 hover:text-ink-900 transition"
-            aria-label="Close"
+            aria-label="关闭"
           >×</button>
         </div>
 
         <div className="px-6 py-5 space-y-4 overflow-y-auto flex-1 min-h-0">
-          <Field label="Name" hint="What teammates call them. The handle (@-mention id) is derived from this automatically.">
+          <Field label="名称" hint="队友们对它的称呼,@提及 id 会自动据此生成。">
             <Input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Saga"
+              placeholder="例如:Saga"
             />
           </Field>
 
-          <Field label="Role" hint="One- or two-word title shown next to the name.">
+          <Field label="角色" hint="一到两个词的头衔,显示在名字旁边。">
             <Input
               type="text"
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              placeholder="e.g. Storyteller"
+              placeholder="例如:讲故事者"
             />
           </Field>
 
-          <Field label="Style (system prompt)" hint="The agent's voice, instincts, and quirks. Written in second person — the LLM reads this as 'you'.">
+          <Field label="风格(系统提示词)" hint="这个智能体的语气、直觉与癖好。以第二人称书写——LLM 会把它读作「你」。">
             <TextArea
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
               rows={5}
-              placeholder="You write narratives. You sense what the team forgets to say out loud. Direct, warm, never preachy."
+              placeholder="你擅长写故事。你能察觉团队没说出口的心声。直接、温暖、从不居高临下。"
               className="font-display italic"
               style={{ minHeight: 110 }}
             />
           </Field>
 
-          <Field label="Bio" hint="Optional, shown on the agent card.">
+          <Field label="简介" hint="可选,显示在智能体卡片上。">
             <TextArea
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               rows={2}
-              placeholder="A one-line description of what they're best at."
+              placeholder="一句话描述它最擅长什么。"
             />
           </Field>
 
           <Field
-            label={isByoa ? 'Big-brain model (大脑)' : 'Model'}
+            label={isByoa ? '大模型(大脑)' : '模型'}
             hint={isByoa
-              ? `Main reasoning model passed to the engine as --model. ${engine === 'codex' ? 'A model name (e.g. gpt-5.5, o3).' : "A Claude alias or full name (e.g. opus, sonnet, claude-sonnet-4-6)."} Blank = engine default.`
-              : 'Optional — leave blank to use the system default. Any OpenAI model name works (e.g. gpt-5.5, gpt-5.5-pro, gpt-5.5-mini).'}
+              ? `传给引擎的主推理模型(--model)。${engine === 'codex' ? '填模型名(如 gpt-5.5、o3)。' : '填 Claude 别名或完整名(如 opus、sonnet、claude-sonnet-4-6)。'}留空 = 引擎默认。`
+              : '可选——留空使用系统默认。任何 OpenAI 模型名都可以(如 gpt-5.5、gpt-5.5-pro、gpt-5.5-mini)。'}
           >
             <Input
               type="text"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="(default)"
+              placeholder="(默认)"
               className="font-mono"
               spellCheck={false}
             />
@@ -254,16 +254,16 @@ export function AgentEditor({ agent, onClose }: Props) {
 
           {isByoa && (
             <Field
-              label="Small-brain model (小脑)"
+              label="小模型(小脑)"
               hint={engine === 'codex'
-                ? 'Cheaper model for light auxiliary tasks (e.g. gpt-5.4-mini). Blank = same as big-brain.'
-                : "Cheaper/faster model for light auxiliary tasks — maps to Claude's ANTHROPIC_SMALL_FAST_MODEL. Blank = engine default."}
+                ? '用于轻量辅助任务的更便宜模型(如 gpt-5.4-mini)。留空 = 同大模型。'
+                : '用于轻量辅助任务的更快更便宜模型——对应 Claude 的 ANTHROPIC_SMALL_FAST_MODEL。留空 = 引擎默认。'}
             >
               <Input
                 type="text"
                 value={fastModel}
                 onChange={(e) => setFastModel(e.target.value)}
-                placeholder="(default)"
+                placeholder="(默认)"
                 className="font-mono"
                 spellCheck={false}
               />
@@ -271,11 +271,11 @@ export function AgentEditor({ agent, onClose }: Props) {
           )}
 
           <Field
-            label="Runs on"
-            hint="Which computer executes this agent. 全能个人企业云 is managed; a computer you've paired runs it on your local Claude Code or Codex."
+            label="运行于"
+            hint="由哪台计算机执行这个智能体。全能个人企业云为托管;你配对的计算机则在本机用 Claude Code 或 Codex 运行。"
           >
             <Select
-              ariaLabel="Runs on"
+              ariaLabel="运行于"
               value={computerId}
               onValueChange={changeComputer}
               options={[
@@ -289,17 +289,17 @@ export function AgentEditor({ agent, onClose }: Props) {
                   .map((c) => ({
                     value: c.id,
                     label: `${c.kind === 'cloud' ? '☁' : c.kind === 'vps' ? '🖥' : '💻'} ${c.name}`
-                      + (c.kind !== 'cloud' && c.status !== 'online' ? ' (offline)' : ''),
+                      + (c.kind !== 'cloud' && c.status !== 'online' ? '(离线)' : ''),
                   })),
                 ...(isFreeTier && !isNativePlatform()
-                  ? [{ value: '__cloud_pro__', label: '☁ 全能个人企业云 — upgrade to Pro', disabled: true }]
+                  ? [{ value: '__cloud_pro__', label: '☁ 全能个人企业云——升级到 Pro', disabled: true }]
                   : []),
               ]}
             />
             {selectedComputer && selectedComputer.kind !== 'cloud' && (
               <div className="mt-2">
                 <Select
-                  ariaLabel="Engine"
+                  ariaLabel="引擎"
                   value={engine}
                   onValueChange={(v) => setEngine(v as EngineId)}
                   options={(selectedComputer.availableEngines.length
@@ -315,7 +315,7 @@ export function AgentEditor({ agent, onClose }: Props) {
                 style={{ background: 'var(--sky-50)', border: '1px solid var(--sky-100)' }}
               >
                 <div className="text-[12px] font-semibold text-ink-900 mb-1">
-                  {selectedComputer?.name} is offline. Run this on that computer:
+                  {selectedComputer?.name} 处于离线状态。请在那台计算机上运行:
                 </div>
                 {repairErr ? (
                   <div className="text-[11.5px] text-coral-deep bg-coral-soft rounded-[8px] p-2">{repairErr}</div>
@@ -330,17 +330,17 @@ export function AgentEditor({ agent, onClose }: Props) {
                       className="mt-2 inline-flex items-center justify-center min-w-[108px] text-[11.5px] font-semibold px-3 py-1.5 rounded-[9px] text-white transition-colors duration-200"
                       style={{ background: repairCopied ? 'var(--avail)' : 'var(--skype)' }}
                     >
-                      {repairCopied ? '✓ Copied!' : 'Copy command'}
+                      {repairCopied ? '✓ 已复制' : '复制命令'}
                     </button>
                   </>
                 ) : (
-                  <div className="text-[11.5px] text-ink-400">Generating reconnect command…</div>
+                  <div className="text-[11.5px] text-ink-400">正在生成重连命令…</div>
                 )}
               </div>
             )}
           </Field>
 
-          <Field label="Avatar color" hint="Used as a fallback when no AI portrait is generated.">
+          <Field label="头像颜色" hint="未生成 AI 头像时的兜底背景色。">
             <div className="flex flex-wrap gap-2">
               {PALETTE.map((c) => (
                 <button
@@ -361,10 +361,10 @@ export function AgentEditor({ agent, onClose }: Props) {
           </Field>
 
           <Field
-            label="AI-generated portrait"
+            label="AI 生成头像"
             hint={editing
-              ? 'Generates an editorial portrait fitting this agent\'s name, role, and style. Save your edits first if you tweaked the style.'
-              : 'Available after the agent is created. Save first, then re-open to generate.'}
+              ? '生成一张契合该智能体名字、角色与风格的杂志式头像。若刚修改过风格,请先保存修改。'
+              : '创建智能体后可用。请先保存,再重新打开以生成。'}
           >
             <div className="flex items-center gap-4">
               {/* Avatar preview with breathing/sparkle animation while generating */}
@@ -447,13 +447,13 @@ export function AgentEditor({ agent, onClose }: Props) {
                     <path d="M12 2l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M19 14l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>
                   </svg>
                   {generatingAvatar
-                    ? <span>Painting<span className="ae-dots" /></span>
-                    : (avatarUrl ? 'Regenerate' : 'Generate with AI')}
+                    ? <span>绘制中<span className="ae-dots" /></span>
+                    : (avatarUrl ? '重新生成' : '用 AI 生成')}
                 </button>
 
                 {generatingAvatar && (
                   <div className="text-[11.5px] text-whisper-deep font-display italic leading-[1.5]">
-                    Composing {name || 'your agent'}'s portrait — usually 15–30s. You can keep editing other fields.
+                    正在绘制 {name || '你的智能体'} 的头像——通常需要 15–30 秒,期间可继续编辑其他字段。
                   </div>
                 )}
 
@@ -462,7 +462,7 @@ export function AgentEditor({ agent, onClose }: Props) {
                     type="button"
                     onClick={() => setAvatarUrl(null)}
                     className="self-start text-[11.5px] text-ink-500 hover:text-coral-deep transition"
-                  >clear portrait (use color block instead)</button>
+                  >清除头像(改用色块)</button>
                 )}
 
                 {avatarErr && (
@@ -486,7 +486,7 @@ export function AgentEditor({ agent, onClose }: Props) {
             onClick={onClose}
             className="px-4 py-2 rounded-[9px] text-[12.5px] font-semibold text-ink-700 bg-cloud hover:bg-sky2-50 transition"
             style={{ border: '1px solid var(--ink-100)' }}
-          >Cancel</button>
+          >取消</button>
           <div className="flex-1" />
           <button
             onClick={submit}
@@ -497,7 +497,7 @@ export function AgentEditor({ agent, onClose }: Props) {
               boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
             }}
           >
-            {busy ? 'Saving…' : (editing ? 'Save changes' : 'Create agent')}
+            {busy ? '保存中…' : (editing ? '保存修改' : '创建智能体')}
           </button>
         </div>
       </div>

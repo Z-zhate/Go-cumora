@@ -15,12 +15,12 @@ import type { Participant } from '@/types'
 interface ToggleablePref { key: string; lbl: string; sub: string; default?: boolean }
 
 const TOGGLE_PREFS: ToggleablePref[] = [
-  { key: 'notify.push',          lbl: 'Push notifications',          sub: 'banner + badge when the app is closed', default: true },
-  { key: 'notify.group_pull',    lbl: 'Notify on group pulls',       sub: 'when an agent loops you in',         default: true },
-  { key: 'notify.mention',       lbl: 'Notify on mentions',          sub: 'when agents @ you',                  default: true },
-  { key: 'ui.typing_indicators', lbl: 'Show typing indicators',      sub: 'see when agents are drafting',       default: true },
-  { key: 'ui.reduce_motion',     lbl: 'Reduce motion',               sub: 'fewer animations',                   default: false },
-  { key: 'agents.new_tools_ok',  lbl: 'Agents can call new tools',   sub: 'with granted permissions',           default: true },
+  { key: 'notify.push',          lbl: '推送通知',          sub: '应用关闭时的横幅与角标提醒',       default: true },
+  { key: 'notify.group_pull',    lbl: '群组拉取时通知',       sub: '当智能体把你拉入时',           default: true },
+  { key: 'notify.mention',       lbl: '被提及时通知',         sub: '当智能体 @ 你时',              default: true },
+  { key: 'ui.typing_indicators', lbl: '显示输入中指示',       sub: '查看智能体正在起草时',         default: true },
+  { key: 'ui.reduce_motion',     lbl: '减弱动效',           sub: '减少动画',                   default: false },
+  { key: 'agents.new_tools_ok',  lbl: '智能体可调用新工具',     sub: '在已授予权限范围内',             default: true },
 ]
 
 export function MobileMe() {
@@ -43,7 +43,7 @@ export function MobileMe() {
     return {
       id: authUser?.id ?? 'me',
       kind: 'human',
-      name: authUser?.name ?? 'You',
+      name: authUser?.name ?? '你',
       initial: (authUser?.name ?? 'Y').charAt(0).toUpperCase(),
       avatarBg: 'linear-gradient(135deg, #FF7A6B, #F4B740)',
       status: 'avail',
@@ -62,11 +62,11 @@ export function MobileMe() {
   // there but they read as personal context, not KPIs.
   const stewardLine = useMemo(() => {
     const parts: string[] = []
-    if (agents.length) parts.push(`${agents.length} agent${agents.length === 1 ? '' : 's'}`)
-    if (convoList.length) parts.push(`${convoList.length} room${convoList.length === 1 ? '' : 's'}`)
-    if (whisperList.length) parts.push(`${whisperList.length} peek${whisperList.length === 1 ? '' : 's'}`)
-    if (parts.length === 0) return 'A quiet workspace — invite some agents to get started.'
-    return `Steward of ${parts.join(' · ')}.`
+    if (agents.length) parts.push(`${agents.length} 名智能体`)
+    if (convoList.length) parts.push(`${convoList.length} 个会话`)
+    if (whisperList.length) parts.push(`${whisperList.length} 条私语`)
+    if (parts.length === 0) return '安静的工作区——邀请一些智能体开始吧。'
+    return `管理着${parts.join(' · ')}。`
   }, [agents.length, convoList.length, whisperList.length])
 
   return (
@@ -87,7 +87,7 @@ export function MobileMe() {
           {me.name}
         </h2>
         <div className="font-display italic text-[13px] text-ink-500 mt-0.5 mb-2.5">
-          {authUser?.email ?? 'human · team owner'}
+          {authUser?.email ?? '人类 · 团队所有者'}
         </div>
         <div className="font-display italic text-[12.5px] text-ink-700 max-w-[280px] mx-auto leading-snug">
           {stewardLine}
@@ -102,21 +102,21 @@ export function MobileMe() {
 
       <div className="flex-1 overflow-y-auto pb-20">
         {companies.length > 1 && (
-          <Section title="Workspace">
+          <Section title="工作区">
             <div className="bg-cloud rounded-[12px] p-2" style={{ border: '1px solid var(--ink-100)' }}>
               <CompanySwitcher />
             </div>
           </Section>
         )}
 
-        <Section title="Your team">
+        <Section title="你的团队">
           {agents.length === 0 ? (
             <div
               className="text-center bg-cloud rounded-[12px] py-5 px-4"
               style={{ border: '1px dashed var(--ink-100)' }}
             >
               <div className="font-display italic text-[13px] text-ink-500 leading-snug">
-                A quiet workspace — no agents have joined yet.
+                安静的工作区——还没有智能体加入。
               </div>
             </div>
           ) : (
@@ -137,7 +137,7 @@ export function MobileMe() {
                       <div className="min-w-0 flex-1">
                         <div className="text-[13px] font-semibold text-ink-900 leading-tight truncate">{a.name}</div>
                         <div className="font-display italic text-[10.5px] text-ink-500 leading-tight truncate">
-                          {a.role ?? 'agent'}
+                          {a.role ?? '智能体'}
                         </div>
                       </div>
                     </div>
@@ -162,11 +162,11 @@ export function MobileMe() {
           )}
         </Section>
 
-        <Section title="Push notifications">
+        <Section title="推送通知">
           <PushStatusTile />
         </Section>
 
-        <Section title="Preferences">
+        <Section title="偏好设置">
           <div className="bg-cloud rounded-[12px] divide-y divide-ink-100"
             style={{ border: '1px solid var(--ink-100)' }}>
             {TOGGLE_PREFS.map((it) => {
@@ -209,8 +209,8 @@ export function MobileMe() {
             className="w-full py-3 px-4 rounded-[12px] text-[13px] font-semibold text-coral-deep transition text-left active:opacity-70"
             style={{ border: '1px solid rgba(255, 122, 107, 0.3)' }}
           >
-            Sign out
-            <span className="block font-display italic text-[11px] text-ink-500 mt-0.5">end this session on this device</span>
+            退出登录
+            <span className="block font-display italic text-[11px] text-ink-500 mt-0.5">在此设备上结束本次会话</span>
           </button>
           <DeleteAccountButton />
         </div>
@@ -246,8 +246,7 @@ function PushStatusTile() {
     return (
       <div className="bg-cloud rounded-[12px] p-3.5 text-[12px] text-ink-500 font-display italic"
         style={{ border: '1px solid var(--ink-100)' }}>
-        Push notifications run on the iOS / Android native shell — this
-        web preview just uses live socket messages.
+        推送通知由 iOS / Android 原生外壳负责——网页预览仅使用实时 socket 消息。
       </div>
     )
   }
@@ -257,16 +256,16 @@ function PushStatusTile() {
     : perm === 'denied' ? 'var(--coral)'
     : perm === 'prompt' || perm === 'prompt-with-rationale' ? 'var(--gold)'
     : 'var(--ink-300)'
-  const permLabel = perm === 'granted' ? 'Allowed'
-    : perm === 'denied' ? 'Blocked'
-    : perm === 'prompt' || perm === 'prompt-with-rationale' ? 'Not asked yet'
-    : 'Unknown'
+  const permLabel = perm === 'granted' ? '已允许'
+    : perm === 'denied' ? '已阻止'
+    : perm === 'prompt' || perm === 'prompt-with-rationale' ? '尚未询问'
+    : '未知'
   const stepLabel: Record<typeof status.lastStep, string> = {
-    idle:                 'init never ran (check the prefs toggle above)',
-    'load-plugin':        'stuck loading the @capacitor/push-notifications plugin',
-    'request-permission': 'stuck asking iOS for permission (system dialog blocked?)',
-    register:             'stuck on APNs token request (entitlement / network)',
-    done:                 'init completed — waiting for APNs to hand back a token',
+    idle:                 '初始化从未运行(检查上方的偏好开关)',
+    'load-plugin':        '卡在加载 @capacitor/push-notifications 插件',
+    'request-permission': '卡在向 iOS 请求权限(系统弹窗被拦截?)',
+    register:             '卡在 APNs 令牌请求(描述文件 / 网络)',
+    done:                 '初始化完成——等待 APNs 返回令牌',
   }
 
   const reregister = async (force: boolean) => {
@@ -288,30 +287,30 @@ function PushStatusTile() {
       <div className="p-3.5 flex items-center gap-3">
         <span className="w-2 h-2 rounded-full shrink-0" style={{ background: status.prefEnabled ? 'var(--avail)' : 'var(--coral)' }} />
         <div className="flex-1 min-w-0">
-          <div className="font-semibold text-[13px] text-ink-900 leading-tight">App preference</div>
+          <div className="font-semibold text-[13px] text-ink-900 leading-tight">应用内开关</div>
           <div className="font-display italic text-[11px] text-ink-500 mt-0.5">
             {status.prefEnabled
-              ? 'notify.push is ON — init will run on next app launch.'
-              : "notify.push is OFF — toggle it on above (or tap 'Reset & retry' below)."}
+              ? 'notify.push 已开启——下次启动应用时将运行初始化。'
+              : 'notify.push 已关闭——在上方打开它(或点击下方"重置并重试(强制)")。'}
           </div>
         </div>
         <span className="text-[10.5px] font-bold tracking-wider uppercase px-2 py-1 rounded-full"
           style={{ background: 'var(--ink-100)', color: 'var(--ink-700)' }}>
-          {status.prefEnabled ? 'On' : 'Off'}
+          {status.prefEnabled ? '开' : '关'}
         </span>
       </div>
       <div className="p-3.5 flex items-center gap-3">
         <span className="w-2 h-2 rounded-full shrink-0" style={{ background: permColor }} />
         <div className="flex-1 min-w-0">
-          <div className="font-semibold text-[13px] text-ink-900 leading-tight">iOS permission</div>
+          <div className="font-semibold text-[13px] text-ink-900 leading-tight">iOS 权限</div>
           <div className="font-display italic text-[11px] text-ink-500 mt-0.5">
             {perm === 'denied'
-              ? 'Open iOS Settings → 全能个人企业 → Notifications to re-enable.'
+              ? '打开 iOS 设置 → 全能个人企业 → 通知,重新开启。'
               : perm === 'granted'
-                ? 'iOS will deliver alerts when the app is in background.'
+                ? '应用在后台时,iOS 将会送达提醒。'
                 : perm === 'unknown'
-                  ? 'iOS hasn\'t been asked yet — see the last-step row below.'
-                  : 'iOS will show its dialog the next time init runs.'}
+                  ? 'iOS 尚未被询问——见下方"最后一步"一行。'
+                  : 'iOS 将在下次运行初始化时弹出系统弹窗。'}
           </div>
         </div>
         <span className="text-[10.5px] font-bold tracking-wider uppercase px-2 py-1 rounded-full"
@@ -322,25 +321,25 @@ function PushStatusTile() {
       <div className="p-3.5 flex items-center gap-3">
         <span className="w-2 h-2 rounded-full shrink-0" style={{ background: status.tokenSuffix ? 'var(--avail)' : 'var(--ink-300)' }} />
         <div className="flex-1 min-w-0">
-          <div className="font-semibold text-[13px] text-ink-900 leading-tight">Device token</div>
+          <div className="font-semibold text-[13px] text-ink-900 leading-tight">设备令牌</div>
           <div className="font-display italic text-[11px] text-ink-500 mt-0.5">
             {status.tokenSuffix
-              ? `Registered with server (…${status.tokenSuffix}).`
-              : 'No APNs token yet — see the last-step row below.'}
+              ? `已注册到服务器(…${status.tokenSuffix})。`
+              : '还没有 APNs 令牌——见下方"最后一步"一行。'}
           </div>
         </div>
       </div>
       {/* The smoking gun for "why is push silently dead?". Shows the
           deepest step the most recent init() reached. */}
       <div className="p-3.5">
-        <div className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500 mb-1">Last init step</div>
+        <div className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500 mb-1">最后一步</div>
         <div className="font-display italic text-[12px] text-ink-700 leading-snug">
           {stepLabel[status.lastStep]}
         </div>
       </div>
       {status.lastError && (
         <div className="p-3.5 text-[11.5px] font-display italic text-coral-deep leading-snug">
-          Last error: {status.lastError}
+          最近错误:{status.lastError}
         </div>
       )}
       <button
@@ -349,9 +348,9 @@ function PushStatusTile() {
         disabled={busy}
         className="w-full text-left p-3.5 active:bg-paper transition text-[12.5px] font-semibold text-skype-deep disabled:opacity-50"
       >
-        {busy ? 'Working…' : 'Re-register this device'}
+        {busy ? '处理中…' : '重新注册此设备'}
         <span className="block font-display italic text-[11px] text-ink-500 mt-0.5 font-normal not-italic">
-          Runs init again — respects the app preference toggle.
+          再次运行初始化——遵循应用内开关。
         </span>
       </button>
       <button
@@ -360,9 +359,9 @@ function PushStatusTile() {
         disabled={busy}
         className="w-full text-left p-3.5 active:bg-paper transition text-[12.5px] font-semibold text-coral-deep disabled:opacity-50"
       >
-        Reset &amp; retry (force)
+        重置并重试(强制)
         <span className="block font-display italic text-[11px] text-ink-500 mt-0.5 font-normal not-italic">
-          Bypasses the in-app preference — useful if the toggle got stuck off.
+          忽略应用内开关——开关卡在关闭时使用。
         </span>
       </button>
     </div>
@@ -385,8 +384,8 @@ function DeleteAccountButton() {
         className="w-full py-3 px-4 rounded-[12px] text-[13px] font-semibold text-coral-deep transition text-left active:opacity-70"
         style={{ border: '1px solid rgba(255, 122, 107, 0.3)' }}
       >
-        Delete account
-        <span className="block font-display italic text-[11px] text-ink-500 mt-0.5">永久删除此全能个人企业账号</span>
+        删除账号
+        <span className="block font-display italic text-[11px] text-ink-500 mt-0.5">永久删除你的账号</span>
       </button>
     )
   }
@@ -397,12 +396,10 @@ function DeleteAccountButton() {
       style={{ border: '1px solid var(--coral)', background: 'rgba(255, 122, 107, 0.06)' }}
     >
       <div className="font-display text-[13px] text-ink-900 font-semibold mb-1">
-        Permanently delete this account?
+        永久删除此账号?
       </div>
       <div className="font-display italic text-[12px] text-ink-700 leading-snug mb-3">
-        Your sign-in, OAuth links, and personal profile will be erased. Messages
-        you posted in shared rooms stay (with your name shown as "Deleted
-        user") so other members keep their history. This cannot be undone.
+        你的登录凭证、OAuth 关联和个人资料将被清除。你在共享会话中发布的消息会保留(名字显示为"已删除用户"),以便其他成员保留各自的历史。此操作无法撤销。
       </div>
       {err && (
         <div className="text-[11.5px] text-coral-deep font-display italic mb-2 leading-snug">
@@ -416,7 +413,7 @@ function DeleteAccountButton() {
           onClick={() => { setStage('idle'); setErr(null) }}
           className="flex-1 h-9 rounded-[9px] text-[12.5px] font-semibold text-ink-700 bg-paper transition active:opacity-70 disabled:opacity-50"
           style={{ border: '1px solid var(--ink-100)' }}
-        >Cancel</button>
+        >取消</button>
         <button
           type="button"
           disabled={stage === 'busy'}
@@ -438,7 +435,7 @@ function DeleteAccountButton() {
           }}
           className="flex-1 h-9 rounded-[9px] text-[12.5px] font-semibold text-white transition active:opacity-70 disabled:opacity-50"
           style={{ background: 'var(--coral)' }}
-        >{stage === 'busy' ? 'Deleting…' : 'Delete'}</button>
+        >{stage === 'busy' ? '删除中…' : '删除'}</button>
       </div>
     </div>
   )

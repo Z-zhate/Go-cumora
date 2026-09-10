@@ -72,8 +72,8 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
     setFormErr(null); setCreated(null)
     if (tab === 'email') {
       const trimmed = email.trim()
-      if (!trimmed) { setFormErr('add an email'); return }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) { setFormErr('invalid email'); return }
+      if (!trimmed) { setFormErr('请填写邮箱'); return }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) { setFormErr('邮箱格式不正确'); return }
     }
     setBusy(true)
     try {
@@ -116,10 +116,10 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
       >
         <div className="px-6 py-5 border-b border-ink-100 shrink-0">
           <h2 className="font-display font-medium text-[20px] tracking-tight">
-            Invite to {companyName}
+            邀请加入 {companyName}
           </h2>
           <div className="text-[12.5px] text-ink-500 italic font-display mt-0.5">
-            Add humans to this workspace. Share a link or invite by email.
+            邀请人类加入这个工作区。可分享链接或通过邮件邀请。
           </div>
         </div>
 
@@ -139,7 +139,7 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
                     color: on ? 'white' : 'var(--ink-500)',
                   }}
                 >
-                  {t === 'link' ? 'Invite link' : 'By email'}
+                  {t === 'link' ? '邀请链接' : '通过邮件'}
                 </button>
               )
             })}
@@ -150,10 +150,10 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
             <div className="space-y-3">
               <div>
                 <label className="block text-[11px] font-bold tracking-wider uppercase text-ink-500 mb-1">
-                  Email
+                  邮箱
                 </label>
                 <div className="text-[11.5px] text-ink-300 mb-1.5 font-display italic">
-                  Single-use, locked to this address. They must sign in with the same email to redeem.
+                  一次性使用,仅限此邮箱。对方须用同一邮箱登录才能兑换。
                 </div>
                 <input
                   type="email"
@@ -177,11 +177,11 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
                   />
                   <span className="flex-1 min-w-0">
                     <span className="block text-[12.5px] font-semibold text-ink-800">
-                      Email this invite to them
+                      把邀请通过邮件发给对方
                     </span>
                     <span className="block text-[11.5px] text-ink-400 font-display italic mt-0.5 leading-snug">
-                      We'll send a short note from <b className="not-italic text-ink-600">invites@cumora.ai</b> with your name on it.
-                      Replies go to your inbox. Uncheck if you'd rather share the link yourself.
+                      我们会以你的名义,从 <b className="not-italic text-ink-600">invites@cumora.ai</b> 发出一封简短说明。
+                      回复会进入你的收件箱。如果想自己分享链接,可取消勾选。
                     </span>
                   </span>
                 </label>
@@ -191,14 +191,14 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
 
           {tab === 'link' && (
             <div className="rounded-[10px] p-3 text-[12px] text-ink-500 font-display italic" style={{ background: 'var(--paper)', border: '1px dashed var(--ink-200)' }}>
-              Anyone with the link can join. Use this for a small team — the link expires in 7 days and can be revoked anytime.
+              任何拿到链接的人都能加入。适合小团队——链接 7 天后过期,可随时吊销。
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold tracking-wider uppercase text-ink-500 mb-1">
-                Role
+                角色
               </label>
               <div className="flex gap-1.5">
                 {(['member', 'admin'] as const).map((r) => {
@@ -215,7 +215,7 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
                         border: '1px solid var(--ink-100)',
                       }}
                     >
-                      {r === 'member' ? 'Member' : 'Admin'}
+                      {r === 'member' ? '成员' : '管理员'}
                     </button>
                   )
                 })}
@@ -224,15 +224,15 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
 
             <div>
               <label className="block text-[11px] font-bold tracking-wider uppercase text-ink-500 mb-1">
-                Note
-                <span className="ml-1.5 text-ink-300 normal-case font-medium tracking-normal">— optional</span>
+                备注
+                <span className="ml-1.5 text-ink-300 normal-case font-medium tracking-normal">—— 可选</span>
               </label>
               <input
                 type="text"
                 maxLength={120}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="What's this invite for?"
+                placeholder="这份邀请是做什么用的?"
                 className="ip-input"
               />
             </div>
@@ -256,9 +256,9 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
                 boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
               }}
             >
-              {busy ? 'Creating…'
-                : tab === 'email' ? 'Create email invite'
-                : 'Create invite link'}
+              {busy ? '创建中…'
+                : tab === 'email' ? '创建邮件邀请'
+                : '创建邀请链接'}
             </button>
           </div>
 
@@ -266,15 +266,15 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
           <div className="pt-2">
             <div className="flex items-center gap-2 mb-2">
               <h3 className="text-[12.5px] font-bold tracking-wide uppercase text-ink-500">
-                Pending invitations
+                待处理邀请
               </h3>
               <span className="text-[11px] text-ink-300">{activeInvitations.length}</span>
             </div>
             {loadingList && (
-              <div className="text-[12px] text-ink-300 italic font-display py-4 text-center">loading…</div>
+              <div className="text-[12px] text-ink-300 italic font-display py-4 text-center">加载中…</div>
             )}
             {!loadingList && activeInvitations.length === 0 && (
-              <div className="text-[12.5px] text-ink-400 italic font-display py-3">No pending invitations.</div>
+              <div className="text-[12.5px] text-ink-400 italic font-display py-3">暂无待处理邀请。</div>
             )}
             <div className="flex flex-col gap-1.5">
               {activeInvitations.map((inv) => (
@@ -284,7 +284,7 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
             {historicalInvitations.length > 0 && (
               <details className="mt-3">
                 <summary className="text-[11.5px] text-ink-400 cursor-pointer font-display italic hover:text-ink-600">
-                  Show {historicalInvitations.length} past invitation{historicalInvitations.length === 1 ? '' : 's'}
+                  展开 {historicalInvitations.length} 条历史邀请
                 </summary>
                 <div className="flex flex-col gap-1.5 mt-2">
                   {historicalInvitations.map((inv) => (
@@ -301,14 +301,14 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
 
         <div className="px-6 py-4 border-t border-ink-100 flex items-center gap-2 bg-paper shrink-0">
           <div className="text-[11.5px] text-ink-300 italic font-display">
-            Invitations expire after 7 days.
+            邀请 7 天后过期。
           </div>
           <div className="flex-1" />
           <button
             onClick={onClose}
             className="px-4 py-2 rounded-[9px] text-[12.5px] font-semibold text-ink-700 bg-cloud hover:bg-sky2-50 transition"
             style={{ border: '1px solid var(--ink-100)' }}
-          >Done</button>
+          >完成</button>
         </div>
       </div>
 
@@ -344,8 +344,8 @@ function CreatedInviteCard({ invite, onDone }: { invite: ApiInvitationWithToken;
   }
   const delivery = invite.emailDelivery
   const headline = delivery?.attempted && delivery.ok
-    ? 'Invite sent'
-    : 'Invite ready to share'
+    ? '邀请已发送'
+    : '邀请已就绪,可分享'
   return (
     <div
       className="rounded-[12px] p-4 space-y-2"
@@ -362,20 +362,20 @@ function CreatedInviteCard({ invite, onDone }: { invite: ApiInvitationWithToken;
       <div className="text-[11.5px] text-ink-500 italic font-display">
         {invite.email
           ? delivery?.attempted && delivery.ok
-            ? <>Email delivered to <b className="not-italic text-ink-700">{invite.email}</b>. The link below is the same one we sent — copy it if you want to nudge them on another channel.</>
-            : <>Locked to <b className="not-italic text-ink-700">{invite.email}</b> — they must sign in with that email.</>
-          : <>Anyone with this link can join as a {invite.role}.</>}
+            ? <>邮件已送达 <b className="not-italic text-ink-700">{invite.email}</b>。下面的链接与我们发出的一致——如需在其他渠道提醒对方,可复制使用。</>
+            : <>仅限 <b className="not-italic text-ink-700">{invite.email}</b> 使用——对方须用该邮箱登录。</>
+          : <>任何拿到此链接的人都可以以{invite.role === 'member' ? '成员' : '管理员'}身份加入。</>}
       </div>
       {delivery && delivery.attempted && !delivery.ok && (
         <div className="text-[11.5px] py-1.5 px-2.5 rounded-[8px]"
              style={{ background: 'var(--coral-soft)', color: 'var(--coral-deep)', border: '1px solid var(--coral-deep)' }}>
-          Email send failed: {delivery.error ?? 'unknown error'}. Copy the link and share it manually.
+          邮件发送失败:{delivery.error ?? '未知错误'}。请复制链接手动分享。
         </div>
       )}
       {delivery?.skipped === 'no_email_config' && (
         <div className="text-[11.5px] text-ink-500 py-1.5 px-2.5 rounded-[8px]"
              style={{ background: 'var(--cloud)', border: '1px dashed var(--ink-200)' }}>
-          This server isn't set up for outbound email — copy the link and share it manually.
+          此服务器未配置外发邮件——请复制链接手动分享。
         </div>
       )}
       <div className="flex items-stretch gap-2">
@@ -390,13 +390,13 @@ function CreatedInviteCard({ invite, onDone }: { invite: ApiInvitationWithToken;
           onClick={copy}
           className="px-3 py-2 rounded-[8px] text-[12px] font-semibold text-white transition"
           style={{ background: copied ? 'var(--leaf-700, #2d8c72)' : 'var(--ink-700)' }}
-        >{copied ? 'Copied' : 'Copy'}</button>
+        >{copied ? '已复制' : '复制'}</button>
       </div>
       <div className="flex justify-end">
         <button
           onClick={onDone}
           className="text-[11.5px] text-ink-400 hover:text-ink-700 transition"
-        >Dismiss</button>
+        >关闭</button>
       </div>
     </div>
   )
@@ -413,10 +413,10 @@ function InvitationRow({
 }) {
   const expiresDistance = useMemo(() => relativeFrom(inv.expiresAt), [inv.expiresAt])
   const statusLabel: Record<typeof inv.status, { label: string; bg: string; fg: string }> = {
-    active:   { label: inv.email ? 'awaiting' : 'shareable', bg: 'var(--sky-50)', fg: 'var(--sky2-700, #2466a5)' },
-    revoked:  { label: 'revoked', bg: 'var(--cloud)', fg: 'var(--ink-400)' },
-    expired:  { label: 'expired', bg: 'var(--cloud)', fg: 'var(--ink-400)' },
-    consumed: { label: 'used',    bg: 'var(--cloud)', fg: 'var(--ink-400)' },
+    active:   { label: inv.email ? '待接受' : '可分享', bg: 'var(--sky-50)', fg: 'var(--sky2-700, #2466a5)' },
+    revoked:  { label: '已吊销', bg: 'var(--cloud)', fg: 'var(--ink-400)' },
+    expired:  { label: '已过期', bg: 'var(--cloud)', fg: 'var(--ink-400)' },
+    consumed: { label: '已使用',    bg: 'var(--cloud)', fg: 'var(--ink-400)' },
   }
   const pill = statusLabel[inv.status]
   return (
@@ -427,21 +427,21 @@ function InvitationRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="text-[13px] font-semibold text-ink-900 truncate">
-            {inv.email ?? <span className="text-ink-500 italic font-display">Shareable link</span>}
+            {inv.email ?? <span className="text-ink-500 italic font-display">可分享链接</span>}
           </div>
           <span
             className="px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
             style={{ background: pill.bg, color: pill.fg }}
           >{pill.label}</span>
-          <span className="text-[10.5px] text-ink-400 uppercase tracking-wider font-bold">{inv.role}</span>
+          <span className="text-[10.5px] text-ink-400 uppercase tracking-wider font-bold">{inv.role === 'member' ? '成员' : '管理员'}</span>
         </div>
         <div className="text-[11px] text-ink-400 mt-0.5 font-display italic flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           {!inv.email && (
-            <span>{inv.useCount}/{inv.maxUses} used</span>
+            <span>已用 {inv.useCount}/{inv.maxUses}</span>
           )}
-          {inv.status === 'active' && <span>· expires {expiresDistance}</span>}
+          {inv.status === 'active' && <span>· {expiresDistance}过期</span>}
           {inv.status === 'consumed' && inv.lastAcceptedAt && (
-            <span>· last accepted {relativeFrom(inv.lastAcceptedAt)}</span>
+            <span>· 上次接受于 {relativeFrom(inv.lastAcceptedAt)}</span>
           )}
           {inv.note && <span>· {inv.note}</span>}
         </div>
@@ -453,7 +453,7 @@ function InvitationRow({
             onClick={onRevoke}
             className="px-2 py-1.5 text-[11.5px] font-semibold rounded-[8px] transition"
             style={{ color: 'var(--coral-deep)', border: '1px solid var(--ink-100)' }}
-          >Revoke</button>
+          >吊销</button>
         </div>
       )}
     </div>
@@ -477,10 +477,10 @@ function CopyLinkButton({ inviteId }: { inviteId: string }) {
   return (
     <button
       onClick={onClick}
-      title="Copy invite reference (the original link cannot be re-fetched — issue a new invite if you've lost it)"
+      title="复制邀请引用(原始链接无法重新获取——如已丢失,请重新创建邀请)"
       className="px-2 py-1.5 text-[11.5px] font-semibold rounded-[8px] transition"
       style={{ color: 'var(--ink-500)', border: '1px solid var(--ink-100)' }}
-    >{copied ? 'Copied' : 'Copy ref'}</button>
+    >{copied ? '已复制' : '复制引用'}</button>
   )
 }
 
@@ -489,10 +489,10 @@ function relativeFrom(iso: string): string {
   const abs = Math.abs(ms)
   const past = ms < 0
   const minute = 60_000, hour = 60 * minute, day = 24 * hour
-  const fmt = (n: number, unit: string) => `${n}${unit}${past ? ' ago' : ''}`
-  if (abs < hour) return fmt(Math.max(1, Math.round(abs / minute)), 'm')
-  if (abs < day) return fmt(Math.round(abs / hour), 'h')
-  if (abs < 7 * day) return fmt(Math.round(abs / day), 'd')
+  const fmt = (n: number, unit: string) => `${n} ${unit}${past ? '前' : '后'}`
+  if (abs < hour) return fmt(Math.max(1, Math.round(abs / minute)), '分钟')
+  if (abs < day) return fmt(Math.round(abs / hour), '小时')
+  if (abs < 7 * day) return fmt(Math.round(abs / day), '天')
   const w = Math.round(abs / (7 * day))
-  return fmt(w, 'w')
+  return fmt(w, '周')
 }

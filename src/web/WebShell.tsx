@@ -74,7 +74,7 @@ function WebHandoff() {
       <div className="w-[360px] flex flex-col items-center gap-7 text-center">
         <CloudLogo size={64} />
         <div className="space-y-1">
-          <div className="font-display text-[22px] text-ink-900">You're signed in</div>
+          <div className="font-display text-[22px] text-ink-900">已登录</div>
           <div className="font-display italic text-[13px] text-ink-400">
             正在打开全能个人企业…
           </div>
@@ -92,7 +92,7 @@ function WebHandoff() {
           <button
             onClick={() => void signOut()}
             className="text-[12px] text-ink-400 hover:text-ink-700 transition font-display italic mt-1"
-          >Sign out</button>
+          >退出登录</button>
         </div>
         <div className="text-[11px] text-ink-300 font-display italic">
           全能个人企业仅支持桌面端运行——请打开或安装桌面应用以继续。
@@ -133,7 +133,7 @@ function WebLanding() {
         <div className="text-center space-y-1">
           <div className="font-display text-[22px] text-ink-900">全能个人企业是桌面应用</div>
           <div className="font-display italic text-[13px] text-ink-400">
-            Sign in to join, or open the desktop app if it's already installed
+            登录以加入,或打开已安装的桌面应用
           </div>
         </div>
         <div className="w-full flex flex-col gap-3">
@@ -150,7 +150,7 @@ function WebLanding() {
             className="h-11 rounded-[10px] border border-ink-200 bg-white hover:bg-cloud transition-colors flex items-center justify-center gap-3 text-[14px] text-ink-800 disabled:opacity-60"
           >
             <GoogleMark />
-            {busy === 'google' ? 'Redirecting…' : 'Continue with Google'}
+            {busy === 'google' ? '跳转中…' : '使用 Google 继续'}
           </button>
           <button
             type="button"
@@ -159,7 +159,7 @@ function WebLanding() {
             className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center gap-3 text-[14px] disabled:opacity-60"
           >
             <GitHubMark />
-            {busy === 'github' ? 'Redirecting…' : 'Continue with GitHub'}
+            {busy === 'github' ? '跳转中…' : '使用 GitHub 继续'}
           </button>
         </div>
         {err && (
@@ -169,7 +169,7 @@ function WebLanding() {
         )}
         <div className="w-full flex items-center gap-3 text-[11px] text-ink-300 font-display italic">
           <div className="flex-1 h-px bg-ink-100" />
-          or
+          或
           <div className="flex-1 h-px bg-ink-100" />
         </div>
         <div className="w-full flex flex-col gap-2.5">
@@ -187,7 +187,7 @@ function WebLanding() {
           />
         </div>
         <div className="text-[11px] text-ink-300 text-center font-display italic">
-          We use your provider only to verify it's you — no posting, no scope creep.
+          我们只用你的账号验证身份——不发帖,不越权。
         </div>
       </div>
     </div>

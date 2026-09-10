@@ -43,16 +43,15 @@ export function WaitlistConfirmedScreen({ email }: { email: string | null }) {
     <div className="cumora-waitlist-screen">
       <div className="cumora-waitlist-card">
         <div className="cumora-waitlist-emoji">⏳</div>
-        <div className="cumora-waitlist-title">You're on the waitlist</div>
+        <div className="cumora-waitlist-title">你已进入候补名单</div>
         <div className="cumora-waitlist-sub" style={{ marginBottom: 18 }}>
-          We saved <span className="cumora-waitlist-email">{email ?? 'your email'}</span> and will let you know
-          the moment your account is ready. No further action needed.
+          已保存 <span className="cumora-waitlist-email">{email ?? '你的邮箱'}</span>，账号就绪后会第一时间通知你。无需其他操作。
         </div>
         <div style={{ marginBottom: 24, fontSize: 12.5, color: 'var(--ink-400)', fontStyle: 'italic' }}>
-          Want to get a head start? <GetDesktopAppLink variant="text" /> — you'll be one click from your workspace the second you're approved.
+          想抢先一步？ <GetDesktopAppLink variant="text" /> ——审批一通过，一键即可进入你的工作区。
         </div>
         <button className="btn-ghost" onClick={() => setDismissed(true)}>
-          Done
+          完成
         </button>
       </div>
     </div>

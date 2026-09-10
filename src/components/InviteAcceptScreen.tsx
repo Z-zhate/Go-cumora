@@ -191,7 +191,7 @@ export function InviteAcceptScreen({ token, onDone }: Props) {
 
   const inv = preview?.invitation
   const companyName = inv?.company.name ?? '全能个人企业'
-  const inviter = inv?.inviterName ?? 'Someone'
+  const inviter = inv?.inviterName ?? '有人'
   const signedIn = !!tokenStr && !!tokenUserId
 
   return (
@@ -216,61 +216,61 @@ export function InviteAcceptScreen({ token, onDone }: Props) {
 
         {!joinedCompany && previewErr && (
           <ErrorBlock
-            title="Couldn't load this invitation"
+            title="无法加载此邀请"
             body={previewErr}
             onDismiss={() => { clearPendingInvite(); onDone() }}
           />
         )}
 
         {!joinedCompany && !preview && !previewErr && (
-          <div className="text-[13px] text-ink-400 italic font-display">checking your invitation…</div>
+          <div className="text-[13px] text-ink-400 italic font-display">正在检查你的邀请…</div>
         )}
 
         {!joinedCompany && preview && preview.status === 'not_found' && (
           <ErrorBlock
-            title="That invite link doesn't work"
-            body="It may have been mistyped. Ask the person who invited you to send a fresh link."
+            title="这个邀请链接不可用"
+            body="链接可能有误。请让邀请你的人重新发送一条链接。"
             onDismiss={() => { clearPendingInvite(); onDone() }}
           />
         )}
 
         {!joinedCompany && preview && preview.status === 'revoked' && (
           <ErrorBlock
-            title="This invitation was revoked"
-            body={`The owners of ${companyName} cancelled it. Ask them to send a new invite.`}
+            title="此邀请已被撤销"
+            body={`${companyName} 的所有者已撤销邀请。请让他们重新发送一条。`}
             onDismiss={() => { clearPendingInvite(); onDone() }}
           />
         )}
 
         {!joinedCompany && preview && preview.status === 'expired' && (
           <ErrorBlock
-            title="This invitation expired"
-            body={`Invitations to ${companyName} expire after 7 days. Ask for a fresh one.`}
+            title="此邀请已过期"
+            body={`加入 ${companyName} 的邀请 7 天后过期。请索要一条新邀请。`}
             onDismiss={() => { clearPendingInvite(); onDone() }}
           />
         )}
 
         {!joinedCompany && preview && preview.status === 'consumed' && (
           <ErrorBlock
-            title="This invitation was already used"
-            body={`The link to ${companyName} is single-use and someone already redeemed it.`}
+            title="此邀请已被使用"
+            body={`前往 ${companyName} 的链接仅可使用一次,已被领取。`}
             onDismiss={() => { clearPendingInvite(); onDone() }}
           />
         )}
 
         {!joinedCompany && preview && preview.status === 'wrong_email' && inv && (
           <div className="flex flex-col items-center gap-4 text-center">
-            <h1 className="font-display text-[20px] text-ink-900">Wrong account</h1>
+            <h1 className="font-display text-[20px] text-ink-900">账号不符</h1>
             <p className="text-[13px] text-ink-500 font-display italic leading-relaxed">
-              This invite to <b className="not-italic text-ink-900">{companyName}</b> is reserved for{' '}
-              <b className="not-italic text-ink-900">{inv.email}</b>, but you're signed in as{' '}
-              <b className="not-italic text-ink-900">{user?.email}</b>. Sign out and back in with the right email.
+              这份发往 <b className="not-italic text-ink-900">{companyName}</b> 的邀请专属于{' '}
+              <b className="not-italic text-ink-900">{inv.email}</b>,但你当前登录的是{' '}
+              <b className="not-italic text-ink-900">{user?.email}</b>。请退出登录,再用正确的邮箱登录。
             </p>
             <button
               onClick={() => { useAuth.getState().clear() }}
               className="px-4 py-2 rounded-[10px] text-[13px] font-semibold transition"
               style={{ background: 'var(--ink-700)', color: 'white' }}
-            >Sign out</button>
+            >退出登录</button>
           </div>
         )}
 
@@ -289,7 +289,7 @@ export function InviteAcceptScreen({ token, onDone }: Props) {
           <div className="flex flex-col items-center gap-5 text-center w-full">
             <div className="space-y-1">
               <div className="text-[12.5px] text-ink-400 font-display italic">
-                {inviter} invited you to
+                {inviter} 邀请你加入
               </div>
               <h1 className="font-display text-[24px] tracking-tight text-ink-900">
                 {companyName}
@@ -314,11 +314,11 @@ export function InviteAcceptScreen({ token, onDone }: Props) {
                     background: 'var(--skype)',
                     boxShadow: '0 6px 16px -4px rgba(0, 168, 240, 0.5)',
                   }}
-                >{busy ? 'Joining…' : `Join ${companyName} as ${inv.role}`}</button>
+                >{busy ? '正在加入…' : `加入 ${companyName}(${inv.role === 'admin' ? '管理员' : inv.role === 'member' ? '成员' : inv.role})`}</button>
                 <button
                   onClick={() => { clearPendingInvite(); onDone() }}
                   className="text-[12px] text-ink-400 hover:text-ink-700 transition font-display italic"
-                >Not now</button>
+                >暂不</button>
               </>
             )}
 
@@ -382,7 +382,7 @@ function JoinedSuccessBlock({ companyName, onContinueInBrowser }: {
           <button
             onClick={onContinueInBrowser}
             className="text-[12px] text-ink-400 hover:text-ink-700 transition font-display italic mt-1"
-          >Continue in browser</button>
+          >在浏览器中继续</button>
         )}
       </div>
     </div>
@@ -401,7 +401,7 @@ function AlreadyMemberBlock({ companyName, onSwitchInBrowser }: {
 }) {
   return (
     <div className="flex flex-col items-center gap-5 text-center w-full">
-      <h1 className="font-display text-[20px] text-ink-900">You're already in {companyName}</h1>
+      <h1 className="font-display text-[20px] text-ink-900">你已在 {companyName}</h1>
       <p className="text-[12.5px] text-ink-500 font-display italic -mt-2">
         从上次继续——在本设备或任何已安装全能个人企业的地方。
       </p>
@@ -419,7 +419,7 @@ function AlreadyMemberBlock({ companyName, onSwitchInBrowser }: {
           <button
             onClick={onSwitchInBrowser}
             className="text-[12px] text-ink-400 hover:text-ink-700 transition font-display italic mt-1"
-          >Continue in browser</button>
+          >在浏览器中继续</button>
         )}
       </div>
     </div>
@@ -473,7 +473,7 @@ function SignInToAccept({ token }: { token: string }) {
   return (
     <div className="w-full flex flex-col gap-2.5">
       <div className="text-[12.5px] text-ink-500 font-display italic text-center">
-        Sign in to accept this invite
+        登录以接受此邀请
       </div>
       <button
         type="button"
@@ -482,7 +482,7 @@ function SignInToAccept({ token }: { token: string }) {
         className="h-11 rounded-[10px] border border-ink-200 bg-white hover:bg-cloud transition-colors flex items-center justify-center gap-3 text-[14px] text-ink-800 disabled:opacity-60"
       >
         <GoogleMark />
-        {busy === 'google' ? 'Redirecting…' : 'Continue with Google'}
+        {busy === 'google' ? '跳转中…' : '使用 Google 继续'}
       </button>
       <button
         type="button"
@@ -491,13 +491,13 @@ function SignInToAccept({ token }: { token: string }) {
         className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center gap-3 text-[14px] disabled:opacity-60"
       >
         <GitHubMark />
-        {busy === 'github' ? 'Redirecting…' : 'Continue with GitHub'}
+        {busy === 'github' ? '跳转中…' : '使用 GitHub 继续'}
       </button>
       <div className="text-[10.5px] text-ink-300 text-center font-display italic">
-        We use your provider only to verify it's you — no posting, no scope creep.
+        我们只用你的账号验证身份——不发帖,不越权。
       </div>
       <div className="text-[11.5px] text-ink-400 text-center font-display italic pt-1">
-        Don't have the desktop app yet?{' '}
+        还没有桌面应用?{' '}
         <GetDesktopAppLink variant="text" label="获取全能个人企业" />
       </div>
     </div>

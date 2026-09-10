@@ -40,7 +40,7 @@ type EditingState =
   | null
 
 const DAY_MS = 86_400_000
-const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 const HOUR_HEIGHT = 48
 const SLOT_MINUTES = 30
 const SLOT_HEIGHT = (HOUR_HEIGHT * SLOT_MINUTES) / 60
@@ -112,10 +112,10 @@ function nextOccurrence(event: CalendarEvent, from: Date): Date | null {
 }
 
 function describeRecurrence(r: RecurrenceRule | null): string {
-  if (!r) return 'one-shot'
-  const every = r.interval > 1 ? `every ${r.interval} ` : 'every '
-  const freqMap = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' } as const
-  const base = `${every}${freqMap[r.freq]}${r.interval > 1 ? 's' : ''}`
+  if (!r) return '单次'
+  const every = r.interval > 1 ? `每 ${r.interval} ` : '每'
+  const freqMap = { daily: '天', weekly: '周', monthly: '月', yearly: '年' } as const
+  const base = `${every}${freqMap[r.freq]}`
   if (r.freq === 'weekly' && r.byweekday && r.byweekday.length) {
     return `${base} · ${r.byweekday.map((d) => WEEK[d]).join('/')}`
   }
@@ -348,7 +348,7 @@ function MonthGrid({ cursor, events, onEdit, onNew }: GridProps) {
           onClose={() => setMenu(null)}
           items={[
             {
-              label: `New event on ${menu.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`,
+              label: `在 ${menu.date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} 新建日程`,
               onClick: () => {
                 const start = new Date(menu.date); start.setHours(9, 0, 0, 0)
                 const end = new Date(menu.date); end.setHours(10, 0, 0, 0)
@@ -356,7 +356,7 @@ function MonthGrid({ cursor, events, onEdit, onNew }: GridProps) {
               },
             },
             {
-              label: 'New all-day event',
+              label: '新建全天日程',
               onClick: () => {
                 const start = new Date(menu.date); start.setHours(0, 0, 0, 0)
                 const end = new Date(menu.date); end.setHours(23, 59, 0, 0)
@@ -592,14 +592,14 @@ function TimeGrid({ cursor, events, onEdit, onNew, dayCount }: GridProps & { day
           onClose={() => setMenu(null)}
           items={[
             {
-              label: `New event at ${formatTime(menu.date)}`,
+              label: `在 ${formatTime(menu.date)} 新建日程`,
               onClick: () => {
                 const end = new Date(menu.date); end.setHours(end.getHours() + 1)
                 onNew({ startAt: menu.date, endAt: end })
               },
             },
             {
-              label: 'New all-day event',
+              label: '新建全天日程',
               onClick: () => {
                 const s = new Date(menu.date); s.setHours(0, 0, 0, 0)
                 const e = new Date(menu.date); e.setHours(23, 59, 0, 0)
@@ -684,13 +684,13 @@ export function CalendarView() {
       <div className="flex flex-col min-h-0">
         <div className="px-6 py-3 border-b border-ink-100 flex items-center gap-3 shrink-0">
           <ICalendar className="w-5 h-5 text-skype" />
-          <h1 className="text-lg font-semibold text-ink-900">Calendar</h1>
+          <h1 className="text-lg font-semibold text-ink-900">日历</h1>
 
           <div className="flex items-center gap-1 ml-3">
             <button onClick={goPrev}
               className="w-7 h-7 rounded-md grid place-items-center text-ink-500 hover:bg-ink-100">‹</button>
             <button onClick={goToday}
-              className="px-2 h-7 rounded-md text-xs font-medium text-ink-700 hover:bg-ink-100">Today</button>
+              className="px-2 h-7 rounded-md text-xs font-medium text-ink-700 hover:bg-ink-100">今天</button>
             <button onClick={goNext}
               className="w-7 h-7 rounded-md grid place-items-center text-ink-500 hover:bg-ink-100">›</button>
             <span className="ml-2 text-sm text-ink-700 font-medium">{headerLabel}</span>
@@ -712,7 +712,7 @@ export function CalendarView() {
                     ? 'bg-sky2-50 text-skype-deep ring-1 ring-inset ring-sky2-100'
                     : 'text-ink-500 hover:text-skype-deep hover:bg-sky2-50/60',
                 )}
-              >{m}</button>
+              >{m === 'day' ? '日' : m === 'week' ? '周' : '月'}</button>
             ))}
           </div>
 
@@ -725,7 +725,7 @@ export function CalendarView() {
             }}
           >
             <IPlus className="w-4 h-4" strokeWidth={2.5} />
-            New
+            新建
           </button>
         </div>
 
@@ -738,29 +738,29 @@ export function CalendarView() {
       <aside className="border-l border-ink-100 flex flex-col min-h-0">
         <div className="px-4 py-4 border-b border-ink-100 flex items-center gap-2 shrink-0">
           <IClock className="w-4 h-4 text-ink-500" />
-          <h2 className="text-sm font-semibold text-ink-700">Upcoming</h2>
+          <h2 className="text-sm font-semibold text-ink-700">即将到来</h2>
           <div className="flex-1" />
-          <span className="text-xs text-ink-400">{agenda.length} item{agenda.length === 1 ? '' : 's'}</span>
+          <span className="text-xs text-ink-400">{agenda.length} 项</span>
         </div>
         <div className="flex-1 min-h-0 overflow-auto px-3 py-2 space-y-2">
           {!loaded && (
-            <div className="text-sm text-ink-400 px-1 py-2">Loading…</div>
+            <div className="text-sm text-ink-400 px-1 py-2">加载中…</div>
           )}
           {loaded && agenda.length === 0 && (
             <div className="px-1 py-6 text-center">
-              <div className="text-sm text-ink-500 mb-2">Nothing scheduled for the next 30 days.</div>
+              <div className="text-sm text-ink-500 mb-2">未来 30 天暂无安排。</div>
               <button
                 onClick={() => openNew()}
                 className="text-xs text-skype font-medium hover:underline"
-              >Schedule something →</button>
+              >安排一个日程 →</button>
             </div>
           )}
           {agenda.map((it, idx) => {
             const assignee = it.event.assigneeId ? byId[it.event.assigneeId] : null
             const day = sameDay(it.occurrence, new Date())
-              ? 'Today'
+              ? '今天'
               : sameDay(it.occurrence, new Date(Date.now() + DAY_MS))
-                ? 'Tomorrow'
+                ? '明天'
                 : formatDateLong(it.occurrence)
             return (
               <div key={`${it.event.id}-${idx}`}
@@ -783,7 +783,7 @@ export function CalendarView() {
                       {it.event.isPrivate && (
                         <>
                           <span className="opacity-50">·</span>
-                          <span title="Private event — only the creator and assignee can see this. The workspace owner can also see private events that involve an agent.">🔒</span>
+                          <span title="私密日程——仅创建者和被指派者可见。涉及智能体的私密日程,工作区所有者也可见。">🔒</span>
                         </>
                       )}
                     </div>
@@ -797,7 +797,7 @@ export function CalendarView() {
                         <span className="text-xs text-ink-600">→ {assignee.name}</span>
                         {it.event.targetConversationId && convosById[it.event.targetConversationId] && (
                           <span className="text-xs text-ink-400 truncate">
-                            in #{convosById[it.event.targetConversationId]}
+                            在 #{convosById[it.event.targetConversationId]}
                           </span>
                         )}
                       </div>
@@ -806,18 +806,18 @@ export function CalendarView() {
                   <div className="flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                     {it.event.kind === 'agent_task' && (
                       <button
-                        title="Run now"
+                        title="立即执行"
                         onClick={async () => {
                           try { await runNow(it.event.id) } catch (err) { console.warn('[calendar] run-now failed', err) }
                         }}
                         className="text-[10px] text-skype-deep px-1.5 py-0.5 rounded hover:bg-sky2-100"
-                      >Run now</button>
+                      >立即执行</button>
                     )}
                     {(it.event.createdBy === meId) && (
                       <button
-                        title="Delete event"
+                        title="删除日程"
                         onClick={async () => {
-                          if (!confirm(`Delete "${it.event.title}"?`)) return
+                          if (!confirm(`删除「${it.event.title}」?`)) return
                           try { await remove(it.event.id) } catch (err) { console.warn('[calendar] delete failed', err) }
                         }}
                         className="text-ink-400 hover:text-coral-deep p-0.5 rounded"

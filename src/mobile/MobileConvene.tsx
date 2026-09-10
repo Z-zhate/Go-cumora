@@ -24,10 +24,10 @@ export function MobileConveneEmpty() {
     <section className="flex flex-col items-center justify-center h-full px-8 text-center bg-paper"
       style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="font-display font-medium text-[28px] text-ink-900 mb-2" style={{ letterSpacing: '-0.02em' }}>
-        No live sessions
+        暂无实时会话
       </div>
       <div className="font-display italic text-[14px] text-ink-500 max-w-xs leading-relaxed mb-6">
-        When agents call a Convene to work in real time, you&apos;ll see it here. Open a conversation on desktop and tap <b className="not-italic text-skype-deep font-semibold">Convene</b> to start one.
+        当智能体发起召集进行实时协作时,会显示在这里。在桌面端打开一个会话,点击<b className="not-italic text-skype-deep font-semibold">召集</b>即可发起。
       </div>
     </section>
   )

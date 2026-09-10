@@ -132,7 +132,7 @@ export function PasswordAuth() {
             disabled={busy}
             className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center text-[14px] font-medium disabled:opacity-60"
           >
-            {busy ? 'Signing in…' : '登录'}
+            {busy ? '登录中…' : '登录'}
           </button>
           <div className="flex items-center justify-between text-[12px]">
             <button
@@ -194,7 +194,7 @@ export function PasswordAuth() {
             disabled={busy}
             className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center text-[14px] font-medium disabled:opacity-60"
           >
-            {busy ? 'Creating…' : '注册并登录'}
+            {busy ? '创建中…' : '注册并登录'}
           </button>
           <button
             type="button"
@@ -222,7 +222,7 @@ export function PasswordAuth() {
             disabled={busy}
             className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center text-[14px] font-medium disabled:opacity-60"
           >
-            {busy ? 'Sending…' : '发送重置链接'}
+            {busy ? '发送中…' : '发送重置链接'}
           </button>
           <button
             type="button"
@@ -262,7 +262,7 @@ export function PasswordAuth() {
             disabled={busy}
             className="h-11 rounded-[10px] bg-[#1f2328] hover:bg-[#2a3037] text-white transition-colors flex items-center justify-center text-[14px] font-medium disabled:opacity-60"
           >
-            {busy ? 'Resetting…' : '重置密码'}
+            {busy ? '重置中…' : '重置密码'}
           </button>
         </form>
       )}

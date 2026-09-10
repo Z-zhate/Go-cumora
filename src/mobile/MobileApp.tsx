@@ -53,7 +53,7 @@ function MobileDocumentPeek({ documentId, onClose }: { documentId: string; onClo
           <div className="w-12 h-12 rounded-[12px] grid place-items-center bg-sky2-50 text-skype-deep">
             <IDoc className="w-5 h-5" />
           </div>
-          <div className="text-[12.5px] font-display italic">Opening document…</div>
+          <div className="text-[12.5px] font-display italic">打开文档中…</div>
         </div>
       </div>
     )
@@ -66,16 +66,16 @@ function MobileDocumentPeek({ documentId, onClose }: { documentId: string; onClo
           <div className="mx-auto w-12 h-12 rounded-[12px] grid place-items-center bg-coral-soft/45 text-coral-deep">
             <IDoc className="w-5 h-5" />
           </div>
-          <div className="mt-3 text-[14px] font-semibold text-ink-900">Document unavailable</div>
+          <div className="mt-3 text-[14px] font-semibold text-ink-900">文档不可用</div>
           <div className="mt-1 text-[12px] text-ink-500 leading-relaxed">
-            This artifact may have been deleted or moved out of this workspace.
+            该文档可能已被删除,或已移出此工作区。
           </div>
           <button
             type="button"
             onClick={onClose}
             className="mt-4 h-8 px-3 rounded-[8px] text-[12px] font-semibold text-ink-600 border border-ink-100 hover:bg-sky2-50 transition"
           >
-            Close
+            关闭
           </button>
         </div>
       </div>
@@ -179,7 +179,7 @@ export function MobileApp() {
             <motion.div key="conv-root" className="absolute inset-0"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={fadeTransition}>
-              <ViewBoundary name="Chats">
+              <ViewBoundary name="聊天">
               {/* List (parallax background). `isolate` pins the
                   list's internal `z-10` sticky header inside this
                   layer's own stacking context, so it can't paint
@@ -241,7 +241,7 @@ export function MobileApp() {
             <motion.div key="wh-root" className="absolute inset-0"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={fadeTransition}>
-              <ViewBoundary name="Whispers">
+              <ViewBoundary name="私语">
               <motion.div
                 className="absolute inset-0 isolate"
                 style={{
@@ -272,7 +272,7 @@ export function MobileApp() {
             <motion.div key="convene" className="absolute inset-0"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={fadeTransition}>
-              <ViewBoundary name="Convene"><MobileConvene /></ViewBoundary>
+              <ViewBoundary name="召集"><MobileConvene /></ViewBoundary>
             </motion.div>
           )}
 
@@ -281,7 +281,7 @@ export function MobileApp() {
             <motion.div key="library" className="absolute inset-0"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={fadeTransition}>
-              <ViewBoundary name="Library"><MobileLibrary /></ViewBoundary>
+              <ViewBoundary name="资料库"><MobileLibrary /></ViewBoundary>
             </motion.div>
           )}
 
@@ -290,7 +290,7 @@ export function MobileApp() {
             <motion.div key="shipping" className="absolute inset-0"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={fadeTransition}>
-              <ViewBoundary name="Ship"><Suspense fallback={<div className="h-full grid place-items-center text-sm text-ink-400">Opening Ship…</div>}><ShippingWorkspace compact /></Suspense></ViewBoundary>
+              <ViewBoundary name="交付"><Suspense fallback={<div className="h-full grid place-items-center text-sm text-ink-400">打开交付中…</div>}><ShippingWorkspace compact /></Suspense></ViewBoundary>
             </motion.div>
           )}
 
@@ -299,7 +299,7 @@ export function MobileApp() {
             <motion.div key="agents" className="absolute inset-0"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={fadeTransition}>
-              <ViewBoundary name="Agents"><MobileAgents /></ViewBoundary>
+              <ViewBoundary name="智能体"><MobileAgents /></ViewBoundary>
             </motion.div>
           )}
 
@@ -308,7 +308,7 @@ export function MobileApp() {
             <motion.div key="me" className="absolute inset-0"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={fadeTransition}>
-              <ViewBoundary name="Me"><MobileMe /></ViewBoundary>
+              <ViewBoundary name="我的"><MobileMe /></ViewBoundary>
             </motion.div>
           )}
         </AnimatePresence>

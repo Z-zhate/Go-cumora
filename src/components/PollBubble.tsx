@@ -27,14 +27,14 @@ interface Props {
 function timeRemaining(iso: string | null): string | null {
   if (!iso) return null
   const ms = new Date(iso).getTime() - Date.now()
-  if (ms <= 0) return 'expired'
+  if (ms <= 0) return '已过期'
   const mins = Math.floor(ms / 60_000)
-  if (mins < 1) return '< 1m'
-  if (mins < 60) return `${mins}m`
+  if (mins < 1) return '不足 1 分钟'
+  if (mins < 60) return `${mins} 分钟`
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `${hours}h`
+  if (hours < 24) return `${hours} 小时`
   const days = Math.floor(hours / 24)
-  return `${days}d`
+  return `${days} 天`
 }
 
 export function PollBubble({ msg }: Props) {
@@ -93,7 +93,7 @@ export function PollBubble({ msg }: Props) {
       // overlay so we render from the canonical tallies.
       setPendingPicks(null)
     } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : 'vote failed')
+      setErrorMsg(e instanceof Error ? e.message : '投票失败')
     } finally {
       setSubmitting(false)
     }
@@ -145,16 +145,16 @@ export function PollBubble({ msg }: Props) {
             <rect x="17" y="14" width="4" height="6" rx="1" />
           </svg>
         </span>
-        <span className="font-semibold text-ink-700">Poll</span>
+        <span className="font-semibold text-ink-700">投票</span>
         <span className="text-ink-300">·</span>
         <span>{author?.name ?? msg.authorId}</span>
         {poll.mode === 'multi' && (
-          <span className="ml-1 px-1.5 py-0.5 rounded-full bg-ink-50 text-ink-500 text-[10px] tracking-wide uppercase">multi</span>
+          <span className="ml-1 px-1.5 py-0.5 rounded-full bg-ink-50 text-ink-500 text-[10px] tracking-wide uppercase">多选</span>
         )}
         <span className="ml-auto text-ink-400 tabular-nums">
           {isClosed
-            ? (poll.closedReason === 'expired' ? 'expired' : 'closed')
-            : (remaining ? `${remaining} left` : 'open')}
+            ? (poll.closedReason === 'expired' ? '已过期' : '已截止')
+            : (remaining ? `剩余 ${remaining}` : '进行中')}
         </span>
       </div>
 
@@ -229,7 +229,7 @@ export function PollBubble({ msg }: Props) {
               <span className="relative z-[1] flex-1 min-w-0 text-[13.5px] text-ink-800 truncate">
                 {opt.text}
                 {isWinner && (
-                  <span className="ml-1.5 text-[11px] text-skype-deep" title="winning option">★</span>
+                  <span className="ml-1.5 text-[11px] text-skype-deep" title="胜出选项">★</span>
                 )}
               </span>
               <span className="relative z-[1] flex items-center gap-1.5 text-[11.5px] tabular-nums text-ink-500">
@@ -245,12 +245,12 @@ export function PollBubble({ msg }: Props) {
       {/* Footer / multi-choice submit */}
       <div className="px-3.5 pb-3 pt-1 flex items-center gap-2 text-[11.5px] text-ink-500 min-h-[28px]">
         <span className="tabular-nums">
-          {totalVotes === 0 ? 'no votes yet' : `${totalVotes} ${totalVotes === 1 ? 'vote' : 'votes'}`}
+          {totalVotes === 0 ? '暂无投票' : `${totalVotes} 票`}
         </span>
         {!isClosed && myCurrentVotes.size > 0 && (
           <>
             <span className="text-ink-300">·</span>
-            <span>you voted</span>
+            <span>你已投过</span>
           </>
         )}
         {errorMsg && (
@@ -264,7 +264,7 @@ export function PollBubble({ msg }: Props) {
               disabled={submitting}
               className="px-2 py-0.5 rounded-full text-ink-500 hover:bg-ink-50 transition"
             >
-              reset
+              重置
             </button>
             <button
               type="button"
@@ -272,7 +272,7 @@ export function PollBubble({ msg }: Props) {
               disabled={submitting}
               className="px-2.5 py-0.5 rounded-full bg-[#0078C8] text-white font-semibold tracking-wide hover:brightness-105 transition disabled:opacity-50"
             >
-              {submitting ? 'saving…' : 'submit'}
+              {submitting ? '保存中…' : '提交'}
             </button>
           </span>
         )}
@@ -306,7 +306,7 @@ function VoterStack({ voterIds }: { voterIds: string[] }) {
       {extra > 0 && (
         <span
           className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-ink-100 text-[9px] font-semibold text-ink-600 ring-1 ring-cloud tabular-nums"
-          title={`+${extra} more`}
+          title={`还有 ${extra} 人`}
         >
           +{extra}
         </span>

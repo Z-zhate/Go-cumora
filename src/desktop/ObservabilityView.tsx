@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 type StatusFilter = ApiAgentRunStatus | 'all'
 type DevPanel = 'traces' | 'workspace' | 'triage'
 const DEV_PANELS: DevPanel[] = ['traces', 'workspace', 'triage']
-const PANEL_LABEL: Record<DevPanel, string> = { traces: 'Traces', workspace: 'Workspace', triage: 'Triage $' }
+const PANEL_LABEL: Record<DevPanel, string> = { traces: '链路', workspace: '工作区', triage: '分流成本' }
 const TRIAGE_WINDOWS: { hours: number; label: string }[] = [
   { hours: 6, label: '6h' }, { hours: 24, label: '24h' }, { hours: 72, label: '3d' }, { hours: 168, label: '7d' },
 ]
@@ -28,27 +28,27 @@ const STATUS_OPTIONS: StatusFilter[] = ['all', 'running', 'stalled', 'failed', '
 
 const STATUS_STYLE: Record<ApiAgentRunStatus, { label: string; cls: string; dot: string }> = {
   running: {
-    label: 'Running',
+    label: '运行中',
     cls: 'bg-sky2-50 text-skype-deep border-sky2-100',
     dot: 'var(--skype)',
   },
   stalled: {
-    label: 'Stalled',
+    label: '停滞',
     cls: 'bg-coral-soft text-coral-deep border-coral-soft',
     dot: 'var(--coral-deep)',
   },
   failed: {
-    label: 'Failed',
+    label: '失败',
     cls: 'bg-coral-soft text-coral-deep border-coral-soft',
     dot: 'var(--coral-deep)',
   },
   completed: {
-    label: 'Completed',
+    label: '已完成',
     cls: 'bg-cloud text-ink-700 border-ink-100',
     dot: 'var(--avail)',
   },
   skipped: {
-    label: 'Skipped',
+    label: '已跳过',
     cls: 'bg-ink-100 text-ink-600 border-ink-100',
     dot: 'var(--ink-300)',
   },
@@ -68,18 +68,18 @@ function clock(ts: string): string {
 function elapsed(ms: number): string {
   if (ms < 1000) return `${ms}ms`
   const s = Math.round(ms / 100) / 10
-  if (s < 60) return `${s}s`
+  if (s < 60) return `${s} 秒`
   const m = Math.floor(s / 60)
   const rest = Math.round(s % 60)
-  return `${m}m ${rest}s`
+  return `${m} 分 ${rest} 秒`
 }
 
 function relative(ts: string): string {
   const delta = Date.now() - new Date(ts).getTime()
-  if (delta < 5000) return 'just now'
-  if (delta < 60_000) return `${Math.round(delta / 1000)}s ago`
-  if (delta < 3_600_000) return `${Math.round(delta / 60_000)}m ago`
-  return `${Math.round(delta / 3_600_000)}h ago`
+  if (delta < 5000) return '刚刚'
+  if (delta < 60_000) return `${Math.round(delta / 1000)} 秒前`
+  if (delta < 3_600_000) return `${Math.round(delta / 60_000)} 分钟前`
+  return `${Math.round(delta / 3_600_000)} 小时前`
 }
 
 function pretty(value: unknown): string {
@@ -117,7 +117,7 @@ function MetaGrid({ items }: { items: Array<{ label: string; value: unknown }> }
   )
 }
 
-function PayloadBlock({ label, value, empty = '(empty)' }: { label: string; value: unknown; empty?: string }) {
+function PayloadBlock({ label, value, empty = '(空)' }: { label: string; value: unknown; empty?: string }) {
   const traced = asTraceText(value)
   const text = traced ? traced.text : typeof value === 'undefined' ? '' : pretty(value)
   return (
@@ -126,7 +126,7 @@ function PayloadBlock({ label, value, empty = '(empty)' }: { label: string; valu
         <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">{label}</div>
         {traced?.length !== undefined && (
           <div className="font-mono text-[10px] text-ink-300">
-            {traced.length.toLocaleString()} chars{traced.truncated ? ' / truncated' : ''}
+            {traced.length.toLocaleString()} 字符{traced.truncated ? ' / 已截断' : ''}
           </div>
         )}
       </div>
@@ -138,10 +138,10 @@ function PayloadBlock({ label, value, empty = '(empty)' }: { label: string; valu
 }
 
 function TraceInputView({ value }: { value: unknown }) {
-  if (!Array.isArray(value)) return <PayloadBlock label="Input" value={value} />
+  if (!Array.isArray(value)) return <PayloadBlock label="输入" value={value} />
   return (
     <div className="space-y-2">
-      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">Input messages</div>
+      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">输入消息</div>
       {value.map((item, idx) => {
         const rec = isRecord(item) ? item : {}
         const content = Array.isArray(rec.content) ? rec.content : []
@@ -154,21 +154,21 @@ function TraceInputView({ value }: { value: unknown }) {
               {rec.callId !== undefined && <span>call={String(rec.callId)}</span>}
             </div>
             <div className="space-y-2">
-              {rec.output !== undefined && <PayloadBlock label="Function output" value={rec.output} />}
+              {rec.output !== undefined && <PayloadBlock label="函数输出" value={rec.output} />}
               {content.map((part, partIdx) => {
                 const p = isRecord(part) ? part : {}
-                const type = String(p.type ?? `part ${partIdx + 1}`)
+                const type = String(p.type ?? `片段 ${partIdx + 1}`)
                 if (p.text !== undefined) return <PayloadBlock key={partIdx} label={type} value={p.text} />
                 if (type === 'input_image') {
                   return (
                     <div key={partIdx} className="rounded-[9px] border border-sky2-100 bg-sky2-50 px-3 py-2 font-mono text-[11px] text-skype-deep">
-                      image / {String(p.detail ?? 'auto')} / {String(p.imageUrl ?? '')}
+                      图像 / {String(p.detail ?? 'auto')} / {String(p.imageUrl ?? '')}
                     </div>
                   )
                 }
                 return <PayloadBlock key={partIdx} label={type} value={p} />
               })}
-              {content.length === 0 && rec.content !== undefined && <PayloadBlock label="Content" value={rec.content} />}
+              {content.length === 0 && rec.content !== undefined && <PayloadBlock label="内容" value={rec.content} />}
             </div>
           </div>
         )
@@ -182,12 +182,12 @@ function ModelRequestDetails({ data }: { data: Record<string, unknown> }) {
   return (
     <div className="mt-3 space-y-3">
       <MetaGrid items={[
-        { label: 'model', value: data.model },
-        { label: 'hop', value: data.hop },
-        { label: 'previous', value: data.previousResponseId },
-        { label: 'max tokens', value: request.maxOutputTokens },
+        { label: '模型', value: data.model },
+        { label: '跳数', value: data.hop },
+        { label: '上次', value: data.previousResponseId },
+        { label: '最大令牌', value: request.maxOutputTokens },
       ]} />
-      <PayloadBlock label="Instructions" value={data.instructions} />
+      <PayloadBlock label="指令" value={data.instructions} />
       <TraceInputView value={data.input} />
     </div>
   )
@@ -199,32 +199,32 @@ function ModelResponseDetails({ data }: { data: Record<string, unknown> }) {
   return (
     <div className="mt-3 space-y-3">
       <MetaGrid items={[
-        { label: 'model', value: data.model },
-        { label: 'hop', value: data.hop },
-        { label: 'response', value: data.responseId },
-        { label: 'status', value: data.status },
-        { label: 'input tokens', value: usage.input_tokens },
-        { label: 'output tokens', value: usage.output_tokens },
+        { label: '模型', value: data.model },
+        { label: '跳数', value: data.hop },
+        { label: '响应', value: data.responseId },
+        { label: '状态', value: data.status },
+        { label: '输入令牌', value: usage.input_tokens },
+        { label: '输出令牌', value: usage.output_tokens },
       ]} />
-      <PayloadBlock label="Output text" value={data.outputText} empty="(no assistant text; tool-only response)" />
+      <PayloadBlock label="输出文本" value={data.outputText} empty="(无助手文本;仅工具调用的响应)" />
       {toolCalls.length > 0 && (
         <div className="space-y-2">
-          <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">Tool calls requested</div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">请求的工具调用</div>
           {toolCalls.map((call, idx) => {
             const rec = isRecord(call) ? call : {}
             return (
               <div key={idx} className="rounded-[10px] border border-ink-100 bg-paper p-3">
                 <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-ink-400">
-                  <span>{String(rec.name ?? 'tool')}</span>
+                  <span>{String(rec.name ?? '工具')}</span>
                   {rec.callId !== undefined && <span>{String(rec.callId)}</span>}
                 </div>
-                <PayloadBlock label="Arguments" value={rec.arguments ?? rec.rawArguments} />
+                <PayloadBlock label="参数" value={rec.arguments ?? rec.rawArguments} />
               </div>
             )
           })}
         </div>
       )}
-      <PayloadBlock label="Response output items" value={data.output} />
+      <PayloadBlock label="响应输出项" value={data.output} />
     </div>
   )
 }
@@ -233,14 +233,14 @@ function ToolDetails({ data }: { data: Record<string, unknown> }) {
   return (
     <div className="mt-3 space-y-3">
       <MetaGrid items={[
-        { label: 'hop', value: data.hop },
-        { label: 'call', value: data.callId },
-        { label: 'duration', value: typeof data.durationMs === 'number' ? elapsed(data.durationMs) : undefined },
-        { label: 'ok', value: data.ok },
+        { label: '跳数', value: data.hop },
+        { label: '调用', value: data.callId },
+        { label: '时长', value: typeof data.durationMs === 'number' ? elapsed(data.durationMs) : undefined },
+        { label: '成功', value: data.ok },
       ]} />
-      {data.args !== undefined && <PayloadBlock label="Arguments" value={data.args} />}
-      {data.output !== undefined && <PayloadBlock label="Output" value={data.output} />}
-      {data.error !== undefined && data.error !== null && <PayloadBlock label="Error" value={data.error} />}
+      {data.args !== undefined && <PayloadBlock label="参数" value={data.args} />}
+      {data.output !== undefined && <PayloadBlock label="输出" value={data.output} />}
+      {data.error !== undefined && data.error !== null && <PayloadBlock label="错误" value={data.error} />}
     </div>
   )
 }
@@ -260,7 +260,7 @@ function EventDetails({ event }: { event: ApiAgentEvent }) {
     <div>
       {specialized}
       <details className="mt-3" open={!specialized && defaultOpen}>
-        <summary className="cursor-pointer select-none text-[11px] font-semibold text-skype-deep">Raw data</summary>
+        <summary className="cursor-pointer select-none text-[11px] font-semibold text-skype-deep">原始数据</summary>
         <pre className="mt-2 max-h-[260px] overflow-auto rounded-[9px] bg-ink-900 p-3 text-[11px] leading-[1.45] text-sky2-50">
           {pretty(data)}
         </pre>
@@ -307,7 +307,7 @@ function RefreshButton({ loading, onClick }: { loading: boolean; onClick: () => 
             : 'border-sky2-200 bg-sky2-50 shadow-[inset_0_0_0_4px_rgba(79,194,244,0.18)]',
         )}
       />
-      <span>Refresh</span>
+      <span>刷新</span>
     </button>
   )
 }
@@ -357,14 +357,14 @@ function RunRow({ run, active, onClick }: { run: ApiAgentRun; active: boolean; o
             )}
           </div>
           <div className="mt-2 line-clamp-2 text-[12px] leading-[1.45] text-ink-600">
-            {run.error || run.summary || `${run.inboxCount} unread inputs`}
+            {run.error || run.summary || `${run.inboxCount} 条未读输入`}
           </div>
           <div className="mt-2 flex items-center gap-1.5 text-[10.5px] font-semibold text-ink-400">
-            <span>{run.inboxCount} inbox</span>
+            <span>{run.inboxCount} 条收件</span>
             <span>/</span>
-            <span>{run.toolCallCount} tools</span>
+            <span>{run.toolCallCount} 次工具</span>
             <span>/</span>
-            <span>{run.tokenCount} tokens</span>
+            <span>{run.tokenCount} 令牌</span>
           </div>
         </div>
       </div>
@@ -581,7 +581,7 @@ function FileTree({ nodes, depth, expanded, onToggle, selectedPath, onSelect }: 
  *   - anything else → wrapped plain text in paper theme */
 function FileViewer({ path, body }: { path: string; body: string }) {
   const ext = path.includes('.') ? path.split('.').pop()!.toLowerCase() : ''
-  if (!body) return <div className="text-[13px] italic text-ink-400">(empty file)</div>
+  if (!body) return <div className="text-[13px] italic text-ink-400">(空文件)</div>
   if (ext === 'md' || ext === 'markdown') {
     return (
       <div className="cumora-prose font-display text-[14px] leading-[1.7] text-ink-900">
@@ -634,15 +634,15 @@ function PriceMenuTable({ rows }: { rows: { model: string; inPer1M: number; cach
   const isSmall = (m: string) => /haiku|mini/i.test(m)
   return (
     <div className="rounded-[10px] border border-ink-100 bg-paper px-3.5 py-3">
-      <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-300">Token unit prices · small brain vs big brain (per 1M tokens — all ESTIMATES unless you set CUMORA_MODEL_PRICES_JSON)</div>
+      <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-300">令牌单价 · 小脑 vs 大脑(每 100 万令牌——均为估算,除非你设置 CUMORA_MODEL_PRICES_JSON)</div>
       <table className="mt-2 w-full text-[11.5px]">
         <thead className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink-400">
           <tr>
-            <th className="py-1 text-left">Tier</th>
-            <th className="py-1 text-left">Model</th>
-            <th className="py-1 text-right">Input</th>
-            <th className="py-1 text-right">Cache-read</th>
-            <th className="py-1 text-right">Output</th>
+            <th className="py-1 text-left">层级</th>
+            <th className="py-1 text-left">模型</th>
+            <th className="py-1 text-right">输入</th>
+            <th className="py-1 text-right">缓存读取</th>
+            <th className="py-1 text-right">输出</th>
             <th className="py-1" />
           </tr>
         </thead>
@@ -651,14 +651,14 @@ function PriceMenuTable({ rows }: { rows: { model: string; inPer1M: number; cach
             <tr key={p.model}>
               <td className="py-1">
                 <span className={cn('rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase', isSmall(p.model) ? 'bg-ink-100 text-ink-600' : 'bg-sky2-50 text-skype-deep')}>
-                  {isSmall(p.model) ? 'small brain' : 'big brain'}
+                  {isSmall(p.model) ? '小脑' : '大脑'}
                 </span>
               </td>
               <td className="py-1 font-mono text-ink-700">{p.model}</td>
               <td className="py-1 text-right tabular-nums text-ink-600">${p.inPer1M}</td>
               <td className="py-1 text-right tabular-nums text-ink-600">${p.cachedInPer1M}</td>
               <td className="py-1 text-right tabular-nums text-ink-600">${p.outPer1M}</td>
-              <td className="py-1 text-right">{p.estimated && <span className="rounded bg-coral-soft px-1.5 py-0.5 text-[9px] font-bold uppercase text-coral-deep">est</span>}</td>
+              <td className="py-1 text-right">{p.estimated && <span className="rounded bg-coral-soft px-1.5 py-0.5 text-[9px] font-bold uppercase text-coral-deep">估算</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -690,9 +690,9 @@ function TriageEconomicsPanel(props: {
       <div className="border-b border-ink-100 px-6 py-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="font-display text-[25px] font-medium tracking-tight text-ink-900">Triage Economics</h1>
+            <h1 className="font-display text-[25px] font-medium tracking-tight text-ink-900">分流经济学</h1>
             <div className="mt-1 text-[12px] text-ink-500">
-              Does the small-brain gate save money? Each triage is a cold session (uncached input); the big-brain turns it shields are cache-warm.
+              小脑闸门真的省钱吗?每次分流都是一次冷会话(未缓存输入);而它拦截的大脑发言则是缓存命中。
             </div>
           </div>
           <RefreshButton loading={props.loading} onClick={props.onRefresh} />
@@ -713,16 +713,16 @@ function TriageEconomicsPanel(props: {
             ))}
           </div>
           <label className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-400">
-            Agent
+            智能体
             <Select
               value={props.agentId}
               onValueChange={props.setAgentId}
-              options={[{ value: 'all', label: 'All agents' }, ...props.agents.map((a) => ({ value: a.id, label: a.name }))]}
+              options={[{ value: 'all', label: '全部智能体' }, ...props.agents.map((a) => ({ value: a.id, label: a.name }))]}
               className="mt-1 w-44 normal-case tracking-normal"
             />
           </label>
           <label className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-400">
-            Window
+            时间窗口
             <Select<string>
               value={String(props.hours)}
               onValueChange={(v) => props.setHours(Number(v))}
@@ -739,19 +739,19 @@ function TriageEconomicsPanel(props: {
 
       <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
         {!data ? (
-          <div className="grid h-full place-items-center text-[13px] text-ink-400">{props.loading ? 'Loading…' : 'No data.'}</div>
+          <div className="grid h-full place-items-center text-[13px] text-ink-400">{props.loading ? '加载中…' : '暂无数据。'}</div>
         ) : (
           <div className="mx-auto max-w-[1100px] space-y-5">
             {/* ALWAYS-ON disclaimer: every $ here is an estimate. */}
             <div className="rounded-[10px] border border-coral-soft bg-coral-soft px-3.5 py-2.5 text-[11.5px] leading-[1.6] text-coral-deep">
-              <b>⚠ Every dollar on this page is an ESTIMATE</b> and may differ substantially from your real cost. Reason: we do not authoritatively know the per-token unit prices. The cloud model aliases (gpt-5.*) are <b>guesses</b>; the Claude tiers are list prices from memory that may be stale or wrong for your exact model variant; and on a flat-rate plan the $ is not a bill at all (see below). The token counts are real — the prices applied to them are not. Set <code className="rounded bg-paper/60 px-1">CUMORA_MODEL_PRICES_JSON</code> with your real contracted rates to make these exact.
+              <b>⚠ 本页的每一美元都是估算</b>,可能与你的实际花费相差很大。原因:我们并不确切掌握每个令牌的单价。云模型别名(gpt-5.*)是<b>猜测</b>;Claude 各档位是凭记忆记下的刊例价,对你的具体模型版本可能已过时或有误;而在包月套餐下,这个 $ 根本不是账单(见下)。令牌数量是真实的——套在它们上面的价格不是。设置 <code className="rounded bg-paper/60 px-1">CUMORA_MODEL_PRICES_JSON</code> 填入你的实际合约费率,即可让这些数字精确。
             </div>
 
             {data.triageCount === 0 ? (
               <>
                 <PriceMenuTable rows={data.priceTable ?? []} />
                 <div className="rounded-[10px] border border-ink-100 bg-cloud px-3.5 py-3 text-[12px] leading-[1.6] text-ink-500">
-                  No triage recorded in this window yet. Triage cost is captured on the next agent wake (cloud immediately; BYOA after the daemon reports usage). The table above is the reference these estimates will use.
+                  此窗口还没有分流记录。分流成本在智能体下一次唤醒时采集(云立即采集;BYOA 在守护进程上报用量后)。上表就是这些估算所用的参考。
                 </div>
               </>
             ) : (
@@ -759,35 +759,35 @@ function TriageEconomicsPanel(props: {
             {/* The headline: estimated net savings = avoided big-brain spend − triage spend. */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <StatCard
-                label="Est. net savings"
+                label="预计净节省"
                 value={`${net >= 0 ? '+' : ''}${fmtUsd(net)}`}
                 tone={net >= 0 ? 'pos' : 'neg'}
-                sub={net >= 0 ? 'gate is paying off (estimate)' : 'gate COSTS more than it saves (estimate)'}
+                sub={net >= 0 ? '闸门正在见效(估算)' : '闸门成本高于节省(估算)'}
               />
               <StatCard
-                label="Avoided big-brain $"
+                label="避免的大脑花费"
                 value={fmtUsd(data.estimatedAvoidedUsd)}
                 tone="pos"
-                sub={`${data.triageSkipCount} skips × avg turn ${fmtUsd(data.avgTurnCostUsd)} (est.)`}
+                sub={`${data.triageSkipCount} 次跳过 × 平均发言 ${fmtUsd(data.avgTurnCostUsd)}(估算)`}
               />
-              <StatCard label="Triage spend" value={fmtUsd(data.triageCostUsd)} sub={`${data.triageCount} triages · ${data.triageMeasuredCount} measured`} />
-              <StatCard label="Overhead (woke brain)" value={fmtUsd(data.triageOverheadUsd)} tone={data.triageOverheadUsd > 0 ? 'warn' : undefined} sub={`${data.triageWakeCount} paid the gate AND ran the turn`} />
-              <StatCard label="Big-brain cache-hit" value={fmtPct(data.turnCacheHitRate)} sub={`${data.turnCount} turns · avg ${fmtUsd(data.avgTurnCostUsd)}`} />
-              <StatCard label="Skip rate" value={data.triageCount > 0 ? fmtPct(data.triageSkipCount / data.triageCount) : '—'} sub={`triage tokens: ${fmtTok(data.triageInputTokens ?? 0)} uncached in`} />
+              <StatCard label="分流花费" value={fmtUsd(data.triageCostUsd)} sub={`${data.triageCount} 次分流 · 已实测 ${data.triageMeasuredCount} 次`} />
+              <StatCard label="额外开销(唤醒大脑)" value={fmtUsd(data.triageOverheadUsd)} tone={data.triageOverheadUsd > 0 ? 'warn' : undefined} sub={`${data.triageWakeCount} 次既付了闸门又执行了发言`} />
+              <StatCard label="大脑缓存命中" value={fmtPct(data.turnCacheHitRate)} sub={`${data.turnCount} 次发言 · 平均 ${fmtUsd(data.avgTurnCostUsd)}`} />
+              <StatCard label="跳过率" value={data.triageCount > 0 ? fmtPct(data.triageSkipCount / data.triageCount) : '—'} sub={`分流令牌:${fmtTok(data.triageInputTokens ?? 0)} 未缓存输入`} />
             </div>
 
             {/* The actual per-token unit prices the estimates rest on (table). */}
             {(data.unitPrices?.length ?? 0) > 0 && (
               <div className="rounded-[10px] border border-ink-100 bg-paper px-3.5 py-3">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-300">Unit prices used · per 1M tokens (all ESTIMATES unless you set CUMORA_MODEL_PRICES_JSON)</div>
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-300">所使用的单价 · 每 100 万令牌(均为估算,除非你设置 CUMORA_MODEL_PRICES_JSON)</div>
                 <table className="mt-2 w-full text-[11.5px]">
                   <thead className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink-400">
                     <tr>
-                      <th className="py-1 text-left">Brain</th>
-                      <th className="py-1 text-left">Model</th>
-                      <th className="py-1 text-right">Input</th>
-                      <th className="py-1 text-right">Cache-read</th>
-                      <th className="py-1 text-right">Output</th>
+                      <th className="py-1 text-left">脑力</th>
+                      <th className="py-1 text-left">模型</th>
+                      <th className="py-1 text-right">输入</th>
+                      <th className="py-1 text-right">缓存读取</th>
+                      <th className="py-1 text-right">输出</th>
                       <th className="py-1" />
                     </tr>
                   </thead>
@@ -798,13 +798,13 @@ function TriageEconomicsPanel(props: {
                           <span className={cn(
                             'rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase',
                             p.role === 'triage' ? 'bg-ink-100 text-ink-600' : 'bg-sky2-50 text-skype-deep',
-                          )}>{p.role === 'triage' ? 'small brain' : 'big brain'}</span>
+                          )}>{p.role === 'triage' ? '小脑' : '大脑'}</span>
                         </td>
                         <td className="py-1 font-mono text-ink-700">{p.model}</td>
                         <td className="py-1 text-right tabular-nums text-ink-600">${p.inPer1M}</td>
                         <td className="py-1 text-right tabular-nums text-ink-600">${p.cachedInPer1M}</td>
                         <td className="py-1 text-right tabular-nums text-ink-600">${p.outPer1M}</td>
-                        <td className="py-1 text-right">{p.estimated && <span className="rounded bg-coral-soft px-1.5 py-0.5 text-[9px] font-bold uppercase text-coral-deep">est</span>}</td>
+                        <td className="py-1 text-right">{p.estimated && <span className="rounded bg-coral-soft px-1.5 py-0.5 text-[9px] font-bold uppercase text-coral-deep">估算</span>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -814,13 +814,13 @@ function TriageEconomicsPanel(props: {
 
             {data.byoaShare > 0 && (
               <div className="rounded-[10px] border border-gold bg-cloud px-3.5 py-2.5 text-[11px] leading-[1.6] text-gold-deep">
-                <b>{fmtPct(data.byoaShare)} of these run on BYOA</b> (your own Claude/Codex). If that's a flat-rate plan (e.g. Claude Max), these dollars are <b>meter-equivalent</b> — what the same tokens would cost on the pay-as-you-go API, <b>NOT your real bill</b> (which is ≈ $0 marginal until you hit your plan's rate limit). For a flat-rate plan the real, plan-independent cost is the <b>tokens / quota</b>, not the $. The $ is still a faithful RELATIVE measure of triage-vs-turn.
+                <b>其中 {fmtPct(data.byoaShare)} 运行在 BYOA 上</b>(你自己的 Claude/Codex)。如果是包月套餐(如 Claude Max),这些金额是<b>计量等价</b>——同样的令牌在按量付费 API 上的花费,<b>不是你的真实账单</b>(在达到套餐限速之前,边际成本 ≈ $0)。对包月套餐而言,真正的、与套餐无关的成本是<b>令牌数 / 配额</b>,而不是 $。$ 仍是分流 vs 发言的可靠相对度量。
               </div>
             )}
 
             <div className="rounded-[10px] border border-ink-100 bg-cloud px-3.5 py-2.5 text-[11px] leading-[1.6] text-ink-500">
-              <b className="text-ink-700">What "saved" means &amp; why it's an estimate:</b> a SKIP prevents a big-brain turn, so the saving is the <b>big-brain token cost that turn would have incurred</b> — which we can't know exactly (it didn't run). We approximate it with each agent's OWN mean effective turn cost in this window: <b>avoided = Σ(skips × that agent's avg turn $)</b>, then <b>net = avoided − triage spend</b>. Caveat: skipping can also let the big brain's prompt cache go cold (5-min TTL), so a later real turn may pay full uncached input — savings shift, they don't vanish. Everything except the avoided figure is measured; cache-aware (cache-reads ~10× cheaper than fresh input).
-              {data.costEstimated && <> Prices are <b>list-price estimates</b> — set <code className="rounded bg-paper px-1">CUMORA_MODEL_PRICES_JSON</code> for your real contracted rates.</>}
+              <b className="text-ink-700">「节省」的含义与为何是估算:</b>一次 SKIP 会避免一次大脑发言,因此节省额是<b>那次发言本会耗费的大脑令牌成本</b>——我们无法确切知道(它没运行)。我们用各智能体在本窗口内自身的平均有效发言成本来近似:<b>避免额 = Σ(跳过次数 × 该智能体平均发言 $)</b>,然后<b>净额 = 避免额 − 分流花费</b>。注意:跳过也可能让大脑的提示词缓存变冷(5 分钟 TTL),之后真实发言可能要付全额未缓存输入——节省会转移,但不会消失。除避免额外的一切都是实测;已考虑缓存(缓存读取比全新输入便宜约 10 倍)。
+              {data.costEstimated && <> 价格为<b>刊例价估算</b>——设置 <code className="rounded bg-paper px-1">CUMORA_MODEL_PRICES_JSON</code> 填入你的实际合约费率。</>}
             </div>
 
             {/* Per-agent breakdown. */}
@@ -829,13 +829,13 @@ function TriageEconomicsPanel(props: {
                 <table className="w-full text-[11.5px]">
                   <thead className="bg-cloud text-[9.5px] font-bold uppercase tracking-[0.1em] text-ink-400">
                     <tr>
-                      <th className="px-3 py-2 text-left">Agent</th>
-                      <th className="px-3 py-2 text-right">Triages</th>
-                      <th className="px-3 py-2 text-right">Skip %</th>
-                      <th className="px-3 py-2 text-right">Triage $</th>
-                      <th className="px-3 py-2 text-right">Avg turn $</th>
-                      <th className="px-3 py-2 text-right">Cache-hit</th>
-                      <th className="px-3 py-2 text-right">Est. net</th>
+                      <th className="px-3 py-2 text-left">智能体</th>
+                      <th className="px-3 py-2 text-right">分流次数</th>
+                      <th className="px-3 py-2 text-right">跳过率</th>
+                      <th className="px-3 py-2 text-right">分流 $</th>
+                      <th className="px-3 py-2 text-right">平均发言 $</th>
+                      <th className="px-3 py-2 text-right">缓存命中</th>
+                      <th className="px-3 py-2 text-right">预计净额</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-100">
@@ -859,7 +859,7 @@ function TriageEconomicsPanel(props: {
 
             {/* Recent per-triage ledger. */}
             <div>
-              <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">Recent triages</div>
+              <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-ink-400">近期分流</div>
               <div className="space-y-1">
                 {(data.recent ?? []).map((t) => (
                   <div key={t.id} className="flex items-center gap-3 rounded-[8px] border border-ink-100 bg-paper px-3 py-1.5 text-[11.5px]">
@@ -868,16 +868,16 @@ function TriageEconomicsPanel(props: {
                     <span className={cn(
                       'w-[52px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-[9.5px] font-bold uppercase',
                       t.actionable ? 'bg-sky2-50 text-skype-deep' : 'bg-ink-100 text-ink-500',
-                    )}>{t.actionable ? 'wake' : 'skip'}</span>
+                    )}>{t.actionable ? '唤醒' : '跳过'}</span>
                     <span className="w-[88px] shrink-0 truncate text-[10px] text-ink-400">{t.source}</span>
                     <span className="w-[80px] shrink-0 text-right tabular-nums text-ink-600">{t.measured ? fmtUsd(t.costUsd) : '—'}</span>
                     <span className="w-[120px] shrink-0 text-right text-[10px] tabular-nums text-ink-400">
-                      {t.measured ? `${fmtTok(t.inputTokens)} in · ${fmtTok(t.cachedInputTokens)} cache` : 'unmeasured'}
+                      {t.measured ? `${fmtTok(t.inputTokens)} 输入 · ${fmtTok(t.cachedInputTokens)} 缓存` : '未实测'}
                     </span>
                     <span className="flex-1 truncate text-right text-[10px] text-ink-400">
                       {!t.actionable && t.estSavingUsd != null
                         ? <span style={t.estSavingUsd >= 0 ? { color: 'var(--avail)' } : undefined} className={t.estSavingUsd < 0 ? 'text-coral-deep' : undefined}>
-                            est. {t.estSavingUsd >= 0 ? 'saved ' : 'lost '}{fmtUsd(Math.abs(t.estSavingUsd))}
+                            估算{t.estSavingUsd >= 0 ? '节省 ' : '损失 '}{fmtUsd(Math.abs(t.estSavingUsd))}
                           </span>
                         : <span className="truncate">{t.reason ?? ''}</span>}
                     </span>
@@ -1081,8 +1081,8 @@ export function ObservabilityView() {
         <div className="border-b border-ink-100 px-5 py-4">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h1 className="font-display text-[25px] font-medium tracking-tight text-ink-900">Agent Observability</h1>
-              <div className="mt-1 text-[12px] text-ink-500">Backend traces for every agent turn.</div>
+              <h1 className="font-display text-[25px] font-medium tracking-tight text-ink-900">智能体观测</h1>
+              <div className="mt-1 text-[12px] text-ink-500">每个智能体发言的后端链路。</div>
             </div>
             <RefreshButton
               loading={panel === 'traces' ? loading : workspaceLoading}
@@ -1109,25 +1109,25 @@ export function ObservabilityView() {
             <>
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <label className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-400">
-                  Agent
+                  智能体
                   <Select
                     value={agentId}
                     onValueChange={setAgentId}
                     options={[
-                      { value: 'all', label: 'All agents' },
+                      { value: 'all', label: '全部智能体' },
                       ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
                     ]}
                     className="mt-1 normal-case tracking-normal"
                   />
                 </label>
                 <label className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-400">
-                  Status
+                  状态
                   <Select<StatusFilter>
                     value={status}
                     onValueChange={setStatus}
                     options={STATUS_OPTIONS.map((s) => ({
                       value: s,
-                      label: s === 'all' ? 'All statuses' : STATUS_STYLE[s].label,
+                      label: s === 'all' ? '全部状态' : STATUS_STYLE[s].label,
                     }))}
                     className="mt-1 normal-case tracking-normal"
                   />
@@ -1137,14 +1137,14 @@ export function ObservabilityView() {
               <Checkbox
                 checked={autoRefresh}
                 onCheckedChange={setAutoRefresh}
-                label="Auto refresh"
-                description="Keep the trace list live while this panel is open"
+                label="自动刷新"
+                description="面板打开期间保持链路列表实时更新"
                 className="mt-3"
               />
             </>
           ) : (
             <label className="mt-4 block text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-400">
-              Agent workspace
+              智能体工作区
               <Select
                 value={workspaceAgentId}
                 onValueChange={(next) => {
@@ -1154,7 +1154,7 @@ export function ObservabilityView() {
                 }}
                 options={agents.length > 0
                   ? agents.map((agent) => ({ value: agent.id, label: agent.name }))
-                  : [{ value: '', label: 'No agents yet', disabled: true }]}
+                  : [{ value: '', label: '暂无智能体', disabled: true }]}
                 disabled={agents.length === 0}
                 className="mt-1 normal-case tracking-normal"
               />
@@ -1173,7 +1173,7 @@ export function ObservabilityView() {
           {panel === 'workspace' ? (
             workspaceFiles.length === 0 ? (
               <div className="grid h-full place-items-center px-8 text-center text-[13px] leading-[1.6] text-ink-400">
-                This agent workspace has no files yet.
+                此智能体工作区还没有文件。
               </div>
             ) : (
               <FileTree
@@ -1188,7 +1188,7 @@ export function ObservabilityView() {
           ) : (
             runs.length === 0 ? (
               <div className="grid h-full place-items-center px-8 text-center text-[13px] leading-[1.6] text-ink-400">
-                No agent traces yet. Send a message to an agent conversation and the next wake will appear here.
+                还没有智能体链路。给智能体会话发一条消息,下一次唤醒就会出现在这里。
               </div>
             ) : (
               <div className="space-y-2">
@@ -1209,24 +1209,24 @@ export function ObservabilityView() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                   <h2 className="truncate font-display text-[24px] font-medium text-ink-900">
-                    {workspaceFile?.path ?? 'Agent Workspace'}
+                    {workspaceFile?.path ?? '智能体工作区'}
                   </h2>
                   <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-ink-400">
-                    <span>{workspaceAgentId || 'no-agent'}</span>
+                    <span>{workspaceAgentId || '无智能体'}</span>
                     {workspaceFile && (
                       <>
                         <span>/</span>
                         <span>{bytes(workspaceFile.size)}</span>
                         <span>/</span>
-                        <span>{workspaceFile.lineCount} lines</span>
+                        <span>{workspaceFile.lineCount} 行</span>
                         <span>/</span>
-                        <span>updated {relative(workspaceFile.updatedAt)}</span>
+                        <span>更新于 {relative(workspaceFile.updatedAt)}</span>
                       </>
                     )}
                   </div>
                 </div>
                 <div className="rounded-[10px] border border-ink-100 bg-paper px-3 py-2">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">Files</div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">文件数</div>
                   <div className="mt-1 font-mono text-[13px] text-ink-900">{workspaceFiles.length}</div>
                 </div>
               </div>
@@ -1241,7 +1241,7 @@ export function ObservabilityView() {
                 </article>
               ) : (
                 <div className="grid h-full place-items-center text-[13px] text-ink-400">
-                  Select a workspace file to inspect its contents.
+                  选择一个工作区文件查看其内容。
                 </div>
               )}
             </div>
@@ -1263,7 +1263,7 @@ export function ObservabilityView() {
                         <span>/</span>
                         <span>{clock(selected.startedAt)}</span>
                         <span>/</span>
-                        <span>{selected.stage ?? 'idle'}</span>
+                        <span>{selected.stage ?? '空闲'}</span>
                       </div>
                     </div>
                   </div>
@@ -1275,19 +1275,19 @@ export function ObservabilityView() {
                 </div>
                 <div className="grid min-w-[360px] grid-cols-4 gap-2">
                   <div className="rounded-[10px] border border-ink-100 bg-paper px-3 py-2">
-                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">Duration</div>
+                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">时长</div>
                     <div className="mt-1 font-mono text-[13px] text-ink-900">{elapsed(selected.durationMs)}</div>
                   </div>
                   <div className="rounded-[10px] border border-ink-100 bg-paper px-3 py-2">
-                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">Inbox</div>
+                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">收件箱</div>
                     <div className="mt-1 font-mono text-[13px] text-ink-900">{selected.inboxCount}</div>
                   </div>
                   <div className="rounded-[10px] border border-ink-100 bg-paper px-3 py-2">
-                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">Tools</div>
+                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">工具</div>
                     <div className="mt-1 font-mono text-[13px] text-ink-900">{selected.toolCallCount}</div>
                   </div>
                   <div className="rounded-[10px] border border-ink-100 bg-paper px-3 py-2">
-                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">Tokens</div>
+                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-300">令牌</div>
                     <div className="mt-1 font-mono text-[13px] text-ink-900">{selected.tokenCount}</div>
                   </div>
                 </div>
@@ -1296,7 +1296,7 @@ export function ObservabilityView() {
 
             <div className="min-h-0 overflow-auto px-6 py-5">
               {events.length === 0 ? (
-                <div className="grid h-full place-items-center text-[13px] text-ink-400">No events recorded for this run.</div>
+                <div className="grid h-full place-items-center text-[13px] text-ink-400">此次运行没有记录任何事件。</div>
               ) : (
                 <div className="max-w-[1040px]">
                   {events.map((event) => (
@@ -1307,7 +1307,7 @@ export function ObservabilityView() {
             </div>
           </div>
         ) : (
-          <div className="grid h-full place-items-center text-[13px] text-ink-400">Select a run to inspect the timeline.</div>
+          <div className="grid h-full place-items-center text-[13px] text-ink-400">选择一次运行查看时间线。</div>
         )}
       </section>
     </main>

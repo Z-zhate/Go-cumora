@@ -227,11 +227,11 @@ if (process.defaultApp) {
  *  Cumora app (open-url on macOS, second-instance argv on Win/Linux),
  *  launching it if it isn't already running. */
 const AUTH_DONE_HTML = `<!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>全能个人企业 — Signed in</title>
+<title>全能个人企业 — 已登录</title>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -299,8 +299,8 @@ const AUTH_DONE_HTML = `<!doctype html>
 <body>
   <div class="card">
     <div class="cloud">☁️</div>
-    <h1 id="h1">You're signed in</h1>
-    <p class="sub" id="sub">Ready when you are.</p>
+    <h1 id="h1">已登录</h1>
+    <p class="sub" id="sub">随时可以开始。</p>
     <button id="open" class="btn">
       <span id="btn-label">打开全能个人企业</span>
       <svg class="btn-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -334,7 +334,7 @@ const AUTH_DONE_HTML = `<!doctype html>
   const err = document.getElementById('err');
 
   if (error) {
-    h1.textContent = 'Sign-in failed';
+    h1.textContent = '登录失败';
     sub.textContent = '';
     btn.style.display = 'none';
     hint.style.display = 'none';
@@ -348,16 +348,16 @@ const AUTH_DONE_HTML = `<!doctype html>
   // looking at — same shape as the renderer's WaitlistConfirmedScreen.
   if (params.get('waitlist') === '1') {
     const email = params.get('email');
-    h1.textContent = "You're on the waitlist";
+    h1.textContent = '你已进入候补名单';
     sub.textContent = email
-      ? 'We saved ' + email + ' and will let you know the moment your account is ready.'
-      : 'We saved your email and will let you know the moment your account is ready.';
+      ? '已保存 ' + email + ',账号就绪后会第一时间通知你。'
+      : '已保存你的邮箱,账号就绪后会第一时间通知你。';
     btn.style.display = 'none';
     hint.style.display = 'none';
     return;
   }
   if (!token) {
-    h1.textContent = 'No session token';
+    h1.textContent = '没有会话令牌';
     sub.textContent = '请从全能个人企业重新登录。';
     btn.style.display = 'none';
     hint.style.display = 'none';
@@ -807,7 +807,7 @@ function buildTrayMenu() {
       mainWindow.show()
       mainWindow.focus()
     } },
-    { label: 'Hide Window', click: () => {
+    { label: '隐藏窗口', click: () => {
       if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) mainWindow.hide()
     } },
     { type: 'separator' },

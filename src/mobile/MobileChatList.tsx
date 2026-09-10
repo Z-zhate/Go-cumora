@@ -24,6 +24,7 @@ import type { Conversation, Participant } from '@/types'
 const filters = ['All', 'Agents', 'Whispers', 'Humans'] as const
 type Filter = (typeof filters)[number]
 
+const filterLabels: Record<Filter, string> = { All: '全部', Agents: '智能体', Whispers: '私语', Humans: '人类' }
 function TeamFallback() {
   return (
     <div className="w-12 h-12 rounded-full grid place-items-center text-white font-display font-medium shrink-0 relative"
@@ -100,7 +101,7 @@ function ConvoAvatar({ c, size = 48 }: { c: Conversation; size?: number }) {
  *  the desktop pane's indicator — Slack / iOS Messages convention. */
 function MutedGlyph() {
   return (
-    <span className="inline-flex items-center justify-center w-3.5 h-3.5 shrink-0 text-ink-300" aria-label="Muted">
+    <span className="inline-flex items-center justify-center w-3.5 h-3.5 shrink-0 text-ink-300" aria-label="已静音">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
         <path d="M13.73 21a2 2 0 0 1-3.46 0" />
         <path d="M18.63 13A17.9 17.9 0 0 1 18 8" />
@@ -132,7 +133,7 @@ function MobileRow({ c, onTap, onLongPress }: {
       const p = byId[id]
       if (!p) return null
       const name = p.name?.trim()
-      return name || (p.kind === 'agent' ? 'An agent' : 'Someone')
+      return name || (p.kind === 'agent' ? '一位智能体' : '有人')
     })
     .filter((n): n is string => Boolean(n))
   return (
@@ -166,7 +167,7 @@ function MobileRow({ c, onTap, onLongPress }: {
           )}>{c.title}</span>
           {muted && <MutedGlyph />}
           {isFresh && (
-            <span className="text-[8.5px] font-bold tracking-wider uppercase py-0.5 px-1.5 rounded text-gold-deep bg-[rgba(244,183,64,0.18)] shrink-0">NEW</span>
+            <span className="text-[8.5px] font-bold tracking-wider uppercase py-0.5 px-1.5 rounded text-gold-deep bg-[rgba(244,183,64,0.18)] shrink-0">新</span>
           )}
           {c.tag === 'human' && <HumanBadge />}
         </div>
@@ -179,10 +180,10 @@ function MobileRow({ c, onTap, onLongPress }: {
             </span>
             <span className="truncate">
               {typingNames.length === 1
-                ? `${typingNames[0]} is typing…`
+                ? `${typingNames[0]} 正在输入…`
                 : typingNames.length === 2
-                  ? `${typingNames[0]} and ${typingNames[1]} are typing…`
-                  : `${typingNames[0]} and ${typingNames.length - 1} more are typing…`}
+                  ? `${typingNames[0]} 和 ${typingNames[1]} 正在输入…`
+                  : `${typingNames[0]} 等 ${typingNames.length - 1} 人正在输入…`}
             </span>
           </div>
         ) : (
@@ -271,7 +272,7 @@ function convoSwipeActions(c: Conversation): SwipeAction[] {
   const actions: SwipeAction[] = []
   if (c.unread !== undefined && c.unread > 0) {
     actions.push({
-      label: 'Read',
+      label: '已读',
       background: 'var(--skype)',
       onClick: async () => {
         try { await api.markRead(c.id); await reload() }
@@ -280,7 +281,7 @@ function convoSwipeActions(c: Conversation): SwipeAction[] {
     })
   }
   actions.push({
-    label: muted ? 'Unmute' : 'Mute',
+    label: muted ? '取消静音' : '静音',
     background: 'var(--ink-500)',
     onClick: async () => {
       try { await api.setMute(c.id, !muted); await reload() }
@@ -288,7 +289,7 @@ function convoSwipeActions(c: Conversation): SwipeAction[] {
     },
   })
   actions.push({
-    label: c.pinned ? 'Unpin' : 'Pin',
+    label: c.pinned ? '取消置顶' : '置顶',
     background: 'var(--gold)',
     color: 'var(--ink-900)',
     onClick: async () => {
@@ -298,10 +299,10 @@ function convoSwipeActions(c: Conversation): SwipeAction[] {
   })
   if (c.kind !== 'whisper') {
     actions.push({
-      label: 'Leave',
+      label: '退出',
       background: 'var(--coral)',
       onClick: async () => {
-        if (!confirm(`Leave “${c.title}”? Agents will continue without you.`)) return
+        if (!confirm(`退出“${c.title}”?智能体将继续运作。`)) return
         try { await api.leaveConversation(c.id); await reload() }
         catch (err) { console.warn('leave failed', err) }
       },
@@ -334,7 +335,7 @@ function convoMenuItems(
     const other = otherId ? ctx.byId[otherId] : undefined
     if (other) {
       items.push({
-        label: `Create group with ${other.name}…`,
+        label: `与 ${other.name} 创建群组…`,
         onClick: () => ctx.onCreateGroupWith(other.id),
       })
     }
@@ -342,11 +343,11 @@ function convoMenuItems(
 
   items.push(
     {
-      label: 'Open',
+      label: '打开',
       onClick: () => useApp.getState().selectConversation(c.id),
     },
     {
-      label: c.pinned ? 'Unpin from top' : 'Pin to top',
+      label: c.pinned ? '取消置顶' : '置顶',
       onClick: async () => {
         try {
           await api.togglePin(c.id, !c.pinned)
@@ -355,7 +356,7 @@ function convoMenuItems(
       },
     },
     {
-      label: muted ? 'Unmute' : 'Mute notifications',
+      label: muted ? '取消静音' : '静音通知',
       onClick: async () => {
         try {
           await api.setMute(c.id, !muted)
@@ -366,7 +367,7 @@ function convoMenuItems(
   )
   if (c.unread !== undefined && c.unread > 0) {
     items.push({
-      label: 'Mark as read',
+      label: '标记为已读',
       onClick: async () => {
         try {
           await api.markRead(c.id)
@@ -377,10 +378,10 @@ function convoMenuItems(
   }
   if (c.kind !== 'whisper') {
     items.push({
-      label: 'Leave conversation',
+      label: '退出会话',
       destructive: true,
       onClick: async () => {
-        if (!confirm(`Leave “${c.title}”? Agents will continue without you.`)) return
+        if (!confirm(`退出“${c.title}”?智能体将继续运作。`)) return
         try {
           await api.leaveConversation(c.id)
           await reload()
@@ -502,7 +503,7 @@ export function MobileChatList() {
               'ml-auto w-9 h-9 rounded-full grid place-items-center text-ink-700 border',
               searchOpen ? 'bg-sky2-50 border-sky2-200 text-skype-deep' : 'bg-cloud border-ink-100',
             )}
-            aria-label={searchOpen ? 'Close search' : 'Open search'}
+            aria-label={searchOpen ? '关闭搜索' : '打开搜索'}
           >
             <ISearch className="w-[18px] h-[18px]" />
           </Pressable>
@@ -518,7 +519,7 @@ export function MobileChatList() {
                 type="search"
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
-                placeholder="Search conversations, agents…"
+                placeholder="搜索会话、智能体…"
                 className="flex-1 bg-transparent outline-none text-[14px] text-ink-900 placeholder:text-ink-300"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -528,7 +529,7 @@ export function MobileChatList() {
                 <Pressable
                   onClick={() => setSearchQ('')}
                   className="text-ink-500 px-1.5 text-[18px] leading-none"
-                  aria-label="Clear"
+                  aria-label="清除"
                 >×</Pressable>
               )}
             </div>
@@ -553,7 +554,7 @@ export function MobileChatList() {
                   borderColor: 'var(--sky-200)',
                   boxShadow: '0 1px 2px -1px rgba(0, 120, 200, 0.12)',
                 } : undefined}
-              >{f}</Pressable>
+              >{filterLabels[f]}</Pressable>
             )
           })}
         </div>
@@ -578,7 +579,7 @@ export function MobileChatList() {
                 and the gesture-bound `y` transform keep working. */}
             <div className="px-0 pt-1.5 pb-1">
               {byRecency.length === 0 ? (
-                <div className="px-3 py-6 text-center text-[13px] text-ink-300 font-display italic">no conversations yet</div>
+                <div className="px-3 py-6 text-center text-[13px] text-ink-300 font-display italic">还没有会话</div>
               ) : scroller ? (
                 <Virtuoso
                   customScrollParent={scroller}
@@ -608,7 +609,7 @@ export function MobileChatList() {
         anchor={actionFor?.coords ?? null}
         caption={actionFor ? (
           <span className="flex items-center gap-2">
-            <span>{actionFor.c.kind}</span>
+            <span>{actionFor.c.kind === 'group' ? '群组' : actionFor.c.kind === 'direct' ? '私聊' : '私语'}</span>
             <span className="text-ink-300">·</span>
             <span className="truncate normal-case font-semibold text-ink-700 tracking-normal text-[12px]">{actionFor.c.title}</span>
           </span>

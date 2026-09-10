@@ -86,17 +86,17 @@ export function AdminApp() {
   }, [verified, route])
 
   if (verified === 'checking') {
-    return <FullScreenNote tone="muted">Checking admin access…</FullScreenNote>
+    return <FullScreenNote tone="muted">正在验证管理员权限…</FullScreenNote>
   }
   if (verified === 'denied') {
     return (
       <FullScreenNote tone="warn">
-        <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Not authorized</div>
+        <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>无权访问</div>
         <div style={{ fontSize: 14, opacity: 0.7, marginBottom: 16 }}>
-          Signed in as <code>{user?.email ?? '(unknown)'}</code>.
+          已登录为 <code>{user?.email ?? '（未知）'}</code>。
         </div>
         <button className="btn" onClick={() => { clear() }}>
-          Sign out and switch account
+          退出登录并切换账号
         </button>
       </FullScreenNote>
     )
@@ -105,7 +105,7 @@ export function AdminApp() {
   return (
     <div className={`admin-shell${navOpen ? ' nav-open' : ''}`}>
       <header className="admin-topbar">
-        <button className="admin-topbar-burger" onClick={() => setNavOpen((v) => !v)} aria-label="Toggle navigation">
+        <button className="admin-topbar-burger" onClick={() => setNavOpen((v) => !v)} aria-label="切换导航">
           <span /><span /><span />
         </button>
         <div className="admin-topbar-brand">
@@ -124,13 +124,13 @@ export function AdminApp() {
           </div>
         </div>
         <nav className="admin-nav">
-          <NavLink current={route} target="users"         label="Users"         badge={stats?.users.total} />
-          <NavLink current={route} target="waitlist"      label="Waitlist"      badge={stats?.waitlist.pending || undefined} highlight={!!stats?.waitlist.pending} />
-          <NavLink current={route} target="observability" label="Observability" />
-          <NavLink current={route} target="settings"      label="Settings" />
+          <NavLink current={route} target="users"         label="用户"      badge={stats?.users.total} />
+          <NavLink current={route} target="waitlist"      label="候补名单"   badge={stats?.waitlist.pending || undefined} highlight={!!stats?.waitlist.pending} />
+          <NavLink current={route} target="observability" label="观测" />
+          <NavLink current={route} target="settings"      label="设置" />
         </nav>
         <div className="admin-sidebar-foot">
-          <button className="btn-ghost" onClick={() => { clear() }}>Sign out</button>
+          <button className="btn-ghost" onClick={() => { clear() }}>退出登录</button>
         </div>
       </aside>
       <main className="admin-main">

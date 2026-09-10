@@ -140,7 +140,7 @@ function PillField({
               type="button"
               onClick={(ev) => { ev.stopPropagation(); onChange(entries.filter((x) => x.raw !== e.raw)) }}
               className="ml-0.5 text-ink-300 hover:text-coral-deep leading-none"
-              aria-label={`Remove ${e.display}`}
+              aria-label={`移除 ${e.display}`}
             >×</button>
           </span>
         ))}
@@ -177,7 +177,7 @@ function PillField({
                 <div className="text-[13px] font-semibold text-ink-900 truncate">{p.name}</div>
                 <div className="text-[11px] text-ink-500 truncate font-mono">{p.email ?? p.id}</div>
               </div>
-              <span className="text-[9.5px] font-bold text-ink-300 uppercase tracking-wider">{p.kind}</span>
+              <span className="text-[9.5px] font-bold text-ink-300 uppercase tracking-wider">{p.kind === 'agent' ? '智能体' : p.kind === 'human' ? '人类' : p.kind}</span>
             </button>
           ))}
         </div>
@@ -333,17 +333,17 @@ export function EmailComposer() {
 
   const submit = async () => {
     setError(null)
-    if (!body.trim()) { setError('body is required'); return }
+    if (!body.trim()) { setError('正文不能为空'); return }
     if (!isReply) {
-      if (to.length === 0) { setError('add at least one recipient'); return }
-      if (!subject.trim()) { setError('subject is required'); return }
+      if (to.length === 0) { setError('请至少添加一位收件人'); return }
+      if (!subject.trim()) { setError('主题不能为空'); return }
     }
     // Refuse to send while any attachment is still in flight or errored —
     // sending partial would silently drop files and confuse the recipient.
     const pending = attachments.filter((a) => a.state === 'uploading')
     const failed = attachments.filter((a) => a.state === 'error')
-    if (pending.length > 0) { setError(`${pending.length} attachment(s) still uploading`); return }
-    if (failed.length > 0) { setError(`remove failed attachments before sending`); return }
+    if (pending.length > 0) { setError(`${pending.length} 个附件仍在上传`); return }
+    if (failed.length > 0) { setError(`请先移除上传失败的附件`); return }
     const attachmentArgs = attachments
       .filter((a) => a.state === 'done' && a.key)
       .map((a) => ({ key: a.key!, filename: a.filename, mimeType: a.mimeType, sizeBytes: a.sizeBytes }))
@@ -381,7 +381,7 @@ export function EmailComposer() {
     <div className="fixed inset-0 z-[55] grid place-items-end pointer-events-none" aria-modal="true">
       {/* Click-outside backdrop. Click anywhere outside the panel to close. */}
       <button
-        aria-label="Close composer backdrop"
+        aria-label="关闭撰写器遮罩"
         onClick={close}
         className="absolute inset-0 bg-ink-900/15 pointer-events-auto animate-fade-in"
         style={{ animationDuration: '120ms' }}
@@ -414,38 +414,38 @@ export function EmailComposer() {
               className="px-5 py-3 rounded-[10px] bg-cloud border border-sky2-200 text-skype-deep font-semibold text-[13px] flex items-center gap-2"
               style={{ boxShadow: '0 8px 24px -8px rgba(0, 168, 240, 0.35)' }}
             >
-              📎 Drop to attach
+              📎 松开即添加附件
             </div>
           </div>
         )}
         <div className="flex items-center gap-2 py-3 px-4 border-b border-[rgba(138,122,79,0.35)]">
           <IMail className="w-4 h-4 text-[#C9B980]" strokeWidth={2} />
           <h2 className="text-[14px] font-semibold text-ink-900 tracking-tight">
-            {isReply ? 'Reply by email' : 'New email'}
+            {isReply ? '邮件回复' : '新邮件'}
           </h2>
           <button
             type="button"
             onClick={close}
             className="ml-auto w-7 h-7 rounded-full grid place-items-center text-ink-500 hover:bg-cloud transition"
-            aria-label="Close composer"
+            aria-label="关闭撰写器"
           >×</button>
         </div>
 
         {!isReply && (
           <PillField
-            label="To"
+            label="收件人"
             entries={to}
             onChange={setTo}
-            placeholder="address or @id, comma to add"
+            placeholder="地址或 @id,逗号添加"
             autocompletePool={pool}
           />
         )}
         {!isReply && (showCc || cc.length > 0 ? (
           <PillField
-            label="Cc"
+            label="抄送"
             entries={cc}
             onChange={setCc}
-            placeholder="optional"
+            placeholder="可选"
             autocompletePool={pool}
           />
         ) : (
@@ -454,17 +454,17 @@ export function EmailComposer() {
               type="button"
               onClick={() => setShowCc(true)}
               className="text-[11px] text-skype-deep hover:underline"
-            >+ Cc</button>
+            >+ 抄送</button>
           </div>
         ))}
         {!isReply && (
           <div className="grid grid-cols-[60px_1fr] gap-2 items-center py-2 px-3 border-b border-[rgba(138,122,79,0.35)]">
-            <span className="text-[10.5px] font-bold text-ink-300 uppercase tracking-wider">Subject</span>
+            <span className="text-[10.5px] font-bold text-ink-300 uppercase tracking-wider">主题</span>
             <input
               type="text"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="What's this about?"
+              placeholder="聊些什么?"
               className="outline-none border-0 bg-transparent text-[15px] text-ink-900 placeholder:text-ink-300 font-display"
             />
           </div>
@@ -473,19 +473,19 @@ export function EmailComposer() {
           <div className="py-2 px-3 border-b border-[rgba(138,122,79,0.25)] bg-[rgba(138,122,79,0.08)] text-[11.5px] text-ink-500">
             <div className="flex items-baseline gap-2">
               <span className="font-bold text-ink-300 uppercase tracking-wider text-[10px]">Re:</span>
-              <span className="text-ink-700 font-medium">{replyOriginal.email.subject || '(no subject)'}</span>
+              <span className="text-ink-700 font-medium">{replyOriginal.email.subject || '(无主题)'}</span>
             </div>
             <div className="mt-0.5 truncate">
-              from <span className="text-ink-700">{replyOriginal.email.from}</span>
+              来自 <span className="text-ink-700">{replyOriginal.email.from}</span>
             </div>
           </div>
         )}
         {isReply && (
           <PillField
-            label="Cc"
+            label="抄送"
             entries={cc}
             onChange={setCc}
-            placeholder="add anyone to cc (optional)"
+            placeholder="添加抄送人(可选)"
             autocompletePool={pool}
           />
         )}
@@ -493,7 +493,7 @@ export function EmailComposer() {
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          placeholder={isReply ? 'Write your reply…' : 'Write your message…'}
+          placeholder={isReply ? '写下回复…' : '写下内容…'}
           className="flex-1 outline-none border-0 bg-transparent py-3 px-4 text-[14px] leading-[1.55] text-ink-700 placeholder:text-ink-300 resize-none font-sans"
           autoFocus
         />
@@ -509,15 +509,15 @@ export function EmailComposer() {
                   <div className="truncate text-ink-700 font-medium">{a.filename}</div>
                   <div className="text-[10.5px] text-ink-400 uppercase tracking-wider">
                     {a.mimeType} · {humanBytes(a.sizeBytes)}
-                    {a.state === 'uploading' && ' · uploading…'}
-                    {a.state === 'error' && ` · ${a.error ?? 'upload failed'}`}
+                    {a.state === 'uploading' && ' · 上传中…'}
+                    {a.state === 'error' && ` · ${a.error ?? '上传失败'}`}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => removeAttachment(a.localId)}
                   className="shrink-0 text-ink-300 hover:text-coral-deep text-[16px] leading-none px-1"
-                  aria-label={`Remove ${a.filename}`}
+                  aria-label={`移除 ${a.filename}`}
                 >×</button>
               </div>
             ))}
@@ -543,17 +543,17 @@ export function EmailComposer() {
             onClick={() => fileInputRef.current?.click()}
             disabled={sending}
             className="py-2 px-2.5 text-[12px] font-semibold text-ink-700 bg-cloud border border-ink-100 rounded-[7px] hover:border-sky2-200 hover:text-skype-deep transition disabled:opacity-50"
-            title="Attach a file"
-          >📎 Attach</button>
+            title="添加附件"
+          >📎 附件</button>
           <span className="text-[11px] text-ink-300 mr-auto">
-            from <span className="font-mono text-ink-500">{me?.email ?? '(no auth email)'}</span>
+            来自 <span className="font-mono text-ink-500">{me?.email ?? '(无邮箱)'}</span>
           </span>
           <button
             type="button"
             onClick={close}
             disabled={sending}
             className="py-2 px-3 text-[12px] font-semibold text-ink-700 hover:text-ink-900 transition disabled:opacity-50"
-          >Cancel</button>
+          >取消</button>
           <button
             type="button"
             onClick={submit}
@@ -565,7 +565,7 @@ export function EmailComposer() {
               background: 'var(--skype-btn)',
               boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.45)',
             }}
-          >{sending ? 'Sending…' : isReply ? 'Send reply' : 'Send'}</button>
+          >{sending ? '发送中…' : isReply ? '发送回复' : '发送'}</button>
         </div>
       </div>
     </div>

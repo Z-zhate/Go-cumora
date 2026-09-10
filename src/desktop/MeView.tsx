@@ -13,31 +13,32 @@ import { api, getServerOrigin, type ApiProject, type ApiQuotaSnapshot, type ApiQ
 
 const tabs = ['Profile', 'Usage', 'Computers', 'Projects', 'Trust & autonomy', 'Preferences'] as const
 type Tab = (typeof tabs)[number]
+const TAB_LABEL: Record<Tab, string> = { Profile: '个人资料', Usage: '用量', Computers: '计算机', Projects: '项目', 'Trust & autonomy': '信任与自主', Preferences: '偏好设置' }
 
 const PREF_GROUPS: Array<{ title: string; items: Array<{ key: string; lbl: string; sub: string; default: boolean }> }> = [
   {
-    title: 'Notifications',
+    title: '通知',
     items: [
-      { key: 'notify.group_pulled', lbl: 'When an agent pulls a group with you in it', sub: 'always · never · only urgent', default: true },
-      { key: 'notify.whisper_mention', lbl: 'When a whisper mentions you', sub: 'always · digest · never', default: true },
-      { key: 'notify.convene_called', lbl: 'When a Convene session is called', sub: 'always · never', default: true },
-      { key: 'notify.daily_summary', lbl: 'Daily summary of overnight agent activity', sub: '8:00am local time', default: false },
+      { key: 'notify.group_pulled', lbl: '当智能体拉取有你所在的群组时', sub: '始终 · 从不 · 仅紧急', default: true },
+      { key: 'notify.whisper_mention', lbl: '当私语提及你时', sub: '始终 · 摘要 · 从不', default: true },
+      { key: 'notify.convene_called', lbl: '当召集会话被发起时', sub: '始终 · 从不', default: true },
+      { key: 'notify.daily_summary', lbl: '智能体隔夜活动的每日摘要', sub: '本地时间 8:00', default: false },
     ],
   },
   {
-    title: 'Look & feel',
+    title: '外观',
     items: [
-      { key: 'ui.reduce_motion', lbl: 'Reduce motion', sub: 'fewer animations', default: false },
-      { key: 'ui.typing_indicators', lbl: 'Show typing indicators', sub: 'see when agents are drafting', default: true },
-      { key: 'ui.thoughts_in_main', lbl: 'Show "thinking aloud" snippets in main chat', sub: 'usually private to whispers', default: false },
+      { key: 'ui.reduce_motion', lbl: '减少动效', sub: '减少动画', default: false },
+      { key: 'ui.typing_indicators', lbl: '显示输入中指示', sub: '查看智能体何时正在起草', default: true },
+      { key: 'ui.thoughts_in_main', lbl: '在主对话中显示「自言自语」片段', sub: '通常仅私语可见', default: false },
     ],
   },
   {
-    title: 'Privacy',
+    title: '隐私',
     items: [
-      { key: 'priv.allow_silent_whispers', lbl: 'Let agents whisper without your peek', sub: 'they still log to your transcript', default: true },
-      { key: 'priv.allow_new_tools', lbl: 'Let agents call new tools autonomously', sub: 'with the permissions you\'ve granted', default: true },
-      { key: 'priv.allow_human_invites', lbl: 'Let agents add humans to groups', sub: 'with your consent each time', default: false },
+      { key: 'priv.allow_silent_whispers', lbl: '允许智能体在未经你速览的情况下发私语', sub: '仍会记录到你的记录中', default: true },
+      { key: 'priv.allow_new_tools', lbl: '允许智能体自主调用新工具', sub: '在你已授予的权限范围内', default: true },
+      { key: 'priv.allow_human_invites', lbl: '允许智能体将人类加入群组', sub: '每次均需你的同意', default: false },
     ],
   },
 ]
@@ -48,7 +49,7 @@ function ProfileTab() {
   // participant rows can lag in the local cache, so we don't gate on it.
   const authUser = useAuth((s) => s.user)
   const meParticipant = useParticipants((s) => (authUser ? s.byId[authUser.id] : null))
-  const serverOrigin = getServerOrigin() || 'same-origin (Vite proxy)'
+  const serverOrigin = getServerOrigin() || '同源(Vite 代理)'
 
   async function signOut() {
     // Server-side: revoke the session row so the token is dead even if it
@@ -62,7 +63,7 @@ function ProfileTab() {
   const providers = authUser.providers ?? []
   return (
     <div className="space-y-6">
-      <Section title="↳ Identity">
+      <Section title="↳ 身份">
         <div className="bg-cloud rounded-[14px] p-5 flex items-start gap-5"
           style={{ border: '1px solid var(--ink-100)' }}>
           {meParticipant
@@ -86,9 +87,9 @@ function ProfileTab() {
         <div className="bg-cloud rounded-[14px] p-5 flex items-center justify-between gap-4"
           style={{ border: '1px solid var(--ink-100)' }}>
           <div className="min-w-0">
-            <div className="font-display text-[14px] text-ink-800">Signed in to <span className="font-mono text-[12px]">{serverOrigin}</span></div>
+            <div className="font-display text-[14px] text-ink-800">已登录至 <span className="font-mono text-[12px]">{serverOrigin}</span></div>
             <div className="font-display italic text-[12px] text-ink-400 mt-0.5">
-              Signing out clears the local token and revokes this session on the server.
+              退出登录会清除本地令牌,并在服务器上吊销此会话。
             </div>
           </div>
           <button
@@ -96,7 +97,7 @@ function ProfileTab() {
             onClick={signOut}
             className="shrink-0 h-9 px-4 rounded-[8px] bg-ink-100 hover:bg-ink-200 text-ink-800 text-[13px] font-display transition-colors"
           >
-            Sign out
+            退出登录
           </button>
         </div>
       </Section>
@@ -112,13 +113,13 @@ function ProfileTab() {
  *  has a single, advertised entry point that doesn't go through email. */
 function CommunitySection() {
   return (
-    <Section title="↳ Community & feedback">
+    <Section title="↳ 社区与反馈">
       <div className="bg-cloud rounded-[14px] p-5 flex items-center justify-between gap-4"
         style={{ border: '1px solid var(--ink-100)' }}>
         <div className="min-w-0">
           <div className="font-display text-[14px] text-ink-800">加入全能个人企业 Discord</div>
           <div className="font-display italic text-[12px] text-ink-400 mt-0.5">
-            Share feedback, report bugs, and meet other people running agent teams.
+            分享反馈、报告问题,结识其他运行智能体团队的人。
           </div>
         </div>
         <a
@@ -131,7 +132,7 @@ function CommunitySection() {
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M20.317 4.3698a19.7913 19.7913 0 0 0-4.8851-1.5152.0741.0741 0 0 0-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 0 0-.0785-.037 19.7363 19.7363 0 0 0-4.8852 1.515.0699.0699 0 0 0-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 0 0 .0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 0 0 .0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 0 0-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 0 1-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 0 1 .0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 0 1 .0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 0 1-.0066.1276 12.2986 12.2986 0 0 1-1.873.8914.0766.0766 0 0 0-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 0 0 .0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 0 0 .0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 0 0-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z" />
           </svg>
-          Join Discord
+          加入 Discord
         </a>
       </div>
     </Section>
@@ -159,15 +160,15 @@ function AboutSection() {
   if (!version) return null
 
   return (
-    <Section title="↳ About">
+    <Section title="↳ 关于">
       <div className="bg-cloud rounded-[14px] p-5 flex items-center justify-between gap-4"
         style={{ border: '1px solid var(--ink-100)' }}>
         <div className="min-w-0">
           <div className="font-display text-[14px] text-ink-800">全能个人企业 <span className="font-mono text-[12px]">v{version}</span></div>
           <div className="font-display italic text-[12px] text-ink-400 mt-0.5">
             {supported
-              ? 'Auto-update checks daily. You\'ll see a banner when a new version is ready.'
-              : 'Auto-update is not available in this build (open the dialog to see why).'}
+              ? '自动更新每日检查,新版本就绪时会显示横幅提示。'
+              : '此构建不支持自动更新(打开对话框查看原因)。'}
           </div>
         </div>
         <button
@@ -176,7 +177,7 @@ function AboutSection() {
           className="shrink-0 h-9 px-4 rounded-[8px] text-[13px] font-display transition-colors text-white"
           style={{ background: 'var(--skype-btn)' }}
         >
-          Check for updates
+          检查更新
         </button>
       </div>
     </Section>
@@ -194,9 +195,9 @@ function AboutSection() {
 type PeriodKey = 'daily' | 'weekly' | 'monthly'
 
 const PERIOD_META: Array<{ key: PeriodKey; label: string; sub: string }> = [
-  { key: 'daily',   label: 'Daily',   sub: 'rolls over at local midnight' },
-  { key: 'weekly',  label: 'Weekly',  sub: 'rolls over weekly' },
-  { key: 'monthly', label: 'Monthly', sub: 'rolls over monthly' },
+  { key: 'daily',   label: '每日',   sub: '本地午夜重置' },
+  { key: 'weekly',  label: '每周',  sub: '每周重置' },
+  { key: 'monthly', label: '每月', sub: '每月重置' },
 ]
 
 function fmtUsd(n: number): string {
@@ -220,15 +221,15 @@ function resetsHint(period: PeriodKey, windowStart: string | null): string {
               : period === 'weekly' ? 7 * 86_400_000
               : 30 * 86_400_000
   const remaining = start + lenMs - Date.now()
-  if (remaining <= 0) return 'resets soon'
+  if (remaining <= 0) return '即将重置'
   const h = Math.floor(remaining / 3_600_000)
   if (h < 1) {
     const m = Math.max(1, Math.floor(remaining / 60_000))
-    return `resets in ${m}m`
+    return `${m} 分钟后重置`
   }
-  if (h < 48) return `resets in ${h}h`
+  if (h < 48) return `${h} 小时后重置`
   const d = Math.floor(h / 24)
-  return `resets in ${d}d`
+  return `${d} 天后重置`
 }
 
 function QuotaCard({ period, label, sub, window }: {
@@ -259,7 +260,7 @@ function QuotaCard({ period, label, sub, window }: {
         <div className="font-display font-semibold text-[14px] text-ink-900">{label}</div>
         {limit != null
           ? <div className="font-mono text-[11px] font-semibold text-ink-500">{pct.toFixed(0)}%</div>
-          : <div className="font-mono text-[10px] tracking-wider uppercase text-ink-300">unlimited</div>}
+          : <div className="font-mono text-[10px] tracking-wider uppercase text-ink-300">不限</div>}
       </div>
       <div className="font-display tabular-nums text-[22px] tracking-tight text-ink-900" style={{ letterSpacing: '-0.02em' }}>
         {fmtUsd(used)}
@@ -301,13 +302,13 @@ function UsageTab() {
   if (state.kind === 'loading') {
     return (
       <div className="space-y-6">
-        <Section title="↳ Quota">
+        <Section title="↳ 配额">
           <div className="grid grid-cols-3 gap-3">
             {PERIOD_META.map((p) => (
               <div key={p.key} className="bg-cloud rounded-[14px] p-5 h-[140px]"
                 style={{ border: '1px solid var(--ink-100)' }}>
                 <div className="font-display font-semibold text-[14px] text-ink-300">{p.label}</div>
-                <div className="font-display italic text-[12px] text-ink-300 mt-2">loading…</div>
+                <div className="font-display italic text-[12px] text-ink-300 mt-2">加载中…</div>
               </div>
             ))}
           </div>
@@ -319,15 +320,15 @@ function UsageTab() {
   if (state.kind === 'error') {
     return (
       <div className="space-y-6">
-        <Section title="↳ Quota">
+        <Section title="↳ 配额">
           <div className="bg-cloud rounded-[14px] p-6 text-center"
             style={{ border: '1px solid var(--ink-100)' }}>
-            <div className="font-display text-[14px] text-ink-700 mb-1">Couldn't fetch your quota</div>
+            <div className="font-display text-[14px] text-ink-700 mb-1">无法获取你的配额</div>
             <div className="font-display italic text-[12px] text-coral-deep mb-3">{state.message}</div>
             <button onClick={load}
               className="px-4 py-1.5 rounded-[8px] text-[12px] font-semibold text-white"
               style={{ background: 'var(--skype-btn)' }}>
-              Try again
+              重试
             </button>
           </div>
         </Section>
@@ -343,9 +344,9 @@ function UsageTab() {
         <Section title="↳ Quota">
           <div className="bg-cloud rounded-[14px] p-6"
             style={{ border: '1px dashed var(--ink-100)' }}>
-            <div className="font-display text-[14px] text-ink-700">No quota gateway on this deployment</div>
+            <div className="font-display text-[14px] text-ink-700">此部署未配置配额网关</div>
             <div className="font-display italic text-[12px] text-ink-500 mt-1 max-w-xl">
-              This server isn't running a sub2api gateway, so per-period quotas aren't tracked. Usage is governed by the host's own API key allowance.
+              此服务器未运行 sub2api 网关,因此不统计各周期配额。用量由主机的 API 密钥额度决定。
             </div>
           </div>
         </Section>
@@ -356,21 +357,21 @@ function UsageTab() {
   if (!snapshot) {
     return (
       <div className="space-y-6">
-        <Section title="↳ Quota">
+        <Section title="↳ 配额">
           <div className="bg-cloud rounded-[14px] p-6"
             style={{ border: '1px dashed var(--ink-100)' }}>
             <div className="font-display text-[14px] text-ink-700">
-              {error ? 'Quota gateway is unreachable' : 'No active subscription'}
+              {error ? '配额网关不可达' : '无有效订阅'}
             </div>
             <div className="font-display italic text-[12px] text-ink-500 mt-1 max-w-xl">
               {error
                 ? '服务器暂时无法连接配额网关,请稍后再试。'
-                : 'Your account hasn\'t been provisioned on the quota gateway yet. This usually clears up on its own — try again in a minute.'}
+                : '你的账号尚未在配额网关上开通。通常会自行恢复——请稍后再试。'}
             </div>
             <button onClick={load}
               className="mt-3 px-4 py-1.5 rounded-[8px] text-[12px] font-semibold text-skype-deep bg-cloud hover:bg-sky2-50 transition"
               style={{ border: '1px dashed var(--sky2-300)' }}>
-              Refresh
+              刷新
             </button>
           </div>
         </Section>
@@ -380,10 +381,10 @@ function UsageTab() {
 
   return (
     <div className="space-y-6">
-      <Section title="↳ Quota">
+      <Section title="↳ 配额">
         <div className="text-[13px] text-ink-500 leading-[1.55] mb-4 max-w-2xl font-display italic">
-          What your agents have spent on this account, across the rolling windows the gateway enforces. Numbers are in USD.
-          {snapshot.groupName ? <> Plan: <span className="not-italic font-semibold text-skype-deep">{snapshot.groupName}</span>.</> : null}
+          你的智能体在此账号上的花费,按网关执行的滚动窗口统计,金额以美元计。
+          {snapshot.groupName ? <> 套餐:<span className="not-italic font-semibold text-skype-deep">{snapshot.groupName}</span>。</> : null}
         </div>
         <div className="grid grid-cols-3 gap-3">
           {PERIOD_META.map((p) => (
@@ -400,9 +401,9 @@ function UsageTab() {
           <button onClick={load}
             className="px-4 py-1.5 rounded-[8px] text-[12px] font-semibold text-skype-deep bg-cloud hover:bg-sky2-50 transition"
             style={{ border: '1px solid var(--ink-100)' }}>
-            Refresh
+            刷新
           </button>
-          {error && <span className="text-[11.5px] text-coral-deep font-display italic">last refresh had a hiccup: {error}</span>}
+          {error && <span className="text-[11.5px] text-coral-deep font-display italic">上次刷新遇到问题:{error}</span>}
         </div>
       </Section>
     </div>
@@ -417,9 +418,9 @@ function TrustTab() {
 
   return (
     <div className="space-y-6">
-      <Section title="↳ Per-agent autonomy">
+      <Section title="↳ 各智能体自主度">
         <div className="text-[13px] text-ink-500 leading-[1.55] mb-4 max-w-2xl font-display italic">
-          Each agent has a threshold for acting on their own — pulling groups, kicking off tools, whispering peers. Adjust per agent if their judgment doesn't match yours.
+          每个智能体都有自主行动的阈值——拉取群组、启动工具、私语同伴。若其判断与你不一致,可逐个调整。
         </div>
         <div className="space-y-2">
           {agents.map((a) => {
@@ -436,7 +437,7 @@ function TrustTab() {
                 </div>
                 <div className="min-w-0">
                   <div className="text-[11px] text-ink-500 mb-1.5 flex justify-between">
-                    <span>autonomy threshold</span>
+                    <span>自主阈值</span>
                     <span className="font-mono text-[11px] font-semibold text-ink-700">{trust.toFixed(2)}</span>
                   </div>
                   <input type="range" min={0} max={1} step={0.01} value={trust}
@@ -449,7 +450,7 @@ function TrustTab() {
         </div>
       </Section>
 
-      <Section title="↳ Pulled-group track records">
+      <Section title="↳ 拉取群组记录">
         <div className="grid grid-cols-3 gap-3">
           {agents.slice(0, 3).map((a) => {
             const ar = autonomy[a.id]
@@ -461,9 +462,9 @@ function TrustTab() {
                   <div className="font-bold text-[13px] text-ink-900">{a.name}</div>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5 text-center">
-                  <Stat n={ar?.pulled ?? 0} l="pulled" tone="good" />
-                  <Stat n={ar?.led ?? 0} l="led" tone="good" />
-                  <Stat n={ar?.dissolved ?? 0} l="noise" tone="warn" />
+                  <Stat n={ar?.pulled ?? 0} l="已拉取" tone="good" />
+                  <Stat n={ar?.led ?? 0} l="已主持" tone="good" />
+                  <Stat n={ar?.dissolved ?? 0} l="干扰" tone="warn" />
                 </div>
               </div>
             )
@@ -521,16 +522,16 @@ function ProjectsTab() {
 
   return (
     <div className="space-y-6">
-      <Section title="↳ Projects">
+      <Section title="↳ 项目">
         <div className="text-[13px] text-ink-500 leading-[1.55] mb-4 max-w-2xl font-display italic">
-          Projects bundle related groups under a name + a tint. Attach a group to a project so the team and the agents both see what scope the conversation belongs to.
+          项目将相关群组归拢在一个名称与色调之下。把群组挂到项目上,团队与智能体都能看到会话所属的范围。
         </div>
 
         <div className="space-y-2">
           {visible.length === 0 && !creating && (
             <div className="bg-cloud rounded-[12px] p-6 text-center text-[13px] text-ink-500 italic font-display"
               style={{ border: '1px dashed var(--ink-100)' }}>
-              No projects yet. Click <b className="not-italic text-skype-deep">+ New project</b> to start one.
+              还没有项目。点击 <b className="not-italic text-skype-deep">+ 新建项目</b> 开始创建。
             </div>
           )}
           {visible.map((p) => (
@@ -540,17 +541,17 @@ function ProjectsTab() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <div className="font-semibold text-[14px] text-ink-900 truncate">{p.name}</div>
-                  {p.status === 'archived' && <span className="text-[10px] text-ink-300 uppercase tracking-wider">archived</span>}
+                  {p.status === 'archived' && <span className="text-[10px] text-ink-300 uppercase tracking-wider">已归档</span>}
                 </div>
                 <div className="font-display italic text-[12px] text-ink-500 truncate">
-                  {p.description || '(no description)'}  ·  {p.conversationCount} conversation{p.conversationCount === 1 ? '' : 's'}
+                  {p.description || '(暂无描述)'}  ·  {p.conversationCount} 个会话
                 </div>
               </div>
               <button
                 onClick={() => archive(p.id, p.status !== 'archived')}
                 className="px-3 py-1.5 rounded-[8px] text-[11.5px] font-semibold text-ink-700 bg-paper hover:bg-sky2-50 transition"
                 style={{ border: '1px solid var(--ink-100)' }}
-              >{p.status === 'archived' ? 'Restore' : 'Archive'}</button>
+              >{p.status === 'archived' ? '恢复' : '归档'}</button>
             </div>
           ))}
         </div>
@@ -563,7 +564,7 @@ function ProjectsTab() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Project name"
+              placeholder="项目名称"
               className="w-full px-3 py-2 text-[13px] rounded outline-none"
               style={{ border: '1px solid var(--ink-100)', background: 'var(--paper)' }}
             />
@@ -571,7 +572,7 @@ function ProjectsTab() {
               type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Short description (optional)"
+              placeholder="简短描述(可选)"
               className="w-full px-3 py-2 text-[12.5px] rounded outline-none"
               style={{ border: '1px solid var(--ink-100)', background: 'var(--paper)' }}
             />
@@ -582,11 +583,11 @@ function ProjectsTab() {
                 disabled={!name.trim() || busy}
                 className="px-4 py-1.5 rounded-[8px] text-[12px] font-semibold text-white disabled:opacity-50"
                 style={{ background: 'var(--skype-btn)' }}
-              >{busy ? '…' : 'Create project'}</button>
+              >{busy ? '…' : '创建项目'}</button>
               <button
                 onClick={() => { setCreating(false); setName(''); setDescription(''); setErr(null) }}
                 className="px-3 py-1.5 rounded-[8px] text-[12px] text-ink-500 hover:bg-cloud"
-              >Cancel</button>
+              >取消</button>
             </div>
           </div>
         ) : (
@@ -595,13 +596,13 @@ function ProjectsTab() {
               onClick={() => setCreating(true)}
               className="px-4 py-2 rounded-[10px] text-[12.5px] font-semibold text-skype-deep bg-cloud hover:bg-sky2-50 transition"
               style={{ border: '1px dashed var(--sky2-300)' }}
-            >+ New project</button>
+            >+ 新建项目</button>
             {archivedCount > 0 && (
               <button
                 onClick={() => setShowArchived((v) => !v)}
                 className="text-[11.5px] text-ink-500 hover:text-skype-deep transition italic font-display"
               >
-                {showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}
+                {showArchived ? '隐藏已归档' : `显示已归档(${archivedCount})`}
               </button>
             )}
           </div>
@@ -651,15 +652,15 @@ function PreferencesTab() {
       ))}
       <SkypeSoundSection />
       {devtoolsCanEnable && (
-        <Section title="↳ Developer">
+        <Section title="↳ 开发者">
           <Checkbox
             checked={devtoolsEnabled}
             disabled={devtoolsLocal}
             onCheckedChange={(next) => { void setDevMode(next) }}
-            label="Developer mode"
+            label="开发者模式"
             description={devtoolsLocal
-              ? 'Always on while running the local development build'
-              : 'Show Observe and unlock backend-gated developer tools on this device'}
+              ? '运行本地开发构建时始终开启'
+              : '在此设备上显示「观测」并解锁后端管控的开发者工具'}
           />
         </Section>
       )}
@@ -675,14 +676,14 @@ function SkypeSoundSection() {
   const setMuted = useSoundStore((s) => s.setMuted)
   const on = !muted
   return (
-    <Section title="↳ Skype emoticons">
+    <Section title="↳ Skype 表情">
       <div className="bg-cloud rounded-[14px]"
         style={{ border: '1px solid var(--ink-100)' }}>
         <div className="flex items-center gap-4 p-4 cursor-pointer" onClick={() => setMuted(on)}>
           <div className="flex-1 min-w-0">
-            <div className="font-semibold text-[13px] text-ink-900">Play classic Skype sounds</div>
+            <div className="font-semibold text-[13px] text-ink-900">播放经典 Skype 音效</div>
             <div className="font-display italic font-normal text-[11.5px] text-ink-500 mt-0.5">
-              this device only · plays once when a Skype emoticon enters view; click an emoticon to replay
+              仅本设备 · Skype 表情进入视野时播放一次;点击表情可重播
             </div>
           </div>
           <span className={cn('w-9 h-5 rounded-full relative shrink-0 transition-colors', on ? 'bg-skype' : 'bg-ink-200')}>
@@ -698,6 +699,7 @@ function SkypeSoundSection() {
 const ENGINE_LABEL: Record<string, string> = { managed: '全能个人企业', claude: 'Claude Code', codex: 'Codex' }
 const KIND_ICON: Record<string, string> = { cloud: '☁', local: '💻', vps: '🖥' }
 const STATUS_COLOR: Record<string, string> = { online: 'var(--avail)', busy: 'var(--working)', offline: 'var(--ink-300)' }
+const STATUS_LABEL: Record<string, string> = { online: '在线', busy: '忙碌', offline: '离线' }
 
 function ComputersTab() {
   const byId = useComputers((s) => s.byId)
@@ -761,7 +763,7 @@ function ComputersTab() {
   }
 
   async function remove(id: string, label: string) {
-    if (!confirm(`Remove "${label}"? Its agents will go offline until you re-pair.`)) return
+    if (!confirm(`移除“${label}”?其智能体将离线,直到你重新配对。`)) return
     try {
       await api.deleteComputer(id)
       await useComputers.getState().refresh()
@@ -770,16 +772,14 @@ function ComputersTab() {
 
   return (
     <div className="space-y-6">
-      <Section title="↳ Where your agents run">
+      <Section title="↳ 智能体运行之处">
         <p className="text-[13px] text-ink-500 mb-4 max-w-[640px]">
-          Every agent runs on a <strong>Computer</strong>. <em>全能个人企业云</em> is built in and
-          always on. Pair your own machine or a VPS to run agents on your local
-          <span className="font-mono text-[12px]"> Claude Code</span> or
-          <span className="font-mono text-[12px]"> Codex</span> — each agent gets its own isolated
-          workspace, memory and skills there.
+          每个智能体都运行在一台计算机上。<em>全能个人企业云</em>内置且始终在线。配对你自己的机器或 VPS,即可在本地
+          <span className="font-mono text-[12px]"> Claude Code</span> 或
+          <span className="font-mono text-[12px]"> Codex</span> 上运行智能体——每个智能体在那里都有自己独立的工作区、记忆与技能。
         </p>
 
-        {!loaded && <div className="text-[13px] text-ink-400">Loading…</div>}
+        {!loaded && <div className="text-[13px] text-ink-400">加载中…</div>}
 
         <div className="grid gap-3">
           {list.map((c) => {
@@ -798,19 +798,19 @@ function ComputersTab() {
                       <span className="font-display font-medium text-[16px] text-ink-900">{c.name}</span>
                       <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-500">
                         <span className="w-2 h-2 rounded-full" style={{ background: STATUS_COLOR[c.status] ?? 'var(--ink-300)' }} />
-                        {c.status}
+                        {STATUS_LABEL[c.status] ?? c.status}
                       </span>
                       {c.daemonOutdated && (
                         <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full"
                           style={{ background: 'rgba(244,183,64,0.18)', color: 'var(--gold-deep)' }}
-                          title={c.latestDaemonVersion ? `Update to v${c.latestDaemonVersion}` : 'Update available'}>
-                          ↑ update{c.daemonVersion ? ` · v${c.daemonVersion}` : ''}
+                          title={c.latestDaemonVersion ? `更新至 v${c.latestDaemonVersion}` : '有可用更新'}>
+                          ↑ 更新{c.daemonVersion ? ` · v${c.daemonVersion}` : ''}
                         </span>
                       )}
                     </div>
                     <div className="text-[12px] text-ink-500 mt-0.5">
                       {c.availableEngines.map((e) => ENGINE_LABEL[e] ?? e).join(', ') || '—'}
-                      {' · '}{n} agent{n === 1 ? '' : 's'}
+                      {' · '}{n} 个智能体
                       {repairable && c.daemonVersion && (
                         <>{' · '}<span className="font-mono text-[11px] text-ink-400">v{c.daemonVersion}</span></>
                       )}
@@ -818,10 +818,10 @@ function ComputersTab() {
                   </div>
                   {repairable && (
                     <>
-                      <span className="text-[12px] font-semibold text-skype-deep">{expanded ? 'Hide' : 'Reconnect'}</span>
+                      <span className="text-[12px] font-semibold text-skype-deep">{expanded ? '隐藏' : '重连'}</span>
                       <button onClick={(e) => { e.stopPropagation(); void remove(c.id, c.name) }}
                         className="text-[12px] font-semibold text-coral-deep hover:underline px-2 py-1">
-                        Remove
+                        移除
                       </button>
                     </>
                   )}
@@ -829,17 +829,17 @@ function ComputersTab() {
                 {expanded && (
                   <div className="px-4 pb-4 pt-3 border-t border-ink-100">
                     <div className="text-[12px] text-ink-500 mb-2 italic font-display">
-                      Run this on “{c.name}” to reconnect it — its agents stay attached. This token stays valid.
+                      在「{c.name}」上运行此命令即可重连——其智能体保持挂接,令牌持续有效。
                     </div>
                     {!repairCode ? (
-                      <div className="text-[12px] text-ink-400">Generating…</div>
+                      <div className="text-[12px] text-ink-400">生成中…</div>
                     ) : (
                       <>
                         <pre className="bg-ink-900 text-cloud rounded-[10px] p-3 text-[12px] overflow-x-auto whitespace-pre-wrap break-all font-mono select-all">{repairCmd}</pre>
                         <button onClick={(e) => { e.stopPropagation(); void navigator.clipboard?.writeText(repairCmd); setRepairCopied(true) }}
                           className="mt-2 inline-flex items-center justify-center min-w-[120px] text-[12px] font-semibold px-3 py-1.5 rounded-[9px] text-white transition-colors duration-200"
                           style={{ background: repairCopied ? 'var(--avail)' : 'var(--skype)' }}>
-                          {repairCopied ? '✓ Copied!' : 'Copy command'}
+                          {repairCopied ? '✓ 已复制' : '复制命令'}
                         </button>
                       </>
                     )}
@@ -853,13 +853,13 @@ function ComputersTab() {
         {code ? (
           <div className="mt-4 bg-sky-50 rounded-[14px] p-4" style={{ border: '1px solid var(--sky-100)' }}>
             <div className="text-[13px] font-semibold text-ink-900 mb-1">
-              Run this on the machine you want to host agents:
+              在你想承载智能体的那台机器上运行:
             </div>
             <div className="text-[11.5px] text-ink-500 mb-2.5 italic font-display">
-              Needs <span className="font-mono not-italic">claude</span> or <span className="font-mono not-italic">codex</span> installed. The computer names itself after that machine and appears here once paired. This token stays valid.
+              需要已安装 <span className="font-mono not-italic">claude</span> 或 <span className="font-mono not-italic">codex</span>。计算机将以此机器命名,配对成功后显示在此处。此令牌持续有效。
             </div>
             <div className="flex items-center gap-2.5 mb-2.5">
-              <span className="text-[12px] text-ink-500">Engine</span>
+              <span className="text-[12px] text-ink-500">引擎</span>
               <div className="inline-flex rounded-[9px] p-0.5" style={{ background: 'var(--ink-100)' }}>
                 {([['claude', 'Claude Code'], ['codex', 'Codex']] as const).map(([id, label]) => (
                   <button key={id} type="button" onClick={() => setEngine(id)}
@@ -871,18 +871,18 @@ function ComputersTab() {
                   </button>
                 ))}
               </div>
-              <span className="text-[11px] text-ink-400">just the default — this computer can still run agents on either engine</span>
+              <span className="text-[11px] text-ink-400">仅是默认值——这台计算机仍可在两种引擎上运行智能体</span>
             </div>
             {isWindows ? (
               <div className="mb-2.5 text-[12px] text-ink-600">
-                Keep this terminal open while the agents run.
-                <span className="text-ink-400"> — background service install isn’t supported on Windows yet.</span>
+                智能体运行期间请保持此终端开启。
+                <span className="text-ink-400">—— Windows 暂不支持安装后台服务。</span>
               </div>
             ) : (
               <label className="flex items-start gap-2 mb-2.5 cursor-pointer select-none">
                 <input type="checkbox" checked={asService} onChange={(e) => setAsService(e.target.checked)} className="mt-[3px]" />
                 <span className="text-[12px] text-ink-600">
-                  Keep it running in the background <span className="text-ink-400">— auto-start on boot, auto-restart on crash, auto-update. Otherwise this terminal has to stay open.</span>
+                  让它在后台保持运行 <span className="text-ink-400">——开机自启、崩溃自动重启、自动更新。否则必须保持此终端开启。</span>
                 </span>
               </label>
             )}
@@ -898,12 +898,12 @@ function ComputersTab() {
                       style={{ animation: 'cp-pop 0.32s cubic-bezier(.36,1.6,.4,1)' }}>
                       <polyline points="20 6 9 17 4 12" />
                     </svg>
-                    <span style={{ animation: 'cp-fade 0.2s ease' }}>Copied!</span>
+                    <span style={{ animation: 'cp-fade 0.2s ease' }}>已复制</span>
                   </>
-                ) : 'Copy command'}
+                ) : '复制命令'}
               </button>
               <button onClick={() => setCode(null)}
-                className="text-[12px] font-semibold px-3 py-1.5 rounded-[9px] border border-ink-100 text-ink-600">Done</button>
+                className="text-[12px] font-semibold px-3 py-1.5 rounded-[9px] border border-ink-100 text-ink-600">完成</button>
             </div>
             <style>{`
               @keyframes cp-pop { 0% { transform: scale(0.2); opacity: 0 } 55% { transform: scale(1.3) } 100% { transform: scale(1); opacity: 1 } }
@@ -915,7 +915,7 @@ function ComputersTab() {
             {err && <div className="mt-4 text-[12px] text-coral-deep bg-coral-soft rounded-[8px] p-2">{err}</div>}
             <button onClick={addComputer} disabled={busy}
               className="mt-4 px-4 py-2 rounded-[10px] bg-skype-btn text-white text-[13px] font-semibold disabled:opacity-50">
-              {busy ? 'Generating…' : '+ Add a computer'}
+              {busy ? '生成中…' : '+ 添加计算机'}
             </button>
           </>
         )}
@@ -963,7 +963,7 @@ function DaemonUpgradeBanner({ onJump }: { onJump: () => void }) {
           style={{ background: 'rgba(244,183,64,0.22)', color: 'var(--gold-deep)' }}>↑</div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="font-display font-semibold text-[15px] text-ink-900">Update available</span>
+            <span className="font-display font-semibold text-[15px] text-ink-900">有可用更新</span>
             {latest && (
               <span className="inline-flex items-center gap-1.5 text-[11px] font-mono">
                 {one?.daemonVersion && (
@@ -976,17 +976,17 @@ function DaemonUpgradeBanner({ onJump }: { onJump: () => void }) {
           </div>
           <div className="text-[12.5px] text-ink-600 mt-1 leading-relaxed">
             {one ? (
-              <><strong className="text-ink-900 font-medium">{one.name}</strong> is running an outdated agent daemon.</>
+              <><strong className="text-ink-900 font-medium">{one.name}</strong> 正在运行过期的智能体守护进程。</>
             ) : (
-              <><strong className="text-ink-900 font-medium">{outdated.length} computers</strong> are running an outdated agent daemon: {outdated.map((c) => c.name).join(', ')}.</>
+              <><strong className="text-ink-900 font-medium">{outdated.length} 台计算机</strong>正在运行过期的智能体守护进程:{outdated.map((c) => c.name).join('、')}。</>
             )}
             {allManual ? (
-              <>{' '}{one ? 'It runs' : 'They run'} as a foreground command — press <kbd className="font-mono text-[11px]">Ctrl-C</kbd> in {one ? 'its' : 'each'} terminal, then re-run to update. Tip: <code className="font-mono text-[11px]">--install-service</code> makes updates automatic.</>
+              <>{' '}{one ? '它' : '它们'}以前台命令运行——在{one ? '其' : '各'}终端中按 <kbd className="font-mono text-[11px]">Ctrl-C</kbd>,然后重新运行以更新。提示:<code className="font-mono text-[11px]">--install-service</code> 可让更新自动进行。</>
             ) : (
               <>
-                {' '}Restart {one ? 'it' : 'them'} to pick up the latest fixes — agents stay attached.
+                {' '}重启{one ? '它' : '它们'}以获取最新修复——智能体保持挂接。
                 {manual.length > 0 && (
-                  <>{' '}({manual.map((c) => c.name).join(', ')} {manual.length === 1 ? 'runs' : 'run'} as a foreground command — Ctrl-C and re-run there instead.)</>
+                  <>{' '}(其中 {manual.map((c) => c.name).join('、')} 以前台命令运行——请在那边 Ctrl-C 并重新运行。)</>
                 )}
               </>
             )}
@@ -996,11 +996,11 @@ function DaemonUpgradeBanner({ onJump }: { onJump: () => void }) {
             <button onClick={copy}
               className="shrink-0 inline-flex items-center justify-center min-w-[82px] text-[12px] font-semibold px-3 rounded-[10px] text-white transition-colors duration-200"
               style={{ background: copied ? 'var(--avail)' : 'var(--gold-deep)' }}>
-              {copied ? '✓ Copied' : 'Copy'}
+              {copied ? '✓ 已复制' : '复制'}
             </button>
           </div>
           <button onClick={onJump} className="mt-2 text-[11.5px] font-semibold text-gold-deep hover:underline" style={{ color: 'var(--gold-deep)' }}>
-            Manage computers →
+            管理计算机 →
           </button>
         </div>
       </div>
@@ -1019,10 +1019,10 @@ export function MeView() {
       <div className="max-w-[1100px] mx-auto">
         <div className="mb-6">
           <h1 className="font-display font-medium text-[36px] tracking-tight text-ink-900 mb-1" style={{ letterSpacing: '-0.025em' }}>
-            You <em className="italic text-coral-deep" style={{ fontStyle: 'italic', fontWeight: 400 }}>at the center</em>
+            以<em>你</em>为中心
           </h1>
           <div className="font-display italic font-normal text-[15px] text-ink-500">
-            How your agents see you, what they remember, and how much rope they get.
+            你的智能体如何看待你、记得什么,以及拥有多大的自主空间。
           </div>
         </div>
 
@@ -1038,9 +1038,9 @@ export function MeView() {
                 i === 0 ? 'pl-0 pr-5' : 'px-5',
                 tab === t ? 'border-skype text-skype-deep' : 'border-transparent text-ink-500 hover:text-ink-700',
               )}>
-              {t}
+              {TAB_LABEL[t]}
               {t === 'Computers' && hasOutdated && (
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--gold-deep)' }} title="A daemon needs updating" />
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--gold-deep)' }} title="有守护进程需要更新" />
               )}
             </button>
           ))}

@@ -60,7 +60,7 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(funct
   if (items.length === 0) {
     return (
       <div className="rounded-lg bg-paper-100 border border-ink-200 shadow-lg px-3 py-2 text-xs text-ink-400">
-        no match
+        无匹配
       </div>
     )
   }

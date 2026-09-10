@@ -7,9 +7,13 @@ import { cn } from '@/lib/utils'
 import { posthog } from '@/lib/observability'
 
 const STATUS_LABEL: Record<ShippingFeatureStatus, string> = {
-  draft: 'Draft', contract: 'Contract', building: 'Building', verifying: 'Verifying',
-  ready: 'Ready', releasing: 'Releasing', watching: 'Watching', learned: 'Learned',
-  paused: 'Paused', archived: 'Archived',
+  draft: '草稿', contract: '契约', building: '构建中', verifying: '验证中',
+  ready: '就绪', releasing: '发布中', watching: '观察中', learned: '已沉淀',
+  paused: '已暂停', archived: '已归档',
+}
+const ACTION_LABEL: Record<string, string> = {
+  approve: '批准', start: '开始', succeed: '成功', fail: '失败',
+  readback_pass: '回报通过', readback_fail: '回报未通过', rollback: '回滚',
 }
 
 const NEXT_STATUS: Partial<Record<ShippingFeatureStatus, ShippingFeatureStatus>> = {
@@ -69,8 +73,8 @@ export function ShippingWorkspace({ compact = false }: { compact?: boolean }) {
 
   useEffect(() => { void load() }, [load])
 
-  if (loading && !overview) return <Centered title="Loading the shipping loop…" />
-  if (!overview) return <Centered title="Shipping workspace unavailable" detail={error ?? undefined} retry={() => void load(true)} />
+  if (loading && !overview) return <Centered title="正在加载交付流程…" />
+  if (!overview) return <Centered title="交付工作区不可用" detail={error ?? undefined} retry={() => void load(true)} />
 
   const showList = !compact || !selectedId
   const showDetail = !compact || Boolean(selectedId)
@@ -81,17 +85,17 @@ export function ShippingWorkspace({ compact = false }: { compact?: boolean }) {
           <div className="sticky top-0 z-10 border-b border-ink-100 bg-cloud/95 px-4 py-4 backdrop-blur">
             <div className="flex items-center justify-between">
               <div>
-                <h1 className="text-[18px] font-semibold text-ink-900">Ship</h1>
-                <p className="mt-0.5 text-[11px] text-ink-400">Evidence, release, readback, learning.</p>
+                <h1 className="text-[18px] font-semibold text-ink-900">交付</h1>
+                <p className="mt-0.5 text-[11px] text-ink-400">证据、发布、回报、沉淀。</p>
               </div>
-              <button onClick={() => setCreating(true)} className="grid h-9 w-9 place-items-center rounded-xl bg-skype text-white shadow-soft" aria-label="New feature" title="New shipping feature"><IPlus className="h-4 w-4" /></button>
+              <button onClick={() => setCreating(true)} className="grid h-9 w-9 place-items-center rounded-xl bg-skype text-white shadow-soft" aria-label="新建功能" title="新建交付功能"><IPlus className="h-4 w-4" /></button>
             </div>
           </div>
           {creating && <CreateFeature onClose={() => setCreating(false)} />}
           {overview.dueReadbacks.length > 0 && (
             <div className="mx-3 mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5">
-              <div className="text-[11px] font-bold text-amber-800">{overview.dueReadbacks.length} production readback{overview.dueReadbacks.length === 1 ? '' : 's'} due</div>
-              <div className="mt-1 text-[10px] text-amber-700">A release is not learned until production evidence comes back.</div>
+              <div className="text-[11px] font-bold text-amber-800">{overview.dueReadbacks.length} 条生产回报待处理</div>
+              <div className="mt-1 text-[10px] text-amber-700">生产证据回来之前，发布都不算沉淀完成。</div>
             </div>
           )}
           <div className="p-2">
@@ -104,20 +108,20 @@ export function ShippingWorkspace({ compact = false }: { compact?: boolean }) {
                     <Pill tone={feature.failedSquares ? 'bad' : feature.status === 'learned' ? 'good' : 'blue'}>{STATUS_LABEL[feature.status]}</Pill>
                   </div>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-100"><div className="h-full rounded-full bg-skype transition-all" style={{ width: `${progress}%` }} /></div>
-                  <div className="mt-1.5 flex justify-between text-[10px] text-ink-400"><span>{feature.passedSquares}/{feature.requiredSquares} required squares</span><span>{feature.riskLevel} risk</span></div>
+                  <div className="mt-1.5 flex justify-between text-[10px] text-ink-400"><span>{feature.passedSquares}/{feature.requiredSquares} 个必需格子</span><span>{feature.riskLevel} 风险</span></div>
                 </button>
               )
             })}
             {overview.features.length === 0 && (
-              <div className="px-6 py-16 text-center"><IShip className="mx-auto h-9 w-9 text-ink-300" /><div className="mt-3 text-[13px] font-semibold text-ink-700">No shipping contracts yet</div><p className="mt-1 text-[11px] leading-relaxed text-ink-400">Start with the problem, desired outcome, and builders. Cumora will seed the non-negotiable evidence squares.</p></div>
+              <div className="px-6 py-16 text-center"><IShip className="mx-auto h-9 w-9 text-ink-300" /><div className="mt-3 text-[13px] font-semibold text-ink-700">还没有交付契约</div><p className="mt-1 text-[11px] leading-relaxed text-ink-400">先写清问题、期望结果与构建者，Cumora 会预置不可妥协的证据格子。</p></div>
             )}
           </div>
         </aside>
       )}
       {showDetail && (
         <main className={cn('h-full min-w-0 overflow-y-auto', compact && 'absolute inset-0 bg-[#F7FAFC]')}>
-          {compact && <button onClick={() => void select(null)} className="sticky top-0 z-20 flex h-11 w-full items-center gap-1 border-b border-ink-100 bg-cloud/95 px-3 text-[12px] font-semibold text-skype-deep backdrop-blur"><IBack className="h-4 w-4" /> All features</button>}
-          {loadingFeatureId === selectedId && !detail ? <Centered title="Opening shipping contract…" /> : detail ? <FeatureDetail feature={detail} /> : <Centered title="Select a feature to open its shipping contract" />}
+          {compact && <button onClick={() => void select(null)} className="sticky top-0 z-20 flex h-11 w-full items-center gap-1 border-b border-ink-100 bg-cloud/95 px-3 text-[12px] font-semibold text-skype-deep backdrop-blur"><IBack className="h-4 w-4" /> 全部功能</button>}
+          {loadingFeatureId === selectedId && !detail ? <Centered title="正在打开交付契约…" /> : detail ? <FeatureDetail feature={detail} /> : <Centered title="选择一个功能以打开其交付契约" />}
         </main>
       )}
     </div>
@@ -125,7 +129,7 @@ export function ShippingWorkspace({ compact = false }: { compact?: boolean }) {
 }
 
 function Centered({ title, detail, retry }: { title: string; detail?: string; retry?: () => void }) {
-  return <div className="grid h-full place-items-center p-8 text-center"><div><IShip className="mx-auto h-10 w-10 text-ink-300" /><div className="mt-3 text-[13px] font-semibold text-ink-700">{title}</div>{detail && <p className="mt-2 max-w-md text-[11px] text-coral-deep">{detail}</p>}{retry && <Button onClick={retry} className="mt-3">Retry</Button>}</div></div>
+  return <div className="grid h-full place-items-center p-8 text-center"><div><IShip className="mx-auto h-10 w-10 text-ink-300" /><div className="mt-3 text-[13px] font-semibold text-ink-700">{title}</div>{detail && <p className="mt-2 max-w-md text-[11px] text-coral-deep">{detail}</p>}{retry && <Button onClick={retry} className="mt-3">重试</Button>}</div></div>
 }
 
 function CreateFeature({ onClose }: { onClose: () => void }) {
@@ -144,16 +148,16 @@ function CreateFeature({ onClose }: { onClose: () => void }) {
     } catch { /* the store keeps the form open and renders the API error */ }
   }
   return <form onSubmit={(e) => void submit(e)} className="m-3 rounded-2xl border border-sky2-200 bg-sky2-50/60 p-3 shadow-soft">
-    <div className="text-[12px] font-bold text-ink-800">New shipping contract</div>
-    <input className={cn(fieldClass(), 'mt-2')} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Feature title" autoFocus />
-    <textarea className={cn(fieldClass(), 'mt-2 min-h-16')} value={form.problem} onChange={(e) => setForm({ ...form, problem: e.target.value })} placeholder="What problem are we solving?" />
-    <textarea className={cn(fieldClass(), 'mt-2 min-h-16')} value={form.desiredOutcome} onChange={(e) => setForm({ ...form, desiredOutcome: e.target.value })} placeholder="What observable outcome should change?" />
-    <textarea className={cn(fieldClass(), 'mt-2 min-h-16')} value={form.contractSummary} onChange={(e) => setForm({ ...form, contractSummary: e.target.value })} placeholder="Scope, constraints, non-goals" />
-    <div className="mt-2 text-[10px] font-bold uppercase tracking-wide text-ink-400">Builders</div>
+    <div className="text-[12px] font-bold text-ink-800">新建交付契约</div>
+    <input className={cn(fieldClass(), 'mt-2')} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="功能标题" autoFocus />
+    <textarea className={cn(fieldClass(), 'mt-2 min-h-16')} value={form.problem} onChange={(e) => setForm({ ...form, problem: e.target.value })} placeholder="我们要解决什么问题？" />
+    <textarea className={cn(fieldClass(), 'mt-2 min-h-16')} value={form.desiredOutcome} onChange={(e) => setForm({ ...form, desiredOutcome: e.target.value })} placeholder="期望改变哪个可观察的结果？" />
+    <textarea className={cn(fieldClass(), 'mt-2 min-h-16')} value={form.contractSummary} onChange={(e) => setForm({ ...form, contractSummary: e.target.value })} placeholder="范围、约束、非目标" />
+    <div className="mt-2 text-[10px] font-bold uppercase tracking-wide text-ink-400">构建者</div>
     <div className="mt-1 max-h-28 overflow-auto rounded-xl border border-ink-100 bg-white p-2">
       {participants.map((p) => <label key={p.id} className="flex items-center gap-2 py-1 text-[11px] text-ink-700"><input type="checkbox" checked={form.builderIds.includes(p.id)} onChange={(e) => setForm({ ...form, builderIds: e.target.checked ? [...form.builderIds, p.id] : form.builderIds.filter((id) => id !== p.id) })} /> {p.name} <span className="text-ink-400">@{p.id}</span></label>)}
     </div>
-    <div className="mt-3 flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button type="submit" tone="primary" disabled={saving || !form.title.trim()}>Create contract</Button></div>
+    <div className="mt-3 flex justify-end gap-2"><Button onClick={onClose}>取消</Button><Button type="submit" tone="primary" disabled={saving || !form.title.trim()}>创建契约</Button></div>
   </form>
 }
 
@@ -167,8 +171,8 @@ function FeatureDetail({ feature }: { feature: ShippingFeatureDetail }) {
   return <div className="mx-auto max-w-[1100px] px-4 py-5 md:px-7 md:py-7">
     <header className="rounded-2xl border border-ink-100 bg-white p-5 shadow-soft">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Pill tone="blue">{STATUS_LABEL[feature.status]}</Pill><Pill tone={feature.riskLevel === 'critical' || feature.riskLevel === 'high' ? 'warn' : 'neutral'}>{feature.riskLevel} risk</Pill></div><h1 className="mt-2 text-[22px] font-semibold tracking-tight text-ink-900">{feature.title}</h1><p className="mt-1 text-[11px] text-ink-400">{passed}/{required.length} required evidence squares passed · updated {new Date(feature.updatedAt).toLocaleString()}</p></div>
-        {next && feature.status !== 'ready' && feature.status !== 'releasing' && <Button tone="primary" disabled={saving} onClick={() => runAction(transition(next), () => event('shipping_feature_transitioned', { from: feature.status, to: next }))}>Move to {STATUS_LABEL[next]}</Button>}
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Pill tone="blue">{STATUS_LABEL[feature.status]}</Pill><Pill tone={feature.riskLevel === 'critical' || feature.riskLevel === 'high' ? 'warn' : 'neutral'}>{feature.riskLevel} 风险</Pill></div><h1 className="mt-2 text-[22px] font-semibold tracking-tight text-ink-900">{feature.title}</h1><p className="mt-1 text-[11px] text-ink-400">{passed}/{required.length} 个必需证据格子已通过 · 更新于 {new Date(feature.updatedAt).toLocaleString()}</p></div>
+        {next && feature.status !== 'ready' && feature.status !== 'releasing' && <Button tone="primary" disabled={saving} onClick={() => runAction(transition(next), () => event('shipping_feature_transitioned', { from: feature.status, to: next }))}>转入{STATUS_LABEL[next]}</Button>}
       </div>
       {error && <div role="alert" className="mt-3 rounded-xl border border-coral/20 bg-coral-soft/20 px-3 py-2 text-[11px] text-coral-deep">{error}</div>}
     </header>
@@ -191,10 +195,10 @@ function ContractSection({ feature }: { feature: ShippingFeatureDetail }) {
   const participants = useMemo(() => Object.values(byId).filter((p) => !p.departedAt), [byId])
   const [form, setForm] = useState({ title: feature.title, problem: feature.problem, desiredOutcome: feature.desiredOutcome, contractSummary: feature.contractSummary, builderIds: feature.builderIds, priority: feature.priority, riskLevel: feature.riskLevel, releaseTarget: feature.releaseTarget ?? '' })
   useEffect(() => setForm({ title: feature.title, problem: feature.problem, desiredOutcome: feature.desiredOutcome, contractSummary: feature.contractSummary, builderIds: feature.builderIds, priority: feature.priority, riskLevel: feature.riskLevel, releaseTarget: feature.releaseTarget ?? '' }), [feature])
-  return <Section eyebrow="01 · Define" title="Feature contract" action={<Button tone="primary" disabled={saving} onClick={() => runAction(update(form), () => event('shipping_contract_saved'))}>Save contract</Button>}>
-    <div className="grid gap-3 md:grid-cols-2"><label className="text-[11px] font-semibold text-ink-600">Title<input className={cn(fieldClass(), 'mt-1')} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label><label className="text-[11px] font-semibold text-ink-600">Release target<input className={cn(fieldClass(), 'mt-1')} value={form.releaseTarget} onChange={(e) => setForm({ ...form, releaseTarget: e.target.value })} placeholder="e.g. 2026-W31 / v0.2" /></label></div>
-    <div className="mt-3 grid gap-3 md:grid-cols-3">{([['Problem', 'problem'], ['Desired outcome', 'desiredOutcome'], ['Scope & constraints', 'contractSummary']] as const).map(([label, key]) => <label key={key} className="text-[11px] font-semibold text-ink-600">{label}<textarea className={cn(fieldClass(), 'mt-1 min-h-28 resize-y')} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></label>)}</div>
-    <div className="mt-3 grid gap-3 md:grid-cols-2"><div><div className="text-[11px] font-semibold text-ink-600">Priority & risk</div><div className="mt-1 flex gap-2"><select className={fieldClass()} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as typeof form.priority })}>{['critical','high','medium','low'].map((v) => <option key={v}>{v}</option>)}</select><select className={fieldClass()} value={form.riskLevel} onChange={(e) => setForm({ ...form, riskLevel: e.target.value as typeof form.riskLevel })}>{['critical','high','medium','low'].map((v) => <option key={v}>{v}</option>)}</select></div></div><div><div className="text-[11px] font-semibold text-ink-600">Builders (cannot verify their own squares)</div><div className="mt-1 max-h-24 overflow-auto rounded-xl border border-ink-100 p-2">{participants.map((p) => <label key={p.id} className="mr-3 inline-flex items-center gap-1.5 py-1 text-[11px]"><input type="checkbox" checked={form.builderIds.includes(p.id)} onChange={(e) => setForm({ ...form, builderIds: e.target.checked ? [...form.builderIds, p.id] : form.builderIds.filter((id) => id !== p.id) })} />{p.name}</label>)}</div></div></div>
+  return <Section eyebrow="01 · 定义" title="功能契约" action={<Button tone="primary" disabled={saving} onClick={() => runAction(update(form), () => event('shipping_contract_saved'))}>保存契约</Button>}>
+    <div className="grid gap-3 md:grid-cols-2"><label className="text-[11px] font-semibold text-ink-600">标题<input className={cn(fieldClass(), 'mt-1')} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label><label className="text-[11px] font-semibold text-ink-600">发布目标<input className={cn(fieldClass(), 'mt-1')} value={form.releaseTarget} onChange={(e) => setForm({ ...form, releaseTarget: e.target.value })} placeholder="例如 2026-W31 / v0.2" /></label></div>
+    <div className="mt-3 grid gap-3 md:grid-cols-3">{([['问题', 'problem'], ['期望结果', 'desiredOutcome'], ['范围与约束', 'contractSummary']] as const).map(([label, key]) => <label key={key} className="text-[11px] font-semibold text-ink-600">{label}<textarea className={cn(fieldClass(), 'mt-1 min-h-28 resize-y')} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} /></label>)}</div>
+    <div className="mt-3 grid gap-3 md:grid-cols-2"><div><div className="text-[11px] font-semibold text-ink-600">优先级与风险</div><div className="mt-1 flex gap-2"><select className={fieldClass()} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as typeof form.priority })}>{['critical','high','medium','low'].map((v) => <option key={v}>{v}</option>)}</select><select className={fieldClass()} value={form.riskLevel} onChange={(e) => setForm({ ...form, riskLevel: e.target.value as typeof form.riskLevel })}>{['critical','high','medium','low'].map((v) => <option key={v}>{v}</option>)}</select></div></div><div><div className="text-[11px] font-semibold text-ink-600">构建者（不能核对自己的格子）</div><div className="mt-1 max-h-24 overflow-auto rounded-xl border border-ink-100 p-2">{participants.map((p) => <label key={p.id} className="mr-3 inline-flex items-center gap-1.5 py-1 text-[11px]"><input type="checkbox" checked={form.builderIds.includes(p.id)} onChange={(e) => setForm({ ...form, builderIds: e.target.checked ? [...form.builderIds, p.id] : form.builderIds.filter((id) => id !== p.id) })} />{p.name}</label>)}</div></div></div>
   </Section>
 }
 
@@ -202,9 +206,9 @@ function InvariantsSection({ feature }: { feature: ShippingFeatureDetail }) {
   const mutate = useShipping((s) => s.mutateSelected)
   const [title, setTitle] = useState('')
   const [kind, setKind] = useState('behavior')
-  return <Section eyebrow="02 · Constrain" title="Invariants" action={<div className="text-[10px] text-ink-400">What must remain true</div>}>
+  return <Section eyebrow="02 · 约束" title="硬性指标" action={<div className="text-[10px] text-ink-400">必须始终成立的事项</div>}>
     <div className="grid gap-2 md:grid-cols-2">{feature.invariants.map((i) => <div key={i.id} className="rounded-xl border border-ink-100 bg-[#FAFCFD] p-3"><div className="flex items-center justify-between gap-2"><div className="text-[12px] font-semibold text-ink-800">{i.title}</div><Pill tone={i.required ? 'warn' : 'neutral'}>{i.kind}</Pill></div>{i.description && <p className="mt-1 text-[11px] leading-relaxed text-ink-500">{i.description}</p>}</div>)}</div>
-    <form className="mt-3 flex flex-col gap-2 md:flex-row" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; runAction(mutate((id) => api.createShippingInvariant(id, { title, kind })), () => { setTitle(''); event('shipping_invariant_created', { kind }) }) }}><input className={cn(fieldClass(), 'flex-1')} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add an invariant: e.g. retries never duplicate a charge" /><select className={cn(fieldClass(), 'md:w-40')} value={kind} onChange={(e) => setKind(e.target.value)}>{['behavior','architecture','data','security','performance','ux','operability'].map((v) => <option key={v}>{v}</option>)}</select><Button type="submit" disabled={!title.trim()}><IPlus className="mr-1 inline h-3 w-3" /> Add</Button></form>
+    <form className="mt-3 flex flex-col gap-2 md:flex-row" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; runAction(mutate((id) => api.createShippingInvariant(id, { title, kind })), () => { setTitle(''); event('shipping_invariant_created', { kind }) }) }}><input className={cn(fieldClass(), 'flex-1')} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="添加硬性指标，例如：重试绝不重复扣款" /><select className={cn(fieldClass(), 'md:w-40')} value={kind} onChange={(e) => setKind(e.target.value)}>{['behavior','architecture','data','security','performance','ux','operability'].map((v) => <option key={v}>{v}</option>)}</select><Button type="submit" disabled={!title.trim()}><IPlus className="mr-1 inline h-3 w-3" /> 添加</Button></form>
   </Section>
 }
 
@@ -212,9 +216,9 @@ function VerificationsSection({ feature }: { feature: ShippingFeatureDetail }) {
   const mutate = useShipping((s) => s.mutateSelected)
   const [title, setTitle] = useState('')
   const [method, setMethod] = useState('property')
-  return <Section eyebrow="03 · Verify" title="Independent evidence squares" action={<div className="text-[10px] text-ink-400">Builder ≠ verifier · evidence required</div>}>
+  return <Section eyebrow="03 · 验证" title="独立的证据格子" action={<div className="text-[10px] text-ink-400">构建者 ≠ 核验者 · 必须提供证据</div>}>
     <div className="space-y-2">{feature.verifications.map((square) => <VerificationCard key={square.id} feature={feature} square={square} />)}</div>
-    <form className="mt-3 flex flex-col gap-2 md:flex-row" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; runAction(mutate((id) => api.createShippingVerification(id, { title, method })), () => { setTitle(''); event('shipping_square_created', { method }) }) }}><input className={cn(fieldClass(), 'flex-1')} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a verification square" /><select className={cn(fieldClass(), 'md:w-48')} value={method} onChange={(e) => setMethod(e.target.value)}>{['user_path','property','trace','data_reconciliation','design_qa','security','performance','release_note'].map((v) => <option key={v}>{v.replaceAll('_', ' ')}</option>)}</select><Button type="submit" disabled={!title.trim()}>Add square</Button></form>
+    <form className="mt-3 flex flex-col gap-2 md:flex-row" onSubmit={(e) => { e.preventDefault(); if (!title.trim()) return; runAction(mutate((id) => api.createShippingVerification(id, { title, method })), () => { setTitle(''); event('shipping_square_created', { method }) }) }}><input className={cn(fieldClass(), 'flex-1')} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="添加一个验证格子" /><select className={cn(fieldClass(), 'md:w-48')} value={method} onChange={(e) => setMethod(e.target.value)}>{['user_path','property','trace','data_reconciliation','design_qa','security','performance','release_note'].map((v) => <option key={v}>{v.replaceAll('_', ' ')}</option>)}</select><Button type="submit" disabled={!title.trim()}>添加格子</Button></form>
   </Section>
 }
 
@@ -233,7 +237,7 @@ function VerificationCard({ feature, square }: { feature: ShippingFeatureDetail;
     ...(notes.trim() ? { notes: notes.trim() } : {}),
   }))
   const tone = square.status === 'passed' ? 'good' : square.status === 'failed' ? 'bad' : square.status === 'running' ? 'blue' : square.status === 'waived' ? 'warn' : 'neutral'
-  return <details className="group rounded-xl border border-ink-100 bg-[#FAFCFD]" open={square.status === 'failed'}><summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-3"><span className={cn('grid h-6 w-6 place-items-center rounded-full border text-[11px] font-bold', square.status === 'passed' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : square.status === 'failed' ? 'border-coral/30 bg-coral-soft text-coral-deep' : 'border-ink-200 bg-white text-ink-400')}>{square.status === 'passed' ? '✓' : square.status === 'failed' ? '!' : '·'}</span><div className="min-w-0 flex-1"><div className="truncate text-[12px] font-semibold text-ink-800">{square.title}</div><div className="mt-0.5 text-[10px] text-ink-400">{square.method.replaceAll('_', ' ')} · {square.required ? 'required' : 'optional'} · {square.ownerId ? `owner @${square.ownerId}` : 'unowned'}</div></div><Pill tone={tone}>{square.status}</Pill></summary><div className="border-t border-ink-100 px-3 py-3"><div className="grid gap-2 md:grid-cols-[220px_1fr]"><label className="text-[10px] font-bold uppercase tracking-wide text-ink-400">Independent owner<select className={cn(fieldClass(), 'mt-1')} value={ownerId} onChange={(e) => setOwnerId(e.target.value)}><option value="">Unassigned</option>{participants.map((p) => <option value={p.id} key={p.id}>{p.name} (@{p.id})</option>)}</select></label><label className="text-[10px] font-bold uppercase tracking-wide text-ink-400">Evidence / link / observation<input className={cn(fieldClass(), 'mt-1')} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="What did you inspect and what did it prove?" /></label></div><label className="mt-2 block text-[10px] font-bold uppercase tracking-wide text-ink-400">Notes<input className={cn(fieldClass(), 'mt-1')} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Required when waiving" /></label><div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => runAction(patch())}>Save owner</Button><Button tone="primary" onClick={() => runAction(patch('running'))}>Start</Button><Button tone="success" disabled={!evidence.trim()} onClick={() => runAction(patch('passed'), () => event('shipping_square_completed', { method: square.method, result: 'passed' }))}>Pass with evidence</Button><Button tone="danger" disabled={!evidence.trim()} onClick={() => runAction(patch('failed'), () => event('shipping_square_completed', { method: square.method, result: 'failed' }))}>Fail with evidence</Button><Button disabled={!notes.trim()} onClick={() => runAction(patch('waived'))}>Waive</Button></div>{square.evidence.length > 0 && <pre className="mt-3 max-h-28 overflow-auto rounded-lg bg-ink-900 p-2 text-[10px] text-white/80">{JSON.stringify(square.evidence, null, 2)}</pre>}</div></details>
+  return <details className="group rounded-xl border border-ink-100 bg-[#FAFCFD]" open={square.status === 'failed'}><summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-3"><span className={cn('grid h-6 w-6 place-items-center rounded-full border text-[11px] font-bold', square.status === 'passed' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : square.status === 'failed' ? 'border-coral/30 bg-coral-soft text-coral-deep' : 'border-ink-200 bg-white text-ink-400')}>{square.status === 'passed' ? '✓' : square.status === 'failed' ? '!' : '·'}</span><div className="min-w-0 flex-1"><div className="truncate text-[12px] font-semibold text-ink-800">{square.title}</div><div className="mt-0.5 text-[10px] text-ink-400">{square.method.replaceAll('_', ' ')} · {square.required ? '必需' : '可选'} · {square.ownerId ? `负责人 @${square.ownerId}` : '未指定负责人'}</div></div><Pill tone={tone}>{square.status}</Pill></summary><div className="border-t border-ink-100 px-3 py-3"><div className="grid gap-2 md:grid-cols-[220px_1fr]"><label className="text-[10px] font-bold uppercase tracking-wide text-ink-400">独立负责人<select className={cn(fieldClass(), 'mt-1')} value={ownerId} onChange={(e) => setOwnerId(e.target.value)}><option value="">未分配</option>{participants.map((p) => <option value={p.id} key={p.id}>{p.name} (@{p.id})</option>)}</select></label><label className="text-[10px] font-bold uppercase tracking-wide text-ink-400">证据 / 链接 / 观察<input className={cn(fieldClass(), 'mt-1')} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder="你核查了什么、证明了什么？" /></label></div><label className="mt-2 block text-[10px] font-bold uppercase tracking-wide text-ink-400">备注<input className={cn(fieldClass(), 'mt-1')} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="豁免时必填" /></label><div className="mt-3 flex flex-wrap gap-2"><Button onClick={() => runAction(patch())}>保存负责人</Button><Button tone="primary" onClick={() => runAction(patch('running'))}>开始</Button><Button tone="success" disabled={!evidence.trim()} onClick={() => runAction(patch('passed'), () => event('shipping_square_completed', { method: square.method, result: 'passed' }))}>带证据通过</Button><Button tone="danger" disabled={!evidence.trim()} onClick={() => runAction(patch('failed'), () => event('shipping_square_completed', { method: square.method, result: 'failed' }))}>带证据判为失败</Button><Button disabled={!notes.trim()} onClick={() => runAction(patch('waived'))}>豁免</Button></div>{square.evidence.length > 0 && <pre className="mt-3 max-h-28 overflow-auto rounded-lg bg-ink-900 p-2 text-[10px] text-white/80">{JSON.stringify(square.evidence, null, 2)}</pre>}</div></details>
 }
 
 function ReleaseSection({ feature }: { feature: ShippingFeatureDetail }) {
@@ -245,9 +249,9 @@ function ReleaseSection({ feature }: { feature: ShippingFeatureDetail }) {
     event('shipping_release_planned', { environment: form.environment })
     setShow(false)
   }
-  return <Section eyebrow="04 · Release" title="Ignition, smoke, and production readback" action={<Button onClick={() => setShow((v) => !v)}>{show ? 'Close planner' : 'Plan release'}</Button>}>
-    {show && <div className="mb-4 rounded-xl border border-sky2-200 bg-sky2-50/50 p-3"><div className="grid gap-2 md:grid-cols-3"><select className={fieldClass()} value={form.environment} onChange={(e) => setForm({ ...form, environment: e.target.value })}>{['staging','canary','production'].map((v) => <option key={v}>{v}</option>)}</select><input className={fieldClass()} value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} placeholder="Version" /><input className={fieldClass()} value={form.commitSha} onChange={(e) => setForm({ ...form, commitSha: e.target.value })} placeholder="Commit SHA" /></div><textarea className={cn(fieldClass(), 'mt-2 min-h-20')} value={form.releaseNotes} onChange={(e) => setForm({ ...form, releaseNotes: e.target.value })} placeholder="Release notes: user-visible change and known gaps" /><textarea className={cn(fieldClass(), 'mt-2 min-h-20')} value={form.rollbackPlan} onChange={(e) => setForm({ ...form, rollbackPlan: e.target.value })} placeholder="Rollback plan: exact trigger and command/path" /><input className={cn(fieldClass(), 'mt-2')} value={form.baseline} onChange={(e) => setForm({ ...form, baseline: e.target.value })} placeholder="Production baseline metric (required for production approval)" /><div className="mt-2 flex justify-end"><Button tone="primary" onClick={() => runAction(create())}>Create release gate</Button></div></div>}
-    <div className="space-y-2">{feature.releases.map((release) => <ReleaseCard key={release.id} featureId={feature.id} release={release} />)}{feature.releases.length === 0 && <p className="text-[11px] text-ink-400">No releases yet. Prove staging before production; production approval also requires release notes, rollback plan, and baseline.</p>}</div>
+  return <Section eyebrow="04 · 发布" title="点火、冒烟与生产回报" action={<Button onClick={() => setShow((v) => !v)}>{show ? '收起规划器' : '规划发布'}</Button>}>
+    {show && <div className="mb-4 rounded-xl border border-sky2-200 bg-sky2-50/50 p-3"><div className="grid gap-2 md:grid-cols-3"><select className={fieldClass()} value={form.environment} onChange={(e) => setForm({ ...form, environment: e.target.value })}>{['staging','canary','production'].map((v) => <option key={v}>{v}</option>)}</select><input className={fieldClass()} value={form.version} onChange={(e) => setForm({ ...form, version: e.target.value })} placeholder="版本" /><input className={fieldClass()} value={form.commitSha} onChange={(e) => setForm({ ...form, commitSha: e.target.value })} placeholder="提交 SHA" /></div><textarea className={cn(fieldClass(), 'mt-2 min-h-20')} value={form.releaseNotes} onChange={(e) => setForm({ ...form, releaseNotes: e.target.value })} placeholder="发布说明：用户可见的变化与已知缺口" /><textarea className={cn(fieldClass(), 'mt-2 min-h-20')} value={form.rollbackPlan} onChange={(e) => setForm({ ...form, rollbackPlan: e.target.value })} placeholder="回滚方案：确切的触发条件与命令/路径" /><input className={cn(fieldClass(), 'mt-2')} value={form.baseline} onChange={(e) => setForm({ ...form, baseline: e.target.value })} placeholder="生产基线指标（生产审批必填）" /><div className="mt-2 flex justify-end"><Button tone="primary" onClick={() => runAction(create())}>创建发布门禁</Button></div></div>}
+    <div className="space-y-2">{feature.releases.map((release) => <ReleaseCard key={release.id} featureId={feature.id} release={release} />)}{feature.releases.length === 0 && <p className="text-[11px] text-ink-400">还没有发布。先在预发环境跑通，再上生产；生产审批还需要发布说明、回滚方案与基线。</p>}</div>
   </Section>
 }
 
@@ -261,7 +265,7 @@ function ReleaseCard({ featureId, release }: { featureId: string; release: Shipp
     setEvidence('')
   }
   const actions = release.status === 'planned' ? ['approve'] : release.status === 'approved' ? ['start'] : release.status === 'running' ? ['succeed','fail'] : release.status === 'succeeded' && release.environment === 'production' && ['pending','overdue'].includes(release.readbackStatus) ? ['readback_pass','readback_fail','rollback'] : release.status === 'succeeded' ? ['rollback'] : []
-  return <details className="rounded-xl border border-ink-100 bg-[#FAFCFD]"><summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-3"><Pill tone={release.status === 'succeeded' ? 'good' : release.status === 'failed' || release.status === 'rolled_back' ? 'bad' : release.status === 'running' ? 'blue' : 'warn'}>{release.environment}</Pill><div className="min-w-0 flex-1"><div className="text-[12px] font-semibold text-ink-800">{release.version || release.commitSha || 'Unversioned release'}</div><div className="mt-0.5 text-[10px] text-ink-400">{release.status} · readback {release.readbackStatus}{release.readbackDueAt ? ` · due ${new Date(release.readbackDueAt).toLocaleString()}` : ''}</div></div></summary><div className="border-t border-ink-100 p-3"><div className="grid gap-2 text-[11px] text-ink-600 md:grid-cols-2"><div><b>Release notes</b><p className="mt-1 whitespace-pre-wrap">{release.releaseNotes || '—'}</p></div><div><b>Rollback plan</b><p className="mt-1 whitespace-pre-wrap">{release.rollbackPlan || '—'}</p></div></div>{actions.length > 0 && <><input className={cn(fieldClass(), 'mt-3')} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder={actions.includes('approve') || actions.includes('start') ? 'Optional note' : 'Smoke/readback evidence or rollback reason'} /><div className="mt-2 flex flex-wrap gap-2">{actions.map((name) => <Button key={name} tone={name.includes('fail') || name === 'rollback' ? 'danger' : name.includes('pass') || name === 'succeed' ? 'success' : 'primary'} disabled={['succeed','fail','readback_pass','readback_fail','rollback'].includes(name) && !evidence.trim()} onClick={() => runAction(action(name))}>{name.replaceAll('_', ' ')}</Button>)}</div></>}</div></details>
+  return <details className="rounded-xl border border-ink-100 bg-[#FAFCFD]"><summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-3"><Pill tone={release.status === 'succeeded' ? 'good' : release.status === 'failed' || release.status === 'rolled_back' ? 'bad' : release.status === 'running' ? 'blue' : 'warn'}>{release.environment}</Pill><div className="min-w-0 flex-1"><div className="text-[12px] font-semibold text-ink-800">{release.version || release.commitSha || '未定版本的发布'}</div><div className="mt-0.5 text-[10px] text-ink-400">{release.status} · 回报 {release.readbackStatus}{release.readbackDueAt ? ` · 截止 ${new Date(release.readbackDueAt).toLocaleString()}` : ''}</div></div></summary><div className="border-t border-ink-100 p-3"><div className="grid gap-2 text-[11px] text-ink-600 md:grid-cols-2"><div><b>发布说明</b><p className="mt-1 whitespace-pre-wrap">{release.releaseNotes || '—'}</p></div><div><b>回滚方案</b><p className="mt-1 whitespace-pre-wrap">{release.rollbackPlan || '—'}</p></div></div>{actions.length > 0 && <><input className={cn(fieldClass(), 'mt-3')} value={evidence} onChange={(e) => setEvidence(e.target.value)} placeholder={actions.includes('approve') || actions.includes('start') ? '可选备注' : '冒烟/回报证据或回滚原因'} /><div className="mt-2 flex flex-wrap gap-2">{actions.map((name) => <Button key={name} tone={name.includes('fail') || name === 'rollback' ? 'danger' : name.includes('pass') || name === 'succeed' ? 'success' : 'primary'} disabled={['succeed','fail','readback_pass','readback_fail','rollback'].includes(name) && !evidence.trim()} onClick={() => runAction(action(name))}>{ACTION_LABEL[name] ?? name.replaceAll('_', ' ')}</Button>)}</div></>}</div></details>
 }
 
 function LearningSection({ feature }: { feature: ShippingFeatureDetail }) {
@@ -276,33 +280,33 @@ function LearningSection({ feature }: { feature: ShippingFeatureDetail }) {
     await api.createShippingFriction({ featureId, title: friction, description: friction, frequency: 'once' })
     return api.getShippingFeature(featureId)
   })
-  return <Section eyebrow="05 · Learn" title="Friction and regression memory">
+  return <Section eyebrow="05 · 沉淀" title="摩擦与回归记忆">
     <div className="grid gap-4 md:grid-cols-2">
       <div>
-        <div className="text-[11px] font-bold text-ink-700">Friction inbox</div>
+        <div className="text-[11px] font-bold text-ink-700">摩擦收件箱</div>
         <div className="mt-2 space-y-2">
           {feature.frictions.map((item) => <div key={item.id} className="rounded-xl border border-ink-100 p-3">
             <div className="flex justify-between gap-2"><span className="text-[11px] font-semibold text-ink-800">{item.title}</span><Pill tone={item.severity === 'critical' || item.severity === 'high' ? 'bad' : 'warn'}>{item.occurrenceCount}× {item.status}</Pill></div>
             <p className="mt-1 text-[10px] text-ink-500">{item.description}</p>
-            {!['resolved','dismissed'].includes(item.status) && <Button className="mt-2" onClick={() => runAction(resolveFriction(item.id))}>Resolve</Button>}
+            {!['resolved','dismissed'].includes(item.status) && <Button className="mt-2" onClick={() => runAction(resolveFriction(item.id))}>解决</Button>}
           </div>)}
         </div>
         <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!friction.trim()) return; runAction(captureFriction(), () => { setFriction(''); event('shipping_friction_reported') }) }}>
-          <input className={fieldClass()} value={friction} onChange={(e) => setFriction(e.target.value)} placeholder="Where did the work feel harder than it should?" />
-          <Button type="submit">Capture</Button>
+          <input className={fieldClass()} value={friction} onChange={(e) => setFriction(e.target.value)} placeholder="哪里比预想的更费劲？" />
+          <Button type="submit">记录</Button>
         </form>
       </div>
       <div>
-        <div className="text-[11px] font-bold text-ink-700">Regression assets</div>
+        <div className="text-[11px] font-bold text-ink-700">回归资产</div>
         <div className="mt-2 space-y-2">
           {feature.regressions.map((item) => <div key={item.id} className="rounded-xl border border-ink-100 p-3">
             <div className="flex justify-between gap-2"><span className="text-[11px] font-semibold text-ink-800">{item.title}</span><Pill tone={item.status === 'passing' ? 'good' : item.status === 'failing' ? 'bad' : 'blue'}>{item.kind} · {item.status}</Pill></div>
             {item.command && <code className="mt-2 block overflow-auto rounded-lg bg-ink-900 px-2 py-1.5 text-[10px] text-white/80">{item.command}</code>}
           </div>)}
         </div>
-        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!regression.trim()) return; runAction(mutate((id) => api.createShippingRegression(id, { title: regression, kind: 'manual_replay', expected: 'Previously verified behavior remains true' })), () => { setRegression(''); event('shipping_regression_created') }) }}>
-          <input className={fieldClass()} value={regression} onChange={(e) => setRegression(e.target.value)} placeholder="Turn a lesson into a replayable check" />
-          <Button type="submit">Harden</Button>
+        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!regression.trim()) return; runAction(mutate((id) => api.createShippingRegression(id, { title: regression, kind: 'manual_replay', expected: '此前已验证的行为仍然成立' })), () => { setRegression(''); event('shipping_regression_created') }) }}>
+          <input className={fieldClass()} value={regression} onChange={(e) => setRegression(e.target.value)} placeholder="把教训变成可重放的检查" />
+          <Button type="submit">加固</Button>
         </form>
       </div>
     </div>

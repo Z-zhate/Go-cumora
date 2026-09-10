@@ -43,25 +43,25 @@ export function UsersPage({ stats }: { stats: AdminStats | null }) {
     try {
       const updated = await adminApi.patchUser(u.id, { tier: next })
       setItems((rows) => rows.map((r) => (r.id === u.id ? updated : r)))
-    } catch (e) { alert(`tier update failed: ${e instanceof Error ? e.message : e}`) }
+    } catch (e) { alert(`更新等级失败：${e instanceof Error ? e.message : e}`) }
   }
 
   const onAdminToggle = async (u: AdminUser) => {
     if (u.id === meId && u.isAdmin) {
-      alert("You can't remove your own admin bit.")
+      alert('不能移除自己的管理员身份。')
       return
     }
     try {
       const updated = await adminApi.patchUser(u.id, { isAdmin: !u.isAdmin })
       setItems((rows) => rows.map((r) => (r.id === u.id ? updated : r)))
-    } catch (e) { alert(`admin toggle failed: ${e instanceof Error ? e.message : e}`) }
+    } catch (e) { alert(`切换管理员失败：${e instanceof Error ? e.message : e}`) }
   }
 
   /** Suspend / unsuspend. The server enforces "can't suspend self" too —
    *  this client-side guard just spares the operator the round-trip + alert. */
   const onSuspendToggle = async (u: AdminUser): Promise<AdminUser | null> => {
     if (u.id === meId && !u.suspended) {
-      alert("You can't suspend yourself.")
+      alert('不能停用自己。')
       return null
     }
     try {
@@ -75,7 +75,7 @@ export function UsersPage({ stats }: { stats: AdminStats | null }) {
       // prompt aborts the action entirely. Empty string OK (means
       // "no reason given").
       const reason = window.prompt(
-        `Suspend ${u.name} (${u.email})?\n\nOptional reason — shown to the user on the lockout screen:`,
+        `停用 ${u.name}（${u.email}）？\n\n可选原因——将显示给被停用的用户：`,
         '',
       )
       if (reason === null) return null
@@ -84,7 +84,7 @@ export function UsersPage({ stats }: { stats: AdminStats | null }) {
       setItems((rows) => rows.map((r) => (r.id === u.id ? updated : r)))
       return updated
     } catch (e) {
-      alert(`suspension toggle failed: ${e instanceof Error ? e.message : e}`)
+      alert(`停用/恢复失败：${e instanceof Error ? e.message : e}`)
       return null
     }
   }
@@ -93,26 +93,26 @@ export function UsersPage({ stats }: { stats: AdminStats | null }) {
     <div className="admin-page">
       <header className="admin-page-head">
         <div>
-          <h1 className="admin-h1">Users</h1>
+          <h1 className="admin-h1">用户</h1>
           <div className="admin-sub">
             {stats
-              ? <>{stats.users.total} total · {stats.users.admins} admin · {stats.users.tiers.free} free · {stats.users.tiers.pro} pro · {stats.users.tiers.max} max</>
+              ? <>{stats.users.total} 人 · {stats.users.admins} 名管理员 · free {stats.users.tiers.free} · pro {stats.users.tiers.pro} · max {stats.users.tiers.max}</>
               : <>&nbsp;</>}
           </div>
         </div>
         <div className="admin-filters">
           <input
-            type="search" placeholder="email or name" className="admin-input"
+            type="search" placeholder="邮箱或姓名" className="admin-input"
             value={q} onChange={(e) => setQ(e.target.value)}
           />
           <select className="admin-select" value={tier} onChange={(e) => setTier(e.target.value as Tier | '')}>
-            <option value="">All tiers</option>
-            <option value="free">Free</option>
+            <option value="">全部等级</option>
+            <option value="free">免费</option>
             <option value="pro">Pro</option>
             <option value="max">Max</option>
           </select>
           <button type="button" className="btn-ghost" onClick={() => setShowCreate((v) => !v)}>
-            {showCreate ? 'Cancel' : '+ Create user'}
+            {showCreate ? '取消' : '+ 新建用户'}
           </button>
         </div>
       </header>
@@ -125,15 +125,15 @@ export function UsersPage({ stats }: { stats: AdminStats | null }) {
 
       <div className="admin-table">
         <div className="admin-thead">
-          <div>User</div>
-          <div>Tier</div>
-          <div>Admin</div>
-          <div>Companies</div>
-          <div>Joined</div>
-          <div>Last login</div>
+          <div>用户</div>
+          <div>等级</div>
+          <div>管理员</div>
+          <div>公司</div>
+          <div>注册时间</div>
+          <div>最近登录</div>
         </div>
-        {loading && items.length === 0 && <div className="admin-row admin-empty">Loading…</div>}
-        {!loading && items.length === 0 && <div className="admin-row admin-empty">No users match.</div>}
+        {loading && items.length === 0 && <div className="admin-row admin-empty">加载中…</div>}
+        {!loading && items.length === 0 && <div className="admin-row admin-empty">没有符合条件的用户。</div>}
         {items.map((u) => (
           <UserRow
             key={u.id} u={u} expanded={expandedId === u.id}
@@ -168,7 +168,7 @@ function UserRow({ u, expanded, onToggleExpand, onTierChange, onAdminToggle, onS
     setLoadingDetail(true)
     adminApi.getUser(u.id)
       .then(setDetail)
-      .catch((e) => alert(`load failed: ${e instanceof Error ? e.message : e}`))
+      .catch((e) => alert(`加载失败：${e instanceof Error ? e.message : e}`))
       .finally(() => setLoadingDetail(false))
   }, [expanded, detail, u.id])
 
@@ -190,53 +190,53 @@ function UserRow({ u, expanded, onToggleExpand, onTierChange, onAdminToggle, onS
           <div className="admin-cell-user-text">
             <div className="admin-cell-user-name">
               {u.name}
-              {isMe && <span className="admin-pill admin-pill-soft" style={{ marginLeft: 8 }}>you</span>}
-              {u.suspended && <span className="admin-pill admin-pill-warn" style={{ marginLeft: 8 }}>suspended</span>}
+              {isMe && <span className="admin-pill admin-pill-soft" style={{ marginLeft: 8 }}>你</span>}
+              {u.suspended && <span className="admin-pill admin-pill-warn" style={{ marginLeft: 8 }}>已停用</span>}
             </div>
             <div className="admin-cell-user-email">{u.email}</div>
             {u.username && <div className="admin-cell-user-email">@{u.username}</div>}
           </div>
         </div>
-        <div onClick={(e) => e.stopPropagation()} data-label="Tier">
+        <div onClick={(e) => e.stopPropagation()} data-label="等级">
           <select className="admin-select admin-select-sm"
             value={u.tier} onChange={(e) => onTierChange(e.target.value as Tier)}>
-            <option value="free">Free</option>
+            <option value="free">免费</option>
             <option value="pro">Pro</option>
             <option value="max">Max</option>
           </select>
         </div>
-        <div onClick={(e) => e.stopPropagation()} data-label="Admin">
+        <div onClick={(e) => e.stopPropagation()} data-label="管理员">
           <button
             className={`admin-toggle ${u.isAdmin ? 'is-on' : ''}`}
             onClick={onAdminToggle}
             disabled={isMe && u.isAdmin}
-            title={isMe && u.isAdmin ? "Can't remove your own admin" : ''}
+            title={isMe && u.isAdmin ? '不能移除自己的管理员身份' : ''}
           >
-            {u.isAdmin ? 'admin' : '—'}
+            {u.isAdmin ? '管理员' : '—'}
           </button>
         </div>
-        <div data-label="Companies">{u.companyCount}</div>
-        <div className="admin-cell-mono" data-label="Joined">{fmtDate(u.createdAt)}</div>
-        <div className="admin-cell-mono" data-label="Last login">{u.lastLoginAt ? fmtDate(u.lastLoginAt) : '—'}</div>
+        <div data-label="公司">{u.companyCount}</div>
+        <div className="admin-cell-mono" data-label="注册时间">{fmtDate(u.createdAt)}</div>
+        <div className="admin-cell-mono" data-label="最近登录">{u.lastLoginAt ? fmtDate(u.lastLoginAt) : '—'}</div>
       </div>
       {expanded && (
         <div className="admin-row-detail">
-          {loadingDetail && <div className="admin-empty">Loading details…</div>}
+          {loadingDetail && <div className="admin-empty">详情加载中…</div>}
           {detail && (
             <div className="admin-detail-grid">
-              <DetailField label="User ID" value={detail.id} mono />
+              <DetailField label="用户 ID" value={detail.id} mono />
               <DetailField label="sub2api ID" value={detail.sub2apiUserId ? String(detail.sub2apiUserId) : '—'} mono />
-              <DetailField label="Created"   value={fmtDateTime(detail.createdAt)} mono />
-              <DetailField label="Last login" value={detail.lastLoginAt ? fmtDateTime(detail.lastLoginAt) : '—'} mono />
+              <DetailField label="创建时间"   value={fmtDateTime(detail.createdAt)} mono />
+              <DetailField label="最近登录" value={detail.lastLoginAt ? fmtDateTime(detail.lastLoginAt) : '—'} mono />
               {/* Suspension card — only shown when the row IS suspended. We
                   surface the reason, who suspended them, and when, so the
                   operator has all the context before deciding to unsuspend. */}
               {detail.suspended && (
                 <div className="admin-detail-suspended">
-                  <div className="admin-detail-label">Suspended</div>
+                  <div className="admin-detail-label">已停用</div>
                   <div className="admin-detail-suspended-meta">
                     {detail.suspendedAt ? fmtDateTime(detail.suspendedAt) : '—'}
-                    {detail.suspendedBy ? <> · by <span className="admin-cell-mono">{detail.suspendedBy}</span></> : null}
+                    {detail.suspendedBy ? <> · 操作人：<span className="admin-cell-mono">{detail.suspendedBy}</span></> : null}
                   </div>
                   {detail.suspensionReason && (
                     <div className="admin-detail-suspended-reason">{detail.suspensionReason}</div>
@@ -248,28 +248,28 @@ function UserRow({ u, expanded, onToggleExpand, onTierChange, onAdminToggle, onS
                   className={`btn-ghost ${detail.suspended ? '' : 'admin-btn-danger'}`}
                   onClick={handleSuspendClick}
                   disabled={isMe && !detail.suspended}
-                  title={isMe && !detail.suspended ? "You can't suspend yourself" : ''}
+                  title={isMe && !detail.suspended ? '不能停用自己' : ''}
                 >
-                  {detail.suspended ? 'Unsuspend' : 'Suspend account'}
+                  {detail.suspended ? '恢复' : '停用账号'}
                 </button>
               </div>
               <div className="admin-detail-companies">
-                <div className="admin-detail-label">Account</div>
+                <div className="admin-detail-label">账号</div>
                 <AccountActions userId={u.id} detail={detail} onUpdated={(patch) => setDetail({ ...detail, ...patch })} />
               </div>
               <div className="admin-detail-companies">
                 <PodConfigEditor userId={u.id} />
               </div>
               <div className="admin-detail-companies">
-                <div className="admin-detail-label">Companies ({detail.companies.length})</div>
-                {detail.companies.length === 0 && <div className="admin-empty">No companies.</div>}
+                <div className="admin-detail-label">公司（{detail.companies.length}）</div>
+                {detail.companies.length === 0 && <div className="admin-empty">暂无公司。</div>}
                 {detail.companies.map((c) => (
                   <div key={c.id} className="admin-detail-company">
                     <div>
                       <div style={{ fontWeight: 600 }}>{c.name}</div>
                       <div className="admin-cell-user-email">{c.slug} · {c.role}</div>
                     </div>
-                    <div className="admin-cell-mono">{c.agentCount} agents</div>
+                    <div className="admin-cell-mono">{c.agentCount} 个智能体</div>
                   </div>
                 ))}
               </div>
@@ -329,16 +329,16 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
   return (
     <form className="admin-create-form" onSubmit={submit}>
       <div className="admin-create-grid">
-        <input className="admin-input" placeholder="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
-        <input className="admin-input" type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <input className="admin-input" type="password" placeholder="password (min 8)" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
-        <input className="admin-input" placeholder="display name (optional)" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        <input className="admin-input" placeholder="用户名" value={username} onChange={(e) => setUsername(e.target.value)} required />
+        <input className="admin-input" type="email" placeholder="邮箱" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input className="admin-input" type="password" placeholder="密码（至少 8 位）" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
+        <input className="admin-input" placeholder="显示名（可选）" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
         <select className="admin-select" value={tier} onChange={(e) => setTier(e.target.value as Tier)}>
-          <option value="free">Free</option>
+          <option value="free">免费</option>
           <option value="pro">Pro</option>
           <option value="max">Max</option>
         </select>
-        <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Creating…' : 'Create'}</button>
+        <button type="submit" className="btn-primary" disabled={busy}>{busy ? '创建中…' : '创建'}</button>
       </div>
       {err && <div className="admin-banner-err">{err}</div>}
     </form>
@@ -360,7 +360,7 @@ function AccountActions({ userId, detail, onUpdated }: {
     try {
       const updated = await adminApi.patchUser(userId, { username: username.trim() })
       onUpdated(updated)
-      setMsg('Username saved.')
+      setMsg('用户名已保存。')
     } catch (cause) {
       setMsg(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -369,12 +369,14 @@ function AccountActions({ userId, detail, onUpdated }: {
   }
 
   const resetPassword = async () => {
-    const pw = window.prompt(`Reset password for ${detail.email}?\n\nThe user will be signed out everywhere and must use the new password.`)
+    const pw = window.prompt(`为 ${detail.email} 重置密码？
+
+该用户将在所有设备上退出登录，并需使用新密码。`)
     if (pw === null) return
     setBusy(true); setMsg(null)
     try {
       await adminApi.patchUser(userId, { password: pw })
-      setMsg('Password reset — user signed out on all devices.')
+      setMsg('密码已重置——该用户已在所有设备上退出登录。')
     } catch (cause) {
       setMsg(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -386,16 +388,16 @@ function AccountActions({ userId, detail, onUpdated }: {
     <div className="admin-account-actions">
       <input
         className="admin-input"
-        placeholder="username"
+        placeholder="用户名"
         value={username}
         onChange={(e) => setUsername(e.target.value)}
         disabled={busy}
       />
       <button type="button" className="btn-ghost" onClick={saveUsername} disabled={busy || username === (detail.username ?? '')}>
-        Save username
+        保存用户名
       </button>
       <button type="button" className="btn-ghost admin-btn-danger" onClick={resetPassword} disabled={busy}>
-        Reset password
+        重置密码
       </button>
       {msg && <span className="admin-account-msg">{msg}</span>}
     </div>
@@ -429,7 +431,7 @@ function PodConfigEditor({ userId }: { userId: string }) {
           setEnvText(Object.entries(c.env).map(([k, v]) => `${k}=${v}`).join('\n'))
         }
       })
-      .catch((e) => setMsg(`load failed: ${e instanceof Error ? e.message : e}`))
+      .catch((e) => setMsg(`加载失败：${e instanceof Error ? e.message : e}`))
   }, [loaded, userId])
 
   const parseEnv = (text: string): Record<string, string> => {
@@ -454,7 +456,7 @@ function PodConfigEditor({ userId }: { userId: string }) {
         image: image.trim() || null,
         env: parseEnv(envText),
       })
-      setMsg('Pod config saved — applies to this user\u2019s agents on next pod spawn.')
+      setMsg('Pod 配置已保存——将在下次拉起 Pod 时对该用户的智能体生效。')
     } catch (cause) {
       setMsg(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -464,26 +466,26 @@ function PodConfigEditor({ userId }: { userId: string }) {
 
   return (
     <div className="admin-pod-config">
-      <div className="admin-detail-label">k3s Pod service config {cfg ? '' : '(default)'}</div>
+      <div className="admin-detail-label">k3s Pod 服务配置 {cfg ? '' : '（默认）'}</div>
       <div className="admin-pod-grid">
         <select className="admin-select" value={service} onChange={(e) => setService(e.target.value as PodService)}>
           <option value="openai">openai</option>
           <option value="codex">codex</option>
           <option value="claude">claude</option>
         </select>
-        <input className="admin-input" placeholder="model (e.g. minimax-m2.5)" value={model} onChange={(e) => setModel(e.target.value)} />
-        <input className="admin-input" placeholder="fast model" value={fastModel} onChange={(e) => setFastModel(e.target.value)} />
-        <input className="admin-input" placeholder="image override" value={image} onChange={(e) => setImage(e.target.value)} />
+        <input className="admin-input" placeholder="模型（如 minimax-m2.5）" value={model} onChange={(e) => setModel(e.target.value)} />
+        <input className="admin-input" placeholder="快速模型" value={fastModel} onChange={(e) => setFastModel(e.target.value)} />
+        <input className="admin-input" placeholder="镜像覆盖" value={image} onChange={(e) => setImage(e.target.value)} />
       </div>
       <textarea
         className="admin-input admin-pod-env"
-        placeholder={'env overrides, one per line:\nANTHROPIC_BASE_URL=https://api.minimaxi.com/anthropic\nANTHROPIC_MODEL=minimax-m2.5'}
+        placeholder={'环境变量覆盖，每行一条：\nANTHROPIC_BASE_URL=https://api.minimaxi.com/anthropic\nANTHROPIC_MODEL=minimax-m2.5'}
         value={envText}
         onChange={(e) => setEnvText(e.target.value)}
         rows={4}
       />
       <div className="admin-pod-actions">
-        <button type="button" className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save pod config'}</button>
+        <button type="button" className="btn-primary" onClick={save} disabled={busy}>{busy ? '保存中…' : '保存 Pod 配置'}</button>
         {msg && <span className="admin-account-msg">{msg}</span>}
       </div>
     </div>

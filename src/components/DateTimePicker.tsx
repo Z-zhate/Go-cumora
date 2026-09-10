@@ -37,7 +37,7 @@ interface Props {
   className?: string
 }
 
-const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 const MINUTE_STEPS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]
 const POPOVER_GAP = 4
 const POPOVER_VIEWPORT_MARGIN = 12
@@ -220,7 +220,7 @@ export function DateTimePicker({
                 type="button"
                 onClick={() => setCursorMonth(new Date(cursorMonth.getFullYear(), cursorMonth.getMonth() - 1, 1))}
                 className="w-7 h-7 rounded-md grid place-items-center text-ink-500 hover:bg-ink-100 transition"
-                aria-label="Previous month"
+                aria-label="上个月"
               >‹</button>
               <span className="text-[13px] font-semibold text-ink-900 mx-1 min-w-[120px] text-center">
                 {cursorMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
@@ -229,7 +229,7 @@ export function DateTimePicker({
                 type="button"
                 onClick={() => setCursorMonth(new Date(cursorMonth.getFullYear(), cursorMonth.getMonth() + 1, 1))}
                 className="w-7 h-7 rounded-md grid place-items-center text-ink-500 hover:bg-ink-100 transition"
-                aria-label="Next month"
+                aria-label="下个月"
               >›</button>
             </div>
             <div className="flex items-center gap-2">
@@ -246,13 +246,13 @@ export function DateTimePicker({
                   }
                 }}
                 className="text-[11.5px] font-medium text-skype-deep hover:underline px-1"
-              >Today</button>
+              >今天</button>
               {allowClear && value && (
                 <button
                   type="button"
                   onClick={() => { onChange(''); setOpen(false) }}
                   className="text-[11.5px] font-medium text-ink-400 hover:text-coral-deep transition px-1"
-                >Clear</button>
+                >清除</button>
               )}
             </div>
           </div>
@@ -297,13 +297,13 @@ export function DateTimePicker({
             {mode === 'datetime' && (
               <div className="flex gap-1 border-l border-ink-100 pl-3">
                 <Column
-                  label="hr"
+                  label="时"
                   values={Array.from({ length: 24 }, (_, h) => h)}
                   selected={hour}
                   onPick={pickHour}
                 />
                 <Column
-                  label="min"
+                  label="分"
                   values={MINUTE_STEPS}
                   // Highlight the closest 5-min step so picker stays useful
                   // even when the value was set to, say, :17 via the API.

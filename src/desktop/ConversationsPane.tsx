@@ -19,6 +19,7 @@ import type { Conversation, Participant } from '@/types'
 
 const staticFilters = ['All', 'Unread', 'Agents', 'Humans', 'Groups', 'Email', 'Whispers'] as const
 type StaticFilter = (typeof staticFilters)[number]
+const FILTER_LABEL: Record<StaticFilter, string> = { All: '全部', Unread: '未读', Agents: '智能体', Humans: '人类', Groups: '群组', Email: '邮件', Whispers: '私语' }
 /** A filter is either one of the static labels, or a project chip identified
  *  by `project:<id>`. Keeping it as a string union lets the existing chip
  *  loop iterate uniformly. */
@@ -30,12 +31,12 @@ type Filter = StaticFilter | `project:${string}`
  *  against the user's current wall-clock — not whatever it was when the
  *  app first booted. */
 const MUTE_DURATIONS: Array<{ label: string; compute: () => Date }> = [
-  { label: 'For 15 minutes', compute: () => new Date(Date.now() + 15 * 60_000) },
-  { label: 'For 1 hour',     compute: () => new Date(Date.now() + 60 * 60_000) },
-  { label: 'For 8 hours',    compute: () => new Date(Date.now() + 8 * 60 * 60_000) },
-  { label: 'For 24 hours',   compute: () => new Date(Date.now() + 24 * 60 * 60_000) },
+  { label: '静音 15 分钟', compute: () => new Date(Date.now() + 15 * 60_000) },
+  { label: '静音 1 小时',     compute: () => new Date(Date.now() + 60 * 60_000) },
+  { label: '静音 8 小时',    compute: () => new Date(Date.now() + 8 * 60 * 60_000) },
+  { label: '静音 24 小时',   compute: () => new Date(Date.now() + 24 * 60 * 60_000) },
   {
-    label: 'Until tomorrow morning',
+    label: '静音至明早',
     // 9 AM the next calendar day, local time. If the user clicks this at
     // 02:00 on Tuesday they get silence until Wednesday 09:00 — matches
     // how a human reads "until tomorrow".
@@ -47,7 +48,7 @@ const MUTE_DURATIONS: Array<{ label: string; compute: () => Date }> = [
     },
   },
   {
-    label: 'Until next Monday',
+    label: '静音至下周一',
     // Next Monday 9 AM local. If today IS Monday we skip to the FOLLOWING
     // Monday — "next" reads as "a whole week of quiet", not "a few hours".
     compute: () => {
@@ -64,14 +65,14 @@ const MUTE_DURATIONS: Array<{ label: string; compute: () => Date }> = [
 /** Short label shown next to the "Muted" menu row so users know how long
  *  they've still got left without diving into the submenu. */
 function muteHint(mutedUntil: string | null | undefined): string {
-  if (!mutedUntil) return 'forever'
+  if (!mutedUntil) return '永久'
   const until = new Date(mutedUntil)
   if (Number.isNaN(until.getTime())) return ''
   const now = new Date()
   const sameDay = until.toDateString() === now.toDateString()
   return sameDay
-    ? `until ${until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-    : `until ${until.toLocaleDateString([], { month: 'short', day: 'numeric' })}`
+    ? `至 ${until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+    : `至 ${until.toLocaleDateString([], { month: 'short', day: 'numeric' })}`
 }
 
 function matches(c: Conversation, f: Filter, byId: Record<string, { kind: string }>) {
@@ -177,7 +178,7 @@ function ConvoAvatar({ c }: { c: Conversation }) {
             border: '1.5px solid var(--paper)',
             color: '#C9B980',
           }}
-          title="Email thread"
+          title="邮件会话"
         >
           <IMail className="w-2.5 h-2.5" strokeWidth={2.5} />
         </span>
@@ -201,7 +202,7 @@ function Tag({ c }: { c: Conversation }) {
     <span
       className="text-[10px] font-semibold tracking-wider uppercase whitespace-nowrap"
       style={{ color: 'var(--skype-deep)' }}
-    >teammate</span>
+    >队友</span>
   )
   return null
 }
@@ -267,7 +268,7 @@ function ConvoRow({ c, selected, onClick, onContextMenu }: RowProps) {
     >
       {isFreshPulled && selected && (
         <span className="absolute -top-2 right-3 bg-cloud border border-[rgba(244,183,64,0.55)] text-gold-deep text-[9px] font-extrabold tracking-wider uppercase py-0.5 px-2 rounded-full shadow">
-          {pulledByName ? `NEW · pulled by ${pulledByName}` : 'NEW'}
+          {pulledByName ? `新 · 由 ${pulledByName} 拉取` : '新'}
         </span>
       )}
       <ConvoAvatar c={c} />
@@ -293,10 +294,10 @@ function ConvoRow({ c, selected, onClick, onContextMenu }: RowProps) {
             </span>
             <span className="truncate">
               {typingNames.length === 1
-                ? `${typingNames[0]} is typing…`
+                ? `${typingNames[0]} 正在输入…`
                 : typingNames.length === 2
-                  ? `${typingNames[0]} and ${typingNames[1]} are typing…`
-                  : `${typingNames[0]} and ${typingNames.length - 1} more are typing…`}
+                  ? `${typingNames[0]} 和 ${typingNames[1]} 正在输入…`
+                  : `${typingNames[0]} 等 ${typingNames.length - 1} 人正在输入…`}
             </span>
           </div>
         ) : c.preview && (
@@ -327,15 +328,15 @@ function ConvoRow({ c, selected, onClick, onContextMenu }: RowProps) {
 /** Tooltip for the bell-off glyph — surfaces the auto-unmute time so the
  *  user remembers when notifications come back. */
 function muteTooltip(mutedUntil: string | null | undefined): string {
-  if (!mutedUntil) return 'Muted'
+  if (!mutedUntil) return '已静音'
   const until = new Date(mutedUntil)
-  if (Number.isNaN(until.getTime())) return 'Muted'
+  if (Number.isNaN(until.getTime())) return '已静音'
   const now = new Date()
   const sameDay = until.toDateString() === now.toDateString()
   const fmt = sameDay
     ? until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : until.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-  return `Muted until ${fmt}`
+  return `静音至 ${fmt}`
 }
 
 /** Strip MD/mention sigils so message snippets read as plain text — we
@@ -414,14 +415,14 @@ function SearchResultsPane({
   }, [selectedIdx])
 
   if (loading && !results) {
-    return <div className="px-4 py-6 text-[12px] text-ink-300 italic font-display">Searching…</div>
+    return <div className="px-4 py-6 text-[12px] text-ink-300 italic font-display">搜索中…</div>
   }
   if (!results) return null
   const total = results.participants.length + results.rooms.length + results.groups.length + results.messages.length
   if (total === 0) {
     return (
       <div className="px-4 py-8 text-center text-[12.5px] text-ink-300 italic font-display">
-        No matches for <span className="text-ink-700 not-italic font-semibold">"{q}"</span>
+        没有与 <span className="text-ink-700 not-italic font-semibold">「{q}」</span> 匹配的结果
       </div>
     )
   }
@@ -435,7 +436,7 @@ function SearchResultsPane({
 
   return (
     <div ref={containerRef}>
-      <SearchSection label="People" count={results.participants.length}>
+      <SearchSection label="人员" count={results.participants.length}>
         {results.participants.map((p, i) => {
           const idx = peopleStart + i
           const sel = idx === selectedIdx
@@ -460,20 +461,20 @@ function SearchResultsPane({
               <div className="min-w-0">
                 <div className="text-[13px] font-semibold text-ink-900 truncate">{highlight(p.name, q)}</div>
                 <div className="text-[11px] text-ink-500 truncate">
-                  {p.role ?? (p.kind === 'agent' ? 'agent' : 'human teammate')}
+                  {p.role ?? (p.kind === 'agent' ? '智能体' : '人类队友')}
                 </div>
               </div>
               <span className="text-[9px] font-bold py-px px-1.5 rounded uppercase tracking-wider whitespace-nowrap"
                 style={{
                   background: p.kind === 'agent' ? 'var(--sky-100, #E1F3FD)' : 'var(--coral-soft)',
                   color: p.kind === 'agent' ? 'var(--skype-deep)' : '#B23A2A',
-                }}>{p.kind}</span>
+                }}>{p.kind === 'agent' ? '智能体' : p.kind === 'human' ? '人类' : p.kind}</span>
             </button>
           )
         })}
       </SearchSection>
 
-      <SearchSection label="Rooms" count={results.rooms.length}>
+      <SearchSection label="会话" count={results.rooms.length}>
         {results.rooms.map((r, i) => {
           const idx = roomsStart + i
           return (
@@ -494,7 +495,7 @@ function SearchResultsPane({
         })}
       </SearchSection>
 
-      <SearchSection label="Groups" count={results.groups.length}>
+      <SearchSection label="群组" count={results.groups.length}>
         {results.groups.map((g, i) => {
           const idx = groupsStart + i
           return (
@@ -515,7 +516,7 @@ function SearchResultsPane({
         })}
       </SearchSection>
 
-      <SearchSection label="Messages" count={results.messages.length}>
+      <SearchSection label="消息" count={results.messages.length}>
         {results.messages.map((m, i) => {
           const idx = messagesStart + i
           const sel = idx === selectedIdx
@@ -533,12 +534,12 @@ function SearchResultsPane({
             >
               <div className="flex items-center justify-between gap-2 mb-0.5">
                 <div className="text-[12px] font-semibold text-ink-900 truncate">
-                  <span className="text-ink-500 font-normal">in</span> {m.conversationTitle}
+                  <span className="text-ink-500 font-normal">在</span> {m.conversationTitle}
                 </div>
                 <div className="text-[10px] text-ink-300 tabular-nums shrink-0">{tsLabel}</div>
               </div>
               <div className="text-[11.5px] text-ink-500 leading-[1.45] line-clamp-2">
-                <span className="text-ink-700 font-medium">{m.authorName ?? 'unknown'}: </span>
+                <span className="text-ink-700 font-medium">{m.authorName ?? '未知'}: </span>
                 {highlight(plainSnippet(m.snippet), q)}
               </div>
             </button>
@@ -584,8 +585,8 @@ function SearchConvoButton({ id, kind, title, members, byId, query, index, isSel
       <div className="min-w-0">
         <div className="text-[13px] font-semibold text-ink-900 truncate">{highlight(title, query)}</div>
         <div className="text-[11px] text-ink-500 truncate">
-          {kind === 'whisper' ? 'whisper · ' : kind === 'group' ? 'group · ' : ''}
-          {members.length} {members.length === 1 ? 'member' : 'members'}
+          {kind === 'whisper' ? '私语 · ' : kind === 'group' ? '群组 · ' : ''}
+          {members.length} 名成员
         </div>
       </div>
     </button>
@@ -709,7 +710,7 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
     e.stopPropagation()
     const items: ContextMenuItem[] = []
     items.push({
-      label: c.pinned ? 'Unpin' : 'Pin to top',
+      label: c.pinned ? '取消置顶' : '置顶',
       icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 17v5"/><path d="M9 10.76V4l-2.5-1.5L5 4l1.5 1.5V10.76A6 6 0 0 0 5 16h14a6 6 0 0 0-1.5-5.24V5.5L19 4l-1.5-1.5L15 4v6.76A6 6 0 0 0 12 11a6 6 0 0 0-3-.24z"/></svg>,
       onSelect: () => togglePin(c),
     })
@@ -721,7 +722,7 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
     const muteSubmenu: ContextMenuItem[] = []
     if (muted) {
       muteSubmenu.push({
-        label: 'Unmute',
+        label: '取消静音',
         icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>,
         onSelect: () => void setMute(c, false, null),
       })
@@ -733,23 +734,23 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
       })
     }
     muteSubmenu.push({
-      label: 'Until I turn it back on',
+      label: '直到我手动恢复',
       onSelect: () => void setMute(c, true, null),
     })
     items.push({
-      label: muted ? 'Muted' : 'Mute conversation',
+      label: muted ? '已静音' : '静音会话',
       icon: bellOff,
       hint: muted ? muteHint(c.mutedUntil) : undefined,
       submenu: muteSubmenu,
     })
     if (c.kind === 'group') {
       items.push({
-        label: 'Add members…',
+        label: '添加成员…',
         icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>,
         onSelect: () => setAddingMembersTo(c),
       })
       items.push({
-        label: 'Leave group',
+        label: '退出群组',
         destructive: true,
         icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>,
         onSelect: () => setConfirmLeave(c),
@@ -760,12 +761,12 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
       const other = otherId ? byId[otherId] : undefined
       if (other) {
         items.push({
-          label: `Create group with ${other.name}…`,
+          label: `与 ${other.name} 新建群组…`,
           icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>,
           onSelect: () => setCreatingWithMember(other.id),
         })
         items.push({
-          label: `Add ${other.name} to a group…`,
+          label: `将 ${other.name} 加入群组…`,
           icon: <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>,
           onSelect: () => setAddingToGroup({ participantId: other.id, name: other.name }),
         })
@@ -793,7 +794,7 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
     const out: ConvoListItem[] = []
     if (!loaded) out.push({ type: 'loading', key: 'loading' })
     if (pinned.length > 0) {
-      out.push({ type: 'label', key: 'label:pinned', text: 'Pinned' })
+      out.push({ type: 'label', key: 'label:pinned', text: '置顶' })
       for (const c of pinned) out.push({ type: 'row', key: `p:${c.id}`, c })
       if (rest.length > 0) out.push({ type: 'divider', key: 'divider' })
     }
@@ -817,7 +818,7 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
     <aside className="relative flex flex-col overflow-hidden border-r border-ink-100 bg-paper">
       <div className="pt-3 px-[18px] pb-2 flex items-center gap-2">
         <h1 className="font-display font-medium text-[20px] tracking-tight text-ink-900 leading-none flex-1 min-w-0 truncate whitespace-nowrap">
-          Conversations
+          会话
           <svg
             viewBox="0 0 24 24"
             width="17" height="17"
@@ -838,8 +839,8 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
           type="button"
           onClick={() => setCreating(true)}
           className="inline-flex items-center p-1.5 text-ink-700 bg-cloud border border-ink-100 rounded-[7px] hover:border-sky2-200 hover:text-skype-deep transition shrink-0"
-          title="Create a new group conversation"
-          aria-label="Create a new group conversation"
+          title="新建群组会话"
+          aria-label="新建群组会话"
         >
           <IPlus className="w-3.5 h-3.5" strokeWidth={2.5} />
         </button>
@@ -847,8 +848,8 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
           type="button"
           onClick={useApp.getState().openComposeNew}
           className="inline-flex items-center p-1.5 text-ink-700 bg-cloud border border-ink-100 rounded-[7px] hover:border-sky2-200 hover:text-skype-deep transition shrink-0"
-          title="Compose new email"
-          aria-label="Compose new email"
+          title="写新邮件"
+          aria-label="写新邮件"
         >
           <IMail className="w-3.5 h-3.5" strokeWidth={2.5} />
         </button>
@@ -880,14 +881,14 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
             }
           }}
           className="flex-1 min-w-0 bg-transparent outline-none text-ink-700 placeholder:text-ink-300"
-          placeholder="Find a conversation, agent, or human…"
+          placeholder="查找会话、智能体或人类…"
         />
         {query ? (
           <button
             type="button"
             onClick={() => { setQuery(''); searchRef.current?.focus() }}
             className="shrink-0 grid place-items-center w-4 h-4 rounded-full bg-ink-100 hover:bg-ink-200 text-ink-500 transition"
-            aria-label="Clear search"
+            aria-label="清除搜索"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="w-2.5 h-2.5">
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -935,7 +936,7 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
                 boxShadow: '0 1px 2px -1px rgba(0, 120, 200, 0.12)',
               } : undefined}
             >
-              {f}
+              {FILTER_LABEL[f]}
               {showBadge && (
                 <span
                   className="inline-grid place-items-center min-w-[16px] h-4 px-1 rounded-full text-[9.5px] font-bold"
@@ -1011,7 +1012,7 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
             components={{ Footer: () => <div style={{ height: 18 }} /> }}
             itemContent={(_, item) => {
               if (item.type === 'loading') {
-                return <div className="px-3 py-4 text-[12px] text-ink-300 italic font-display">Loading…</div>
+                return <div className="px-3 py-4 text-[12px] text-ink-300 italic font-display">加载中…</div>
               }
               if (item.type === 'label') return sectionLabel(item.text)
               if (item.type === 'divider') {
@@ -1118,18 +1119,18 @@ function AddToGroupPicker({ participantId, participantName, groups, onClose }: {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 py-5 border-b border-ink-100 shrink-0">
-          <h3 className="font-display font-medium text-[18px] tracking-tight">Add {participantName} to…</h3>
-          <div className="text-[12px] text-ink-500 italic font-display mt-0.5">Pick a group you want them in.</div>
+          <h3 className="font-display font-medium text-[18px] tracking-tight">将 {participantName} 加入…</h3>
+          <div className="text-[12px] text-ink-500 italic font-display mt-0.5">选择要将其加入的群组。</div>
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-2.5 min-h-0">
           {done ? (
             <div className="py-6 text-center">
-              <div className="text-[14px] text-ink-900 font-medium">Added to <em className="not-italic text-skype-deep">"{done.groupTitle}"</em>.</div>
-              <div className="text-[12px] text-ink-500 italic font-display mt-1">{participantName} will see new messages from this group.</div>
+              <div className="text-[14px] text-ink-900 font-medium">已加入 <em className="not-italic text-skype-deep">「{done.groupTitle}」</em>。</div>
+              <div className="text-[12px] text-ink-500 italic font-display mt-1">{participantName} 将能看到此群组的新消息。</div>
             </div>
           ) : groups.length === 0 ? (
             <div className="py-6 text-center text-[12.5px] text-ink-500 italic font-display">
-              {participantName} is already in every group you have, or you have no groups yet.
+              {participantName} 已在你的所有群组中,或者你还没有群组。
             </div>
           ) : (
             <div className="flex flex-col gap-1.5">
@@ -1144,10 +1145,10 @@ function AddToGroupPicker({ participantId, participantName, groups, onClose }: {
                   <div className="flex-1 min-w-0">
                     <div className="text-[13px] font-semibold text-ink-900 truncate">{g.title}</div>
                     <div className="text-[11px] text-ink-500 truncate">
-                      {g.members.length} {g.members.length === 1 ? 'member' : 'members'}
+                      {g.members.length} 名成员
                     </div>
                   </div>
-                  <span className="text-skype-deep text-[12.5px] font-semibold">+ Add</span>
+                  <span className="text-skype-deep text-[12.5px] font-semibold">+ 添加</span>
                 </button>
               ))}
             </div>
@@ -1161,7 +1162,7 @@ function AddToGroupPicker({ participantId, participantName, groups, onClose }: {
             onClick={onClose}
             className="px-4 py-2 rounded-[9px] text-[12.5px] font-semibold text-ink-700 bg-cloud hover:bg-sky2-50 transition"
             style={{ border: '1px solid var(--ink-100)' }}
-          >{done ? 'Done' : 'Cancel'}</button>
+          >{done ? '完成' : '取消'}</button>
         </div>
       </div>
     </div>
@@ -1185,9 +1186,9 @@ function ConfirmLeave({ c, onCancel, onLeft }: {
         style={{ border: '1px solid var(--ink-100)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="font-display font-medium text-[20px] tracking-tight mb-1.5">Leave “{c.title}”?</h3>
+        <h3 className="font-display font-medium text-[20px] tracking-tight mb-1.5">退出「{c.title}」?</h3>
         <p className="text-[13px] text-ink-700 leading-[1.6] mb-4">
-          You'll stop seeing new messages from this group. The other members can keep talking; you can be re-added by anyone in the group.
+          你将不再看到此群组的新消息。其他成员可以继续交流;群内任何人都可以重新把你拉进来。
         </p>
         <div className="flex gap-2">
           <button
@@ -1195,13 +1196,13 @@ function ConfirmLeave({ c, onCancel, onLeft }: {
             disabled={busy}
             className="flex-1 py-2 px-3 rounded-[9px] text-[12.5px] font-semibold text-ink-700 bg-cloud hover:bg-sky2-50 transition"
             style={{ border: '1px solid var(--ink-100)' }}
-          >Cancel</button>
+          >取消</button>
           <button
             onClick={async () => { setBusy(true); await onLeft() }}
             disabled={busy}
             className="flex-1 py-2 px-3 rounded-[9px] text-[12.5px] font-semibold text-white transition disabled:opacity-50"
             style={{ background: 'var(--coral-deep)' }}
-          >{busy ? 'Leaving…' : 'Leave group'}</button>
+          >{busy ? '退出中…' : '退出群组'}</button>
         </div>
       </div>
     </div>
@@ -1254,12 +1255,12 @@ function AddMembersPicker({ group, candidates, onClose }: {
       >
         <div className="px-6 py-5 border-b border-ink-100 shrink-0">
           <h3 className="font-display font-medium text-[18px] tracking-tight">
-            Add members to <span className="text-skype-deep">{group.title}</span>
+            为 <span className="text-skype-deep">{group.title}</span> 添加成员
           </h3>
           <div className="text-[12px] text-ink-500 italic font-display mt-0.5">
             {remaining.length === 0
-              ? 'Everyone in this workspace is already in the group.'
-              : `Click anyone to add them. ${added.size} added so far.`}
+              ? '此工作区中的所有人已都在该群组里。'
+              : `点击即可添加。已添加 ${added.size} 人。`}
           </div>
         </div>
         {remaining.length > 0 && (
@@ -1270,7 +1271,7 @@ function AddMembersPicker({ group, candidates, onClose }: {
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter by name or id…"
+                placeholder="按名称或 ID 筛选…"
                 className="flex-1 text-[13px] text-ink-700 bg-transparent outline-none placeholder:text-ink-300"
               />
             </div>
@@ -1278,7 +1279,7 @@ function AddMembersPicker({ group, candidates, onClose }: {
         )}
         <div className="flex-1 overflow-y-auto py-2">
           {filtered.length === 0 && query.trim() && (
-            <div className="px-6 py-4 text-[12px] italic text-ink-300 font-display">no match for "{query}"</div>
+            <div className="px-6 py-4 text-[12px] italic text-ink-300 font-display">没有匹配「{query}」的结果</div>
           )}
           {filtered.map((p) => {
             const busy = busyId === p.id
@@ -1293,25 +1294,25 @@ function AddMembersPicker({ group, candidates, onClose }: {
                 <div className="flex-1 min-w-0">
                   <div className="text-[13.5px] font-semibold text-ink-900 truncate">{p.name}</div>
                   <div className="text-[11px] text-ink-500 truncate">
-                    {p.role ?? (p.kind === 'human' ? 'human teammate' : 'agent')}
+                    {p.role ?? (p.kind === 'human' ? '人类队友' : '智能体')}
                   </div>
                 </div>
                 {busy
-                  ? <span className="text-[11px] text-ink-300">adding…</span>
-                  : <span className="text-[11px] text-skype-deep font-semibold">Add</span>}
+                  ? <span className="text-[11px] text-ink-300">添加中…</span>
+                  : <span className="text-[11px] text-skype-deep font-semibold">添加</span>}
               </button>
             )
           })}
           {added.size > 0 && (
             <div className="px-5 pt-3 pb-1 text-[10px] font-bold text-ink-300 tracking-[0.12em] uppercase">
-              Just added
+              刚刚添加
             </div>
           )}
           {added.size > 0 && candidates.filter((p) => added.has(p.id)).map((p) => (
             <div key={`done-${p.id}`} className="flex items-center gap-3 py-2 px-5 opacity-60">
               <Avatar p={p} size={28} ringColor="var(--cloud)" showStatus={false} />
               <div className="flex-1 text-[12.5px] text-ink-700 truncate">{p.name}</div>
-              <span className="text-[10px] font-semibold text-avail">✓ added</span>
+              <span className="text-[10px] font-semibold text-avail">✓ 已添加</span>
             </div>
           ))}
         </div>
@@ -1325,7 +1326,7 @@ function AddMembersPicker({ group, candidates, onClose }: {
             onClick={onClose}
             className="ml-auto py-2 px-4 rounded-[9px] text-[12.5px] font-semibold text-ink-700 bg-cloud hover:bg-sky2-50 transition"
             style={{ border: '1px solid var(--ink-100)' }}
-          >Done</button>
+          >完成</button>
         </div>
       </div>
     </div>

@@ -149,6 +149,14 @@ export async function consumeResponseStream(
  *    to emit completed events with `output: []` even when tool calls did
  *    stream, and the caller derives assistant-replay items from
  *    `pendingTools` (single source of truth) after the stream ends.
+ *  - The back-fill merges by `call_id`: the streamed `added` entry and
+ *    the `completed` entry for the SAME call can arrive under different
+ *    keys (added keyed by one id shape, completed by another). Without
+ *    the merge the executor runs the call twice — observed in prod as
+ *    duplicated `cumora reply` posts (empty quote-only bubbles) and
+ *    doubled agent_events rows. `call_id` is the stable identity (it's
+ *    what `function_call_output` matching uses), so same `call_id` under
+ *    a different key is always the same call, never a new one.
  *  - Unknown event types fall through silently — Responses API gains new
  *    event types over time; we don't want a 500 because of one we don't
  *    yet care about. */
@@ -198,7 +206,19 @@ export function applyResponseStreamEvent(
       )
       for (const item of event.response.output ?? []) {
         if (item.type === 'function_call') {
-          state.pendingTools[item.id ?? item.call_id] = {
+          const key = item.id ?? item.call_id
+          if (key == null) continue
+          // Same call streamed under a different key (added keyed by one
+          // id shape, completed carrying another): merge, don't duplicate.
+          // Executing both would post the reply twice.
+          if (item.call_id != null) {
+            for (const k of Object.keys(state.pendingTools)) {
+              if (k !== key && state.pendingTools[k]?.call_id === item.call_id) {
+                delete state.pendingTools[k]
+              }
+            }
+          }
+          state.pendingTools[key] = {
             call_id: item.call_id,
             name: item.name,
             arguments: item.arguments ?? '',

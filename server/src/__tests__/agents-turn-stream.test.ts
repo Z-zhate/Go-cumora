@@ -280,6 +280,48 @@ test('output_item.added with the same id twice is idempotent (later wins)', () =
   assert.equal(s.pendingTools.fc_1.arguments, '{"already":"populated"}')
 })
 
+test('completed back-fill merges a streamed call arriving under a different key — no double execution', () => {
+  // Production shape behind the duplicated `cumora reply` posts (empty
+  // quote-only bubbles): the stream seeded the call under one key while
+  // `response.completed` carried the same call_id under another id. Same
+  // call_id under a different key is the same call — the executor must
+  // see exactly one entry or it posts the reply twice.
+  const s = play([
+    { type: 'response.output_item.added', item: { id: 'fc_stream', type: 'function_call', call_id: 'call_9', name: 'bash', arguments: '' } } as unknown as ResponseStreamEvent,
+    { type: 'response.function_call_arguments.done', item_id: 'fc_stream', arguments: '{"command":"cumora reply c1 hi"}' } as unknown as ResponseStreamEvent,
+    {
+      type: 'response.completed',
+      response: {
+        status: 'completed',
+        output: [{ id: 'fc_final', type: 'function_call', call_id: 'call_9', name: 'bash', arguments: '{"command":"cumora reply c1 hi"}' }],
+        usage: usage(50, 10),
+      },
+    } as unknown as ResponseStreamEvent,
+  ])
+  assert.equal(Object.keys(s.pendingTools).length, 1)
+  assert.equal(s.pendingTools.fc_final.call_id, 'call_9')
+  assert.equal(s.pendingTools.fc_final.arguments, '{"command":"cumora reply c1 hi"}')
+})
+
+test('completed back-fill does not merge two genuinely different calls', () => {
+  // Same key shape, different call_ids → two entries, both execute.
+  const s = play([
+    { type: 'response.output_item.added', item: { id: 'fc_a', type: 'function_call', call_id: 'call_a', name: 'bash', arguments: '' } } as unknown as ResponseStreamEvent,
+    {
+      type: 'response.completed',
+      response: {
+        status: 'completed',
+        output: [
+          { id: 'fc_a', type: 'function_call', call_id: 'call_a', name: 'bash', arguments: '{}' },
+          { id: 'fc_b', type: 'function_call', call_id: 'call_b', name: 'bash', arguments: '{}' },
+        ],
+        usage: usage(50, 10),
+      },
+    } as unknown as ResponseStreamEvent,
+  ])
+  assert.equal(Object.keys(s.pendingTools).length, 2)
+})
+
 test('traceItem option transforms response.completed.output for observability', () => {
   // The production caller passes `traceResponseOutputItem` so the
   // observability event carries a truncation-safe rendering rather than

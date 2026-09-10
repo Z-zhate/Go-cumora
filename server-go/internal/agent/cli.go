@@ -161,13 +161,21 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 	// Gate ③ (authoritative, atomic): sequence claim + in-tx verbatim
 	// re-check. --send-anyway / --continue never bypass it.
 	var seq int64
-	seq, err = s.SendMessageWithQuote(ctx, convoID, me, body, flags.QuoteMessageID, attachment)
+	seq, err = s.SendMessageWithQuote(ctx, convoID, me, body, flags.QuoteMessageID, attachment, !flags.Continue, true)
 	if err != nil {
 		var dup ErrVerbatimDuplicate
 		if errors.As(err, &dup) {
 			r.RecordSeen(ctx, me, convoID, dup.PeerSeq)
 			r.RecordHold(ctx, me, "reply:"+convoID, dup.PeerSeq)
 			return heldResult(dup.Error(), dup.PeerSeq), nil
+		}
+		var mono ErrMonologueDuplicate
+		if errors.As(err, &mono) {
+			return &ReplyResult{ExitCode: 1, HeldReason: fmt.Sprintf("you already posted in %s %ds ago and nobody has replied yet — you can't post again until someone else speaks. Override only if truly urgent: rerun with --continue.", convoID, mono.AgeSec)}, nil
+		}
+		var self ErrSelfDuplicate
+		if errors.As(err, &self) {
+			return &ReplyResult{ExitCode: 1, HeldReason: self.Error()}, nil
 		}
 		return nil, err
 	}
@@ -178,18 +186,26 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 	r.ClearComposeAnchor(ctx, me, convoID)
 	var messageID string
 	_ = s.Pool.QueryRow(ctx, `SELECT id FROM messages WHERE conversation_id=$1 AND author_id=$2 AND sequence=$3 LIMIT 1`, convoID, me, seq).Scan(&messageID)
-	// Broadcast to WS (and scheduler) — mirrors human POST /messages publish.
-	// Without this, BYOA agent messages land in DB but never hit the live
-	// `message.new` fan-out, so the selected conversation stays stale until
-	// the user switches tabs and triggers a reload.
 	if r != nil && messageID != "" {
 		var companyID string
 		if err := s.Pool.QueryRow(ctx, `SELECT company_id FROM conversations WHERE id=$1`, convoID).Scan(&companyID); err == nil && companyID != "" {
+			// Attach the same quoted snapshot the human POST /messages
+			// publish carries — without it the renderer's QuoteCard
+			// loses its summary on the WS echo and shows
+			// "[message deleted]" until reload.
+			var quotedAny any
+			if flags.QuoteMessageID != "" {
+				if q, err := s.QuotedSummary(ctx, convoID, flags.QuoteMessageID); err == nil && len(q) > 0 {
+					quotedAny = json.RawMessage(q)
+				}
+			}
 			ev, _ := json.Marshal(map[string]any{
 				"type": "message.new", "conversationId": convoID, "companyId": companyID,
 				"message": map[string]any{
 					"id": messageID, "conversationId": convoID, "authorId": me,
 					"kind": "text", "body": body, "sequence": seq, "at": time.Now().UTC().Format(time.RFC3339),
+					"attachment": attachment, "quotedMessageId": flags.QuoteMessageID,
+					"quoted": quotedAny,
 				},
 			})
 			_ = r.Publish(ctx, "cumora:msg.new", string(ev))

@@ -25,6 +25,7 @@ import (
 	"github.com/cuczhangyi/go-cumora/server-go/internal/computer"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/infra"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/objectstore"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/presence"
 	iruntime "github.com/cuczhangyi/go-cumora/server-go/internal/runtime"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/workers"
@@ -176,12 +177,12 @@ func main() {
 			opts := computer.PodManifestOptions{
 				AgentID: agentID, RuntimeToken: token,
 				RuntimeSecret: runtimeSecret,
-				Image:      envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"),
-				RuntimeURL: envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"),
-				OpenAIKey:  openaiKey, OpenAIBaseURL: openaiBase,
-				IdleMS:    envInt64("CUMORA_AGENT_IDLE_MS_DEFAULT", 10*60*1000),
-				NoWorkMS:  envInt64("CUMORA_AGENT_NO_WORK_MS_DEFAULT", 5*60*1000),
-				UsePVC: os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"),
+				Image:         envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"),
+				RuntimeURL:    envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"),
+				OpenAIKey:     openaiKey, OpenAIBaseURL: openaiBase,
+				IdleMS:   envInt64("CUMORA_AGENT_IDLE_MS_DEFAULT", 10*60*1000),
+				NoWorkMS: envInt64("CUMORA_AGENT_NO_WORK_MS_DEFAULT", 5*60*1000),
+				UsePVC:   os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"),
 				AnthropicBaseURL: anthropicBase, AnthropicToken: anthropicToken,
 				AnthropicModel: os.Getenv("ANTHROPIC_MODEL"), AnthropicSmallModel: os.Getenv("ANTHROPIC_SMALL_FAST_MODEL"),
 			}
@@ -337,6 +338,10 @@ func main() {
 		go agent.StartScanner(ctx, pool, rdb, sink, envDurationMS("SCANNER_INTERVAL_MS", 90*time.Second))
 	}
 	store := &agent.Store{Pool: pool}
+	// Object-storage seam for agent attachment materialization
+	// (--attach/--attach-text/--attach-bytes): env-selected local disk
+	// or R2, same config the api upload endpoints read.
+	store.SetAttachmentUploader(objectstore.New())
 	ledger := &agent.Ledger{Pool: pool}
 	presStore := &presence.Store{Pool: pool, Redis: rdb}
 	presTracker := presence.NewTracker(presStore)
@@ -362,11 +367,12 @@ func main() {
 	}
 
 	// Agent runtime /runtime sub-server (BYOA + pods).
+	docRooms := document.NewManager(pool)
 	rtsrv := &iruntime.Server{
 		Secret:      runtimeSecret,
 		Store:       &iruntime.StoreAdapter{Store: store, Redis: rdb},
 		Ledger:      &iruntime.LedgerAdapter{Ledger: ledger},
-		CLI:         &iruntime.StoreAdapter{Store: store, Redis: rdb},
+		CLI:         &iruntime.StoreAdapter{Store: store, Redis: rdb, DocRooms: docRooms},
 		Work:        &iruntime.StoreAdapter{Store: store, Redis: rdb},
 		Triage:      &iruntime.StoreAdapter{Store: store},
 		AgendaModel: agendaModel,
@@ -390,7 +396,7 @@ func main() {
 		Presence:         presStore,
 		PresenceTracker:  presTracker,
 		Computers:        compReg,
-		DocRooms:         document.NewManager(pool),
+		DocRooms:         docRooms,
 		Redis:            rdb,
 		RuntimeJWTSecret: runtimeSecret,
 		ConveneLedger:    ledger,

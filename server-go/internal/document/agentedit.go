@@ -7,6 +7,7 @@ package document
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	ygo "github.com/Deln0r/ygo"
@@ -199,6 +200,42 @@ func (m *Manager) ApplyAgentEdit(ctx context.Context, documentID string, agentID
 				continue
 			}
 		}
+	}
+	txn.Commit()
+
+	// Persist + fan out the edit as a room update event (ApplyLocal
+	// parity). Without this the agent's mutation lives only in the
+	// in-memory Y.Doc: a cold load (server restart, another process) sees
+	// an empty document. Serialized under room.mu so the diff boundary
+	// stays disjoint from concurrent room.apply calls.
+	room.mu.Lock()
+	diff, diffErr := ygo.EncodeDiff(d, room.lastSV)
+	if diffErr == nil {
+		room.lastSV = ygo.EncodeStateVector(d)
+	}
+	subs := make([]*Subscriber, 0, len(room.subs))
+	for s := range room.subs {
+		subs = append(subs, s)
+	}
+	room.mu.Unlock()
+	if diffErr != nil {
+		return nil, fmt.Errorf("document: encode agent edit diff: %w", diffErr)
+	}
+	originID := "agent-edit:" + agentID
+	for _, s := range subs {
+		if s.OnUpdate != nil {
+			s.OnUpdate(diff, originID)
+		}
+	}
+	// Synchronous persist: the CLI answers "posted" only after the edit
+	// is durable in the update log (ApplyLocal is async because it rides
+	// the WS hot path; agent edits are command-shaped). Compaction stays
+	// fire-and-forget.
+	if m.pool != nil && len(diff) > 0 {
+		if err := m.persistUpdate(ctx, room, agentID, diff); err != nil {
+			return nil, fmt.Errorf("document: persist agent edit: %w", err)
+		}
+		go m.maybeCompact(context.WithoutCancel(ctx), room)
 	}
 	return res, nil
 }

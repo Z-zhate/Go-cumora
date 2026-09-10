@@ -6,23 +6,19 @@ package api
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
-)
 
-const maxUploadBytes = 25 * 1024 * 1024
+	"github.com/cuczhangyi/go-cumora/server-go/internal/objectstore"
+)
 
 type mimeRule struct{ kind, ext string }
 
@@ -171,12 +167,6 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, result)
 }
 
-func uploadDir() string {
-	if d := os.Getenv("UPLOAD_DIR"); d != "" {
-		return d
-	}
-	return filepath.Join(os.TempDir(), "cumora-uploads")
-}
 func randomUploadKey(ext string) string {
 	var b [12]byte
 	_, _ = rand.Read(b[:])
@@ -187,11 +177,11 @@ func (s *Server) handleUploadCapabilities(w http.ResponseWriter, r *http.Request
 	// 'r2' (browser PUTs presigned directly), otherwise local disk.
 	mode := "local"
 	presign := false
-	if loadR2Config() != nil {
+	if objectstore.LoadR2() != nil {
 		mode = "r2"
 		presign = true
 	}
-	writeJSON(w, 200, map[string]any{"mode": mode, "presignSupported": presign, "maxBytes": maxUploadBytes, "allowedMimes": mimeKeys()})
+	writeJSON(w, 200, map[string]any{"mode": mode, "presignSupported": presign, "maxBytes": objectstore.MaxAttachmentBytes, "allowedMimes": mimeKeys()})
 }
 func mimeKeys() []string {
 	out := make([]string, 0, len(mimePolicy))
@@ -236,16 +226,16 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid base64")
 		return
 	}
-	if len(data) == 0 || len(data) > maxUploadBytes {
+	if len(data) == 0 || len(data) > objectstore.MaxAttachmentBytes {
 		writeErr(w, 413, "size out of range")
 		return
 	}
-	if err := os.MkdirAll(uploadDir(), 0755); err != nil {
+	if err := os.MkdirAll(objectstore.UploadDir(), 0755); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
 	key := randomUploadKey(rule.ext)
-	if err := os.WriteFile(filepath.Join(uploadDir(), key), data, 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(objectstore.UploadDir(), key), data, 0644); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -264,7 +254,7 @@ func (s *Server) handleUploadPresign(w http.ResponseWriter, r *http.Request) {
 	}
 	// Node checks storage.mode before touching the body: local mode → 501
 	// regardless of payload shape (router.ts:440).
-	if loadR2Config() == nil {
+	if objectstore.LoadR2() == nil {
 		writeErr(w, 501, "presign not available in local mode — POST /uploads instead")
 		return
 	}
@@ -288,13 +278,13 @@ func (s *Server) handleUploadPresign(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 415, "mime not allowed: "+b.Mime)
 		return
 	}
-	if b.Size <= 0 || b.Size > maxUploadBytes {
-		writeErr(w, 413, fmt.Sprintf("size out of range (got %d, max %d)", b.Size, maxUploadBytes))
+	if b.Size <= 0 || b.Size > objectstore.MaxAttachmentBytes {
+		writeErr(w, 413, fmt.Sprintf("size out of range (got %d, max %d)", b.Size, objectstore.MaxAttachmentBytes))
 		return
 	}
-	cfg := loadR2Config()
+	cfg := objectstore.LoadR2()
 	key := randomUploadKey(rule.ext)
-	uploadURL, err := cfg.presignR2Put(r.Context(), key, strings.ToLower(b.Mime), 15*time.Minute)
+	uploadURL, err := cfg.PresignPut(key, strings.ToLower(b.Mime), 15*time.Minute)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -345,7 +335,7 @@ func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	f, err := os.Open(filepath.Join(uploadDir(), key))
+	f, err := os.Open(filepath.Join(objectstore.UploadDir(), key))
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -354,127 +344,4 @@ func (s *Server) handleUploadFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", "attachment; filename=\""+filepath.Base(key)+"\"")
 	http.ServeContent(w, r, key, time.Time{}, f)
-}
-
-// --- R2 presign (router.ts parity; SigV4 PUT presign) --------------------
-
-// r2Config holds the R2 endpoint credentials (empty → local mode).
-type r2Config struct {
-	AccountID string
-	AccessKey string
-	SecretKey string
-	Bucket    string
-	PublicURL string
-}
-
-func loadR2Config() *r2Config {
-	c := &r2Config{
-		AccountID: os.Getenv("R2_ACCOUNT_ID"),
-		AccessKey: os.Getenv("R2_ACCESS_KEY_ID"),
-		SecretKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
-		Bucket:    os.Getenv("R2_BUCKET"),
-		PublicURL: os.Getenv("R2_PUBLIC_URL"),
-	}
-	if c.AccountID == "" || c.AccessKey == "" || c.SecretKey == "" || c.Bucket == "" {
-		return nil
-	}
-	return c
-}
-
-func (c *r2Config) endpoint() string {
-	if c.PublicURL != "" {
-		return strings.TrimSuffix(c.PublicURL, "/")
-	}
-	return "https://" + c.AccountID + ".r2.cloudflarestorage.com/" + c.Bucket
-}
-
-// presignR2Put returns a SigV4-signed PUT URL for the key (15-min
-// expiry, matching the storage.presignPut surface). Standard SigV4
-// query-param signing — no external SDK needed.
-func (c *r2Config) presignR2Put(ctx context.Context, key, contentType string, expiresIn time.Duration) (string, error) {
-	if expiresIn <= 0 {
-		expiresIn = 15 * time.Minute
-	}
-	now := time.Now().UTC()
-	amzDate := now.Format("20060102T150405Z")
-	dateStamp := now.Format("20060102")
-	endpoint := c.endpoint()
-	parsed, err := url.Parse(endpoint + "/" + key)
-	if err != nil {
-		return "", err
-	}
-	// Canonical request (empty body PUT).
-	q := parsed.Query()
-	q.Set("X-Amz-Algorithm", "AWS4-HMAC-SHA256")
-	q.Set("X-Amz-Credential", c.AccessKey+"/"+dateStamp+"/auto/s3/aws4_request")
-	q.Set("X-Amz-Date", amzDate)
-	q.Set("X-Amz-Expires", fmt.Sprint(int(expiresIn.Seconds())))
-	q.Set("X-Amz-SignedHeaders", "host")
-	parsed.RawQuery = q.Encode()
-	// The signed payload hash must be in the query for presign (no
-	// X-Amz-Content-Sha256 header needed).
-	canonicalURI := parsed.EscapedPath()
-	canonicalQuery := canonicalQueryString(parsed.Query())
-	canonicalHeaders := "host:" + parsed.Host + "\n"
-	canonicalRequest := "PUT\n" + canonicalURI + "\n" + canonicalQuery + "\n" + canonicalHeaders + "\nhost\nUNSIGNED-PAYLOAD"
-	scope := dateStamp + "/auto/s3/aws4_request"
-	stringToSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonicalRequest))
-	sig := hmacSHA256Hex(c.SecretKey, dateStamp, "auto", "s3", stringToSign)
-	q.Set("X-Amz-Signature", sig)
-	parsed.RawQuery = q.Encode()
-	return parsed.String(), nil
-}
-
-// canonicalQueryString sorts query params by key (SigV4 requirement).
-func canonicalQueryString(q url.Values) string {
-	keys := make([]string, 0, len(q))
-	for k := range q {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var b strings.Builder
-	for i, k := range keys {
-		if i > 0 {
-			b.WriteByte('&')
-		}
-		b.WriteString(awsURIEncode(k))
-		b.WriteByte('=')
-		b.WriteString(awsURIEncode(q[k][0]))
-	}
-	return b.String()
-}
-
-func awsURIEncode(s string) string {
-	// AWS SigV4: encode everything except unreserved chars.
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9',
-			c == '-', c == '_', c == '.', c == '~':
-			b.WriteByte(c)
-		default:
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
-}
-
-func sha256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
-}
-
-func hmacSHA256Hex(secret, dateStamp, region, service, stringToSign string) string {
-	kDate := hmacSHA256([]byte("AWS4"+secret), dateStamp)
-	kRegion := hmacSHA256(kDate, region)
-	kService := hmacSHA256(kRegion, service)
-	kSigning := hmacSHA256(kService, "aws4_request")
-	return hex.EncodeToString(hmacSHA256(kSigning, stringToSign))
-}
-
-func hmacSHA256(key []byte, data string) []byte {
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(data))
-	return mac.Sum(nil)
 }

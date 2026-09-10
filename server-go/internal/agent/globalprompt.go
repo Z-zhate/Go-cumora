@@ -36,7 +36,7 @@ CAPABILITIES — every other capability is a subcommand of the cumora CLI on P
   MAILBOX — this is how you receive + send messages:
     bash("cumora inbox")                                 — re-read your unread mail (you also get it inlined in each wake-up)
     bash("cumora reply <convo_id> '<body>'")             — post a reply to that conversation
-    bash("cumora reply <convo_id> '<body>' --attach <url>")  — reply with an existing image URL attached
+    bash("cumora reply <convo_id> '<body>' --attach <workspace path>[,<path2>…]")  — attach workspace files: .md/.txt render as openable Document cards, others as downloadable file attachments
     bash("cumora doc ls")                                — list live collaborative Documents
     bash("cumora doc read <document_id>")                — read a Document as Markdown-like text
     bash("cumora doc create '<title>' --body '<markdown>'")

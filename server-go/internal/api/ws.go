@@ -501,10 +501,25 @@ func (s *Server) postDocMentionWake(ctx context.Context, pool *pgxpool.Pool, w d
 		}
 	}
 
-	// 2) Existing 2-member direct convo.
+	// 2) Existing 2-member direct convo, else fresh — serialized per pair
+	// with an advisory lock: two concurrent mentions raced check-then-
+	// insert here and minted duplicate DMs.
 	if conversationID == "" {
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return
+		}
+		lo, hi := w.MentionerID, w.AgentID
+		if hi < lo {
+			lo, hi = hi, lo
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`,
+			w.CompanyID+":"+lo, hi); err != nil {
+			tx.Rollback(ctx)
+			return
+		}
 		var id string
-		if err := pool.QueryRow(ctx, `
+		if err := tx.QueryRow(ctx, `
 			SELECT id FROM conversations
 			 WHERE kind='direct' AND company_id=$3
 			   AND members @> to_jsonb(ARRAY[$1::text]) AND members @> to_jsonb(ARRAY[$2::text])
@@ -512,24 +527,29 @@ func (s *Server) postDocMentionWake(ctx context.Context, pool *pgxpool.Pool, w d
 			 ORDER BY updated_at DESC LIMIT 1`,
 			w.MentionerID, w.AgentID, w.CompanyID).Scan(&id); err == nil {
 			conversationID = id
-		}
-	}
-
-	// 3) Fresh direct convo.
-	if conversationID == "" {
-		fresh := "direct-" + w.AgentID + "-" + shortWSTicket()[:6]
-		if _, err := pool.Exec(ctx, `
-			INSERT INTO conversations (id, kind, title, subtitle, members, pinned, tag, company_id)
-			VALUES ($1,'direct',$2,NULL,$3::jsonb,FALSE,NULL,$4)`,
-			fresh, w.AgentName, []string{w.MentionerID, w.AgentID}, w.CompanyID); err != nil {
+		} else if err.Error() == "no rows in result set" {
+			fresh := "direct-" + w.AgentID + "-" + shortWSTicket()[:6]
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO conversations (id, kind, title, subtitle, members, pinned, tag, company_id)
+				VALUES ($1,'direct',$2,NULL,$3::jsonb,FALSE,NULL,$4)`,
+				fresh, w.AgentName, []string{w.MentionerID, w.AgentID}, w.CompanyID); err != nil {
+				tx.Rollback(ctx)
+				return
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO conversation_counters (conversation_id, next_sequence) VALUES ($1, 1)
+				 ON CONFLICT (conversation_id) DO NOTHING`, fresh); err != nil {
+				tx.Rollback(ctx)
+				return
+			}
+			conversationID = fresh
+		} else {
+			tx.Rollback(ctx)
 			return
 		}
-		if _, err := pool.Exec(ctx, `
-			INSERT INTO conversation_counters (conversation_id, next_sequence) VALUES ($1, 1)
-			 ON CONFLICT (conversation_id) DO NOTHING`, fresh); err != nil {
+		if err := tx.Commit(ctx); err != nil {
 			return
 		}
-		conversationID = fresh
 	}
 
 	// Sequence claim + message insert (same shape as SendMessage).

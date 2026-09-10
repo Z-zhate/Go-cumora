@@ -297,3 +297,120 @@ func TestTurnFailoverSentinel(t *testing.T) {
 		t.Fatalf("expected 1 call (no retry on failover), got %d", m.calls)
 	}
 }
+
+// TestMonologueAuthoritativeRecheck: the anti-monologue gate has an
+// authoritative in-transaction re-check (gate ③b). Regression: two
+// parallel replies — e.g. an agent issuing the same reply tool call
+// twice — both passed the pre-insert check-then-act gate and posted the
+// identical body twice (observed in production as duplicate chat rows).
+func TestMonologueAuthoritativeRecheck(t *testing.T) {
+	pool, _, ctx := testPoolT(t)
+	s := &Store{Pool: pool}
+	_, convoID, agentID, _ := seedCompany(t, pool)
+
+	// Sequential: second consecutive self-post inside the window → rejected.
+	if _, err := s.SendMessageWithQuote(ctx, convoID, agentID, "first take", "", nil, true, false); err != nil {
+		t.Fatalf("first send: %v", err)
+	}
+	_, err := s.SendMessageWithQuote(ctx, convoID, agentID, "second take", "", nil, true, false)
+	var mono ErrMonologueDuplicate
+	if !errors.As(err, &mono) {
+		t.Fatalf("expected ErrMonologueDuplicate, got %v", err)
+	}
+
+	// Bypass (the --continue / non-agent paths) still posts.
+	if _, err := s.SendMessageWithQuote(ctx, convoID, agentID, "override", "", nil, false, false); err != nil {
+		t.Fatalf("bypassed send: %v", err)
+	}
+}
+
+// TestMonologueParallelRace: N concurrent self-replies collapse to one
+// posted message — the counter row lock serializes the in-tx re-check.
+func TestMonologueParallelRace(t *testing.T) {
+	pool, _, ctx := testPoolT(t)
+	s := &Store{Pool: pool}
+	_, convoID, agentID, _ := seedCompany(t, pool)
+
+	const n = 6
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			_, err := s.SendMessageWithQuote(ctx, convoID, agentID, "racing reply", "", nil, true, false)
+			errs <- err
+		}()
+	}
+	ok, dup := 0, 0
+	for range n {
+		if err := <-errs; err == nil {
+			ok++
+		} else {
+			var mono ErrMonologueDuplicate
+			if errors.As(err, &mono) {
+				dup++
+			} else {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		}
+	}
+	if ok != 1 || dup != n-1 {
+		t.Fatalf("parallel race: %d posted, %d rejected, want 1/%d", ok, dup, n-1)
+	}
+}
+
+// TestSelfVerbatimDuplicateRejected: gate ③c — identical consecutive
+// self-text is rejected even on the --continue path (duplicated agent
+// tool calls carry --continue and sailed past the monologue gate;
+// observed as the same message posted 5x in one group).
+func TestSelfVerbatimDuplicateRejected(t *testing.T) {
+	pool, _, ctx := testPoolT(t)
+	s := &Store{Pool: pool}
+	_, convoID, agentID, _ := seedCompany(t, pool)
+
+	// First post lands (last message is the human seed).
+	if _, err := s.SendMessageWithQuote(ctx, convoID, agentID, "same text", "", nil, false, true); err != nil {
+		t.Fatalf("first send: %v", err)
+	}
+	// --continue path (monologue bypassed) still rejects the identical repost.
+	_, err := s.SendMessageWithQuote(ctx, convoID, agentID, "same text", "", nil, false, true)
+	var self ErrSelfDuplicate
+	if !errors.As(err, &self) {
+		t.Fatalf("expected ErrSelfDuplicate, got %v", err)
+	}
+	// Different text on the continue path posts fine.
+	if _, err := s.SendMessageWithQuote(ctx, convoID, agentID, "different text", "", nil, false, true); err != nil {
+		t.Fatalf("different-text continue send: %v", err)
+	}
+}
+
+// TestSelfVerbatimParallelRace: racing identical reposts on the
+// --continue path collapse to exactly one message.
+func TestSelfVerbatimParallelRace(t *testing.T) {
+	pool, _, ctx := testPoolT(t)
+	s := &Store{Pool: pool}
+	_, convoID, agentID, _ := seedCompany(t, pool)
+
+	const n = 6
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			_, err := s.SendMessageWithQuote(ctx, convoID, agentID, "racing dup", "", nil, false, true)
+			errs <- err
+		}()
+	}
+	ok, dup := 0, 0
+	for range n {
+		if err := <-errs; err == nil {
+			ok++
+		} else {
+			var self ErrSelfDuplicate
+			if errors.As(err, &self) {
+				dup++
+			} else {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		}
+	}
+	if ok != 1 || dup != n-1 {
+		t.Fatalf("self-verbatim race: %d posted, %d rejected, want 1/%d", ok, dup, n-1)
+	}
+}

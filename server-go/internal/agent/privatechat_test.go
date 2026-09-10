@@ -125,3 +125,43 @@ func TestDmValidation(t *testing.T) {
 		t.Fatalf("convo id: %q", res.ConversationID)
 	}
 }
+
+// TestDmOpenConcurrentRace: N concurrent FindOrCreateDirect calls for
+// the same pair must reuse one conversation — the advisory lock
+// serializes check-then-insert (regression: duplicate "Atlas ↔ Nova"
+// DMs minted within the same millisecond).
+func TestDmOpenConcurrentRace(t *testing.T) {
+	s, _, ctx := testStack(t)
+	agentA, agentB, _, companyID := seedDMFixture(t, s, ctx)
+
+	const n = 8
+	ids := make(chan string, n)
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			id, err := s.FindOrCreateDirect(ctx, agentA, agentB, companyID, "")
+			ids <- id
+			errs <- err
+		}()
+	}
+	seen := map[string]bool{}
+	for range n {
+		if err := <-errs; err != nil {
+			t.Fatalf("find-or-create: %v", err)
+		}
+		seen[<-ids] = true
+	}
+	if len(seen) != 1 {
+		t.Fatalf("concurrent DM opens produced %d distinct conversations", len(seen))
+	}
+	var count int
+	if err := s.Pool.QueryRow(ctx,
+		`SELECT count(*) FROM conversations WHERE company_id=$1 AND kind='direct'
+		  AND members @> to_jsonb(ARRAY[$2::text]) AND members @> to_jsonb(ARRAY[$3::text])`,
+		companyID, agentA, agentB).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("direct convo count = %d, want 1", count)
+	}
+}

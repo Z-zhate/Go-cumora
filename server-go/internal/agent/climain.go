@@ -7,6 +7,7 @@ package agent
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -515,15 +516,44 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 		}
 		body = b
 	}
-	// Attachment in three local flavors (--generate-image is a
-	// documented 503 — no image model on the Go tier yet):
-	//   --attach <url> [--attach-name <name>]
+	// Attachment flavors (--generate-image is a documented 503 — no
+	// image model on the Go tier yet):
+	//   --attach <workspace path>[,<workspace path>…]
+	//     .md/.markdown/.txt files become pinned Document cards (the
+	//     reply body gains the doc_<id> token the frontend renders);
+	//     everything else materializes into object storage as a real
+	//     downloadable attachment (one file slot per message — the
+	//     attachment JSONB is a single object).
 	//   --attach-text <filename> <content>
 	//   --attach-bytes <filename> --bytes-b64 <b64> [--bytes-mime <mime>]
 	var attachment map[string]any
+	var docRefs []string
 	switch {
 	case flagValue(args, "--generate-image") != "":
 		return CliResult{Text: "image generation not configured on this host", ExitCode: 1}, nil
+	case flagValue(args, "--attach") != "":
+		for _, p := range strings.Split(flagValue(args, "--attach"), ",") {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			if docableExt(workspaceExt(p)) {
+				docID, err := createWorkspaceDoc(ctx, env, convoID, p)
+				if err != nil {
+					return CliResult{Text: "attach " + p + ": " + err.Error(), ExitCode: 1}, nil
+				}
+				docRefs = append(docRefs, docID)
+				continue
+			}
+			if attachment != nil {
+				return CliResult{Text: "only one file attachment per reply — " + p + " doesn't fit; put additional files in Documents or send separate replies", ExitCode: 1}, nil
+			}
+			att, err := env.Store.MaterializeWorkspaceAttachment(ctx, env.AgentID, p)
+			if err != nil {
+				return CliResult{Text: "attach " + p + ": " + err.Error(), ExitCode: 1}, nil
+			}
+			attachment = att
+		}
 	case flagValue(args, "--attach-text") != "":
 		filename := flagValue(args, "--attach-text")
 		content := flagValue(args, "--attach-text-content")
@@ -534,29 +564,29 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 		if filename == "" || content == "" {
 			return CliResult{Text: "--attach-text requires a filename and content", ExitCode: 1}, nil
 		}
-		attachment = map[string]any{"url": "", "name": filename, "kind": "file", "text": content}
+		att, err := materializeBytes(ctx, env.Store, []byte(content), filename, "")
+		if err != nil {
+			return CliResult{Text: "attach-text: " + err.Error(), ExitCode: 1}, nil
+		}
+		attachment = att
 	case flagValue(args, "--attach-bytes") != "":
 		filename := flagValue(args, "--attach-bytes")
 		b64 := flagValue(args, "--bytes-b64")
 		if filename == "" || b64 == "" {
 			return CliResult{Text: `--attach-bytes requires a filename and --bytes-b64 "<base64>"`, ExitCode: 1}, nil
 		}
-		att := map[string]any{"url": "", "name": filename, "kind": "file", "bytesB64": b64}
-		if m := flagValue(args, "--bytes-mime"); m != "" {
-			att["mime"] = strings.ToLower(m)
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(b64))
+		if err != nil {
+			return CliResult{Text: "attach-bytes: invalid base64: " + err.Error(), ExitCode: 1}, nil
+		}
+		att, err := materializeBytes(ctx, env.Store, raw, filename, strings.ToLower(flagValue(args, "--bytes-mime")))
+		if err != nil {
+			return CliResult{Text: "attach-bytes: " + err.Error(), ExitCode: 1}, nil
 		}
 		attachment = att
-	case flagValue(args, "--attach") != "":
-		url := flagValue(args, "--attach")
-		name := flagValue(args, "--attach-name")
-		if name == "" {
-			parts := strings.Split(url, "/")
-			name = parts[len(parts)-1]
-			if name == "" {
-				name = "attachment"
-			}
-		}
-		attachment = map[string]any{"url": url, "name": name, "kind": "img"}
+	}
+	if len(docRefs) > 0 {
+		body = strings.TrimSpace(body + "\n\n" + strings.Join(docRefs, " "))
 	}
 	flags := ReplyFlags{}
 	if q := flagValue(args, "--quote"); q != "" {

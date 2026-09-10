@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/objectstore"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -185,6 +189,8 @@ func TestCLIUnifiedDispatch(t *testing.T) {
 // --generate-image 503. The attachment JSONB lands on the message row.
 func TestCLIReplyAttachmentFlavors(t *testing.T) {
 	env, pool, ctx, convoID, _ := cliTestEnv(t)
+	// --attach-text/--attach-bytes now materialize → they need storage.
+	env.Store.SetAttachmentUploader(objectstore.NewLocal(t.TempDir()))
 	run := func(argv ...string) CliResult {
 		t.Helper()
 		res, err := RunCLI(ctx, env, argv)
@@ -196,19 +202,18 @@ func TestCLIReplyAttachmentFlavors(t *testing.T) {
 	// Advance seen baseline so replies aren't HELD.
 	_, _ = Inbox(ctx, env.Store, env.AgentID, convoID, false)
 
-	// --attach <url> → img attachment JSONB.
-	if res := run("reply", convoID, "see this", "--attach", "https://x.test/pic.png"); res.ExitCode != 0 {
-		t.Fatalf("attach url: %+v", res)
+	// --attach with a nonexistent workspace path → hard error (the old
+	// "treat the value as an image URL" behavior is gone).
+	if res := run("reply", convoID, "see this", "--attach", "notes/missing.md"); res.ExitCode != 1 || !strings.Contains(res.Text, "workspace read") {
+		t.Fatalf("attach missing path: %+v", res)
 	}
-	var attRaw []byte
-	if err := pool.QueryRow(ctx, `
-		SELECT attachment FROM messages
-		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'
-		 ORDER BY sequence DESC LIMIT 1`, convoID, env.AgentID).Scan(&attRaw); err != nil {
+	var agentMsgs int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM messages
+		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'`, convoID, env.AgentID).Scan(&agentMsgs); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(attRaw), `"img"`) || !strings.Contains(string(attRaw), "pic.png") {
-		t.Fatalf("attachment: %s", attRaw)
+	if agentMsgs != 0 {
+		t.Fatalf("failed attach must not post a message, got %d rows", agentMsgs)
 	}
 
 	// --attach-text <name> <content> → body consumed, file attachment.
@@ -227,10 +232,166 @@ func TestCLIReplyAttachmentFlavors(t *testing.T) {
 	if !strings.Contains(string(att2), `"file"`) || !strings.Contains(string(att2), "report.txt") {
 		t.Fatalf("attach-text: %s", att2)
 	}
+	// Materialized: real storage URL + size, not the old url:"" placeholder.
+	if !strings.Contains(string(att2), `/uploads/attachments-`) || !strings.Contains(string(att2), `"size":`) {
+		t.Fatalf("attach-text not materialized: %s", att2)
+	}
+
+	// --attach-bytes <name> --bytes-b64 <b64> [--bytes-mime] → materialized
+	// img attachment (real bytes in storage, kind from the mime).
+	res3 := run("reply", convoID, "bytes body", "--attach-bytes", "pic.png",
+		"--bytes-b64", "iVBORw0KGgo=", "--bytes-mime", "image/png")
+	if res3.ExitCode != 0 {
+		t.Fatalf("attach-bytes: %+v", res3)
+	}
+	var att3 []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT attachment FROM messages
+		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'
+		 ORDER BY sequence DESC LIMIT 1`, convoID, env.AgentID).Scan(&att3); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(att3), `"img"`) || !strings.Contains(string(att3), `/uploads/attachments-`) || !strings.Contains(string(att3), "image/png") {
+		t.Fatalf("attach-bytes: %s", att3)
+	}
 
 	// --generate-image → 503 (no image model on the Go tier).
 	if res := run("reply", convoID, "gen", "--generate-image", "a cat"); res.ExitCode != 1 || !strings.Contains(res.Text, "not configured") {
 		t.Fatalf("generate-image: %+v", res)
 	}
 	t.Log("CLI attachment flavors OK: --attach/--attach-text/--generate-image")
+}
+
+// TestReplyAttachWorkspaceFile: --attach of a non-doc workspace file
+// materializes a real attachment (url/key/kind/mime/size) whose stored
+// bytes match the workspace body — the frontend's download-card shape.
+func TestReplyAttachWorkspaceFile(t *testing.T) {
+	env, pool, ctx, convoID, _ := cliTestEnv(t)
+	dir := t.TempDir()
+	env.Store.SetAttachmentUploader(objectstore.NewLocal(dir))
+	const csvBody = "a,b\n1,2\n"
+	if err := env.Store.WorkspaceWrite(ctx, env.AgentID, "notes/data.csv", csvBody, env.CompanyID); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = Inbox(ctx, env.Store, env.AgentID, convoID, false)
+	res, err := RunCLI(ctx, env, []string{"reply", convoID, "data attached", "--attach", "notes/data.csv"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("reply: %v %+v", err, res)
+	}
+	var attRaw []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT attachment FROM messages
+		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'
+		 ORDER BY sequence DESC LIMIT 1`, convoID, env.AgentID).Scan(&attRaw); err != nil {
+		t.Fatal(err)
+	}
+	var att struct {
+		URL  string `json:"url"`
+		Key  string `json:"key"`
+		Kind string `json:"kind"`
+		Mime string `json:"mime"`
+		Size int    `json:"size"`
+	}
+	if err := json.Unmarshal(attRaw, &att); err != nil {
+		t.Fatalf("attachment json: %s", attRaw)
+	}
+	if att.URL != "/uploads/"+att.Key || !strings.HasPrefix(att.Key, "attachments-") || !strings.HasSuffix(att.Key, ".csv") {
+		t.Fatalf("url/key: %+v", att)
+	}
+	if att.Kind != "file" || att.Mime != "text/csv" || att.Size != len(csvBody) {
+		t.Fatalf("kind/mime/size: %+v", att)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, att.Key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != csvBody {
+		t.Fatalf("stored content mismatch: %q", data)
+	}
+}
+
+// TestReplyAttachWorkspaceDocCard: --attach of a .md workspace file
+// pins a Document to the conversation and appends the doc_<id> token
+// to the reply body — the frontend's DOCUMENT-card trigger. No
+// attachment JSONB, no object-storage write.
+func TestReplyAttachWorkspaceDocCard(t *testing.T) {
+	env, pool, ctx, convoID, ns := cliTestEnv(t)
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM documents WHERE company_id=$1`, "c-"+ns) })
+	env.DocRooms = document.NewManager(pool)
+	const mdBody = "# Title\n\nBody line\n"
+	if err := env.Store.WorkspaceWrite(ctx, env.AgentID, "notes/report.md", mdBody, env.CompanyID); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = Inbox(ctx, env.Store, env.AgentID, convoID, false)
+	res, err := RunCLI(ctx, env, []string{"reply", convoID, "report attached", "--attach", "notes/report.md"})
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("reply: %v %+v", err, res)
+	}
+	var body string
+	var attachment []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT body, attachment FROM messages
+		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'
+		 ORDER BY sequence DESC LIMIT 1`, convoID, env.AgentID).Scan(&body, &attachment); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(body, "report attached") {
+		t.Fatalf("body lost the reply text: %q", body)
+	}
+	var docID string
+	for _, f := range strings.Fields(body) {
+		if strings.HasPrefix(f, "doc_") {
+			docID = f
+			break
+		}
+	}
+	if docID == "" {
+		t.Fatalf("body missing doc token: %q", body)
+	}
+	if attachment != nil {
+		t.Fatalf("md attach must not set attachment jsonb: %s", attachment)
+	}
+	var title string
+	var convoRef *string
+	if err := pool.QueryRow(ctx,
+		`SELECT title, conversation_id FROM documents WHERE id=$1`, docID).Scan(&title, &convoRef); err != nil {
+		t.Fatalf("document row: %v", err)
+	}
+	if title != "report" || convoRef == nil || *convoRef != convoID {
+		t.Fatalf("title/conversation: %q %v", title, convoRef)
+	}
+	// The workspace content was seeded into the doc room (visible via
+	// the same ReadText surface `cumora doc read` uses).
+	seeded := env.DocRooms.ReadText(ctx, docID)
+	if !strings.Contains(seeded, "Body line") {
+		t.Fatalf("doc body was not seeded: %q", seeded)
+	}
+}
+
+// TestReplyAttachOversizeRejected: a workspace file above the shared
+// 25 MiB ceiling fails the whole reply with a size error and no
+// message row lands.
+func TestReplyAttachOversizeRejected(t *testing.T) {
+	env, pool, ctx, convoID, _ := cliTestEnv(t)
+	env.Store.SetAttachmentUploader(objectstore.NewLocal(t.TempDir()))
+	big := strings.Repeat("x", objectstore.MaxAttachmentBytes+1)
+	if err := env.Store.WorkspaceWrite(ctx, env.AgentID, "notes/big.bin", big, env.CompanyID); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = Inbox(ctx, env.Store, env.AgentID, convoID, false)
+	res, err := RunCLI(ctx, env, []string{"reply", convoID, "too big", "--attach", "notes/big.bin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 1 || !strings.Contains(res.Text, "max 26214400") {
+		t.Fatalf("oversize attach: %+v", res)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM messages
+		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'`, convoID, env.AgentID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("oversize attach posted %d messages", n)
+	}
 }

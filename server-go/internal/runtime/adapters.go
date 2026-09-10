@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/infra"
 )
 
@@ -17,6 +18,9 @@ type StoreAdapter struct {
 	// Redis backs the seen/hold/compose-anchor + worklog paths the CLI
 	// needs; the runtime Server.Redis may be the same instance.
 	Redis *infra.Redis
+	// DocRooms seeds document bodies (doc create / reply --attach of
+	// .md/.txt files); nil skips seeding.
+	DocRooms *document.Manager
 }
 
 var _ Store = (*StoreAdapter)(nil)
@@ -230,6 +234,7 @@ func (a *StoreAdapter) RunCli(ctx context.Context, agentID string, argv []string
 		Redis:     a.Redis,
 		AgentID:   agentID,
 		CompanyID: companyID,
+		DocRooms:  a.DocRooms,
 	}, rest)
 	if err != nil {
 		return CliResult{}, err

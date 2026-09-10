@@ -143,6 +143,9 @@ type MessageRow struct {
 // Store is the DB access for the loop (RuntimeClient subset).
 type Store struct {
 	Pool *pgxpool.Pool
+	// attach is the object-storage seam for attachment materialization
+	// (nil → materializing commands fail with a clear error).
+	attach AttachmentUploader
 }
 
 // LoadInbox returns the conversation's recent text messages, oldest
@@ -192,13 +195,13 @@ func (s *Store) SendMessage(ctx context.Context, convoID, authorID, body string)
 // JSONB payload (cli.ts reply --attach/--attach-text/--attach-bytes
 // parity).
 func (s *Store) SendMessageWithAttachment(ctx context.Context, convoID, authorID, body string, attachment map[string]any) (int64, error) {
-	return s.SendMessageWithQuote(ctx, convoID, authorID, body, "", attachment)
+	return s.SendMessageWithQuote(ctx, convoID, authorID, body, "", attachment, false, false)
 }
 
 // SendMessageWithQuote is the full insert: sequence claim, optional
 // quote target validation (same conversation only), verbatim gate, then
 // the message row.
-func (s *Store) SendMessageWithQuote(ctx context.Context, convoID, authorID, body, quotedMessageID string, attachment map[string]any) (int64, error) {
+func (s *Store) SendMessageWithQuote(ctx context.Context, convoID, authorID, body, quotedMessageID string, attachment map[string]any, enforceMonologue, enforceSelfVerbatim bool) (int64, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
 		return 0, err
@@ -234,6 +237,52 @@ func (s *Store) SendMessageWithQuote(ctx context.Context, convoID, authorID, bod
 		}
 	}
 
+	// Gate ③b: authoritative anti-monologue re-check (agents only, opt-in
+	// via enforceMonologue — the pre-insert check in ReplyWithAttachment
+	// is check-then-act and two parallel replies — e.g. a duplicated
+	// agent tool call — both read the pre-race tail and both insert, one
+	// body posted twice. The sequence claim above holds the conversation
+	// counter row lock until commit, so this check serializes against
+	// any sibling in flight).
+	if enforceMonologue && n > 2 {
+		var lastAuthor string
+		var lastAt time.Time
+		err := tx.QueryRow(ctx, `
+			SELECT author_id, created_at FROM messages
+			 WHERE conversation_id = $1
+			 ORDER BY sequence DESC LIMIT 1`, convoID).Scan(&lastAuthor, &lastAt)
+		if err == nil && lastAuthor == authorID {
+			if age := time.Since(lastAt); age < MonologueWindow {
+				ageSec := int64(age.Seconds())
+				if ageSec < 1 {
+					ageSec = 1
+				}
+				return 0, ErrMonologueDuplicate{AgeSec: ageSec}
+			}
+		} else if err != nil && err.Error() != "no rows in result set" {
+			return 0, err
+		}
+	}
+
+
+	// Gate ③c: self-verbatim duplicate check. NOT bypassable by
+	// --continue (that's the point — duplicated agent tool calls carry
+	// --continue precisely because they saw a HELD prompt, and identical
+	// consecutive self-text is a repost bug, not an override). The
+	// sequence claim's row lock serializes racing siblings, so each one
+	// sees the previous sibling's committed insert.
+	if enforceSelfVerbatim && strings.TrimSpace(body) != "" {
+		var lastAuthor, lastBody string
+		err := tx.QueryRow(ctx, `
+			SELECT author_id, body FROM messages
+			 WHERE conversation_id = $1
+			 ORDER BY sequence DESC LIMIT 1`, convoID).Scan(&lastAuthor, &lastBody)
+		if err == nil && lastAuthor == authorID && strings.TrimSpace(lastBody) == strings.TrimSpace(body) {
+			return 0, ErrSelfDuplicate{}
+		} else if err != nil && err.Error() != "no rows in result set" {
+			return 0, err
+		}
+	}
 	var attJSON any
 	if attachment != nil {
 		attJSON, _ = json.Marshal(attachment)
@@ -269,7 +318,7 @@ func (s *Store) SendMessageWithQuote(ctx context.Context, convoID, authorID, bod
 // its sequence. The legacy SendMessageWithQuote API remains unchanged;
 // HTTP callers use this to keep DB/bus/push/response ids identical.
 func (s *Store) SendMessageWithQuoteID(ctx context.Context, convoID, authorID, body, quotedMessageID string, attachment map[string]any) (string, int64, error) {
-	seq, err := s.SendMessageWithQuote(ctx, convoID, authorID, body, quotedMessageID, attachment)
+	seq, err := s.SendMessageWithQuote(ctx, convoID, authorID, body, quotedMessageID, attachment, false, false)
 	if err != nil {
 		return "", 0, err
 	}
@@ -429,6 +478,16 @@ type LastMessageRow struct {
 	CreatedAt time.Time
 }
 
+
+// ErrSelfDuplicate is the non-bypassable self-verbatim rejection
+// (gate ③c): the immediately-prior message in the conversation is our
+// own with identical text — a duplicated reply tool call, not an
+// intentional override.
+type ErrSelfDuplicate struct{}
+
+func (e ErrSelfDuplicate) Error() string {
+	return "duplicate of your own immediately-prior message (identical text already posted) — a repeated tool call, not a new message; don't repost"
+}
 // ErrVerbatimDuplicate mirrors the HELD-on-verbatim outcome (gate ③).
 type ErrVerbatimDuplicate struct {
 	PeerSeq int64
@@ -436,6 +495,17 @@ type ErrVerbatimDuplicate struct {
 
 func (e ErrVerbatimDuplicate) Error() string {
 	return fmt.Sprintf("HELD — verbatim duplicate of the immediately-prior peer post (seq=%d)", e.PeerSeq)
+}
+
+// ErrMonologueDuplicate mirrors the anti-monologue rejection (gate ③b):
+// a racing parallel reply tried to post a second consecutive message
+// inside MonologueWindow after our own just-committed one.
+type ErrMonologueDuplicate struct {
+	AgeSec int64
+}
+
+func (e ErrMonologueDuplicate) Error() string {
+	return fmt.Sprintf("you already posted %ds ago and nobody has replied yet — you can't post again until someone else speaks. Override only if truly urgent: rerun with --continue.", e.AgeSec)
 }
 
 // Turn runs one agent turn: build prompt from inbox, call the model,

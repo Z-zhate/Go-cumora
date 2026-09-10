@@ -38,6 +38,24 @@ func (s *Store) ParticipantBriefByID(ctx context.Context, id string) (*Participa
 // conversation between a and b — order-independent on members. A fresh
 // topic is written onto an existing conversation.
 func (s *Store) FindOrCreateDirect(ctx context.Context, aID, bID, companyID, topic string) (string, error) {
+	lo, hi := aID, bID
+	if hi < lo {
+		lo, hi = hi, lo
+	}
+	// Serialize find-or-create per (company, pair): two concurrent opens
+	// raced the check-then-insert and produced duplicate direct
+	// conversations (observed: "Atlas ↔ Nova" twice in one millisecond).
+	// The advisory xact lock releases on commit/rollback — pool-safe.
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`,
+		companyID+":"+lo, hi); err != nil {
+		return "", err
+	}
+
 	var id string
 	query := `
 		SELECT id FROM conversations
@@ -47,13 +65,16 @@ func (s *Store) FindOrCreateDirect(ctx context.Context, aID, bID, companyID, top
 		   AND jsonb_array_length(members) = 2
 		   AND company_id = $3
 		 ORDER BY created_at DESC LIMIT 1`
-	err := s.Pool.QueryRow(ctx, query,
+	err = tx.QueryRow(ctx, query,
 		jsonArray(aID), jsonArray(bID), companyID).Scan(&id)
 	if err == nil {
 		if topic != "" {
-			_, _ = s.Pool.Exec(ctx,
+			_, _ = tx.Exec(ctx,
 				`UPDATE conversations SET topic = $2, updated_at = NOW() WHERE id = $1`,
 				id, topic)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return "", err
 		}
 		return id, nil
 	}
@@ -77,11 +98,14 @@ func (s *Store) FindOrCreateDirect(ctx context.Context, aID, bID, companyID, top
 		bName = bBrief.Name
 	}
 	id = "direct-" + shortID()
-	_, err = s.Pool.Exec(ctx, `
+	_, err = tx.Exec(ctx, `
 		INSERT INTO conversations (id, kind, title, members, company_id, topic)
 		VALUES ($1, 'direct', $2, $3::jsonb, $4, $5)`,
 		id, fmt.Sprintf("%s ↔ %s", aName, bName), jsonArray2(aID, bID), companyID, nullIfEmpty(topic))
 	if err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return "", err
 	}
 	return id, nil

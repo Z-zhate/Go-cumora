@@ -220,7 +220,10 @@ func main() {
 			// global env (which points at the gateway with a per-user key) —
 			// the minimax-direct hardcode below is the legacy fallback only.
 			// MINIMAX_* stays injected either way: the in-pod minimax MCP
-			// (web search etc.) talks to minimax directly, not via the gateway.
+			// (entrypoint seeds it into /root/.claude.json +
+			// /root/.codex/config.toml) talks to minimax directly, not via the
+			// model gateway — injected for EVERY managed pod regardless of
+			// engine/model.
 			if m == "minimax-m2.5" || m == "MiniMax-M2.5" || e == "claude" {
 				opts.ExtraEnv["CUMORA_AGENT_SERVICE"] = "managed"
 				if !agent.Sub2apiConfigured() {
@@ -229,18 +232,18 @@ func main() {
 					opts.AnthropicBaseURL = anthropicBase
 					opts.AnthropicToken = anthropicToken
 				}
-				if v := os.Getenv("MINIMAX_API_HOST"); v != "" {
-					opts.ExtraEnv["MINIMAX_API_HOST"] = v
-				} else {
-					opts.ExtraEnv["MINIMAX_API_HOST"] = "https://api.minimaxi.com"
-				}
-				if v := os.Getenv("MINIMAX_API_KEY"); v != "" {
-					opts.ExtraEnv["MINIMAX_API_KEY"] = v
-				} else {
-					opts.ExtraEnv["MINIMAX_API_KEY"] = anthropicToken
-				}
 			} else {
 				opts.ExtraEnv["CUMORA_AGENT_SERVICE"] = "managed"
+			}
+			if v := os.Getenv("MINIMAX_API_HOST"); v != "" {
+				opts.ExtraEnv["MINIMAX_API_HOST"] = v
+			} else {
+				opts.ExtraEnv["MINIMAX_API_HOST"] = "https://api.minimaxi.com"
+			}
+			if v := os.Getenv("MINIMAX_API_KEY"); v != "" {
+				opts.ExtraEnv["MINIMAX_API_KEY"] = v
+			} else {
+				opts.ExtraEnv["MINIMAX_API_KEY"] = anthropicToken
 			}
 			// Engine wiring: participants.engine='claude' runs turns through the
 			// persistent Claude Code session inside the pod (pod-agent.ts →

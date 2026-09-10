@@ -252,7 +252,7 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
               disabled={busy}
               className="w-full py-2.5 rounded-[10px] text-[13px] font-semibold text-white transition disabled:opacity-50"
               style={{
-                background: 'var(--skype)',
+                background: 'var(--skype-btn)',
                 boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
               }}
             >
@@ -356,7 +356,7 @@ function CreatedInviteCard({ invite, onDone }: { invite: ApiInvitationWithToken;
     >
       <div className="flex items-center gap-2">
         <span className="w-5 h-5 rounded-full grid place-items-center text-white text-[11px] font-bold"
-              style={{ background: 'var(--skype)' }}>✓</span>
+              style={{ background: 'var(--skype-btn)' }}>✓</span>
         <div className="text-[13px] font-semibold text-ink-900">{headline}</div>
       </div>
       <div className="text-[11.5px] text-ink-500 italic font-display">

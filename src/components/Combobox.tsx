@@ -169,7 +169,7 @@ export function Combobox<T extends string = string>({
                 className={cn(
                   'flex h-9 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-[12.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-45',
                   selectedOption
-                    ? 'bg-skype text-white shadow-[0_10px_22px_-16px_rgba(0,120,200,0.82)]'
+                    ? 'bg-skype-btn text-white shadow-[0_10px_22px_-16px_rgba(0,120,200,0.82)]'
                     : active
                       ? 'bg-sky2-50 text-skype-deep'
                       : 'text-ink-700 hover:bg-sky2-50 hover:text-skype-deep',

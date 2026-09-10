@@ -15,6 +15,9 @@
   --skype-deep: #33BDF2;
   --skype-ink: #BFE9FF;
   --skype-soft: #0E2A3A;
+  /* Filled-surface blue for primary buttons/badges that carry white text —
+   * --skype (#00A8F0) is an accent on dark and fails contrast under white. */
+  --skype-btn: #0078C8;
   --sky-50: #0E1A24;
   --sky-100: #142634;
   --sky-200: #1B3444;
@@ -43,7 +46,7 @@
    * PURPLE on dark surfaces; the "private / intimate" register opposite
    * the brand sky-blue and the warm coral. */
   --whisper: #9D8BE0;
-  --whisper-deep: #7A67C8;
+  --whisper-deep: #9484E8;
   --whisper-50: #221F33;
   --whisper-100: #2B2745;
   --whisper-200: #3A3560;
@@ -65,9 +68,9 @@
   --ink-800: #D3DFE9;
   --ink-700: #B4C4D2;
   --ink-600: #93A8BA;
-  --ink-500: #75899C;
-  --ink-400: #5A7085;
-  --ink-300: #3E5468;
+  --ink-500: #7E93A6;
+  --ink-400: #7189A0;
+  --ink-300: #6E8499;
   --ink-200: #2C4152;  /* borders */
   --ink-100: #1D2F3E;  /* borders */
   --ink-50: #152230;   /* hover surface */
@@ -80,6 +83,7 @@
   --skype-deep-rgb: 51 189 242;
   --skype-ink-rgb: 191 233 255;
   --skype-soft-rgb: 14 42 58;
+  --skype-btn-rgb: 0 120 200;
   --sky-50-rgb: 14 26 36;
   --sky-100-rgb: 20 38 52;
   --sky-200-rgb: 27 52 68;
@@ -96,7 +100,7 @@
   --gold-deep-rgb: 224 165 46;
   --gold-soft-rgb: 58 47 20;
   --whisper-rgb: 157 139 224;
-  --whisper-deep-rgb: 122 103 200;
+  --whisper-deep-rgb: 148 132 232;
   --whisper-50-rgb: 34 31 51;
   --whisper-100-rgb: 43 39 69;
   --whisper-200-rgb: 58 53 96;
@@ -111,9 +115,9 @@
   --ink-800-rgb: 211 223 233;
   --ink-700-rgb: 180 196 210;
   --ink-600-rgb: 147 168 186;
-  --ink-500-rgb: 117 137 156;
-  --ink-400-rgb: 90 112 133;
-  --ink-300-rgb: 62 84 104;
+  --ink-500-rgb: 126 147 166;
+  --ink-400-rgb: 113 137 160;
+  --ink-300-rgb: 110 132 153;
   --ink-200-rgb: 44 65 82;
   --ink-100-rgb: 29 47 62;
   --ink-50-rgb: 21 34 48;

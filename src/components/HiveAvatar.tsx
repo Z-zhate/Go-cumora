@@ -13,6 +13,7 @@
 import type { CSSProperties } from 'react'
 import type { Participant } from '@/types'
 import { AVATAR_IMG_LOADING, useAvatarImg, useCachedAvatarSrc } from '@/lib/avatarCache'
+import { avatarInk } from '@/components/Avatar'
 
 interface Pos {
   /** center x (0–1, fraction of container) */
@@ -172,7 +173,7 @@ function PortraitFill({ p, fontSize, imgClassName = 'w-full h-full object-cover'
   const { showImg, imgKey, onError } = useAvatarImg(cachedSrc)
   if (!showImg) {
     return (
-      <span className="font-display font-medium text-white" style={{ letterSpacing: '-0.02em', fontSize }}>
+      <span className="font-display font-medium" style={{ letterSpacing: '-0.02em', fontSize, color: avatarInk(p.avatarBg) }}>
         {p.initial}
       </span>
     )
@@ -244,11 +245,12 @@ function SingleTile({ p, size, ringColor, showStatus }: {
   const fontSize = Math.round(size * 0.36)
   return (
     <div
-      className="relative inline-grid place-items-center rounded-full font-display font-medium text-white shrink-0"
+      className="relative inline-grid place-items-center rounded-full font-display font-medium shrink-0"
       style={{
         width: size,
         height: size,
         background: p.avatarBg,
+        color: avatarInk(p.avatarBg),
         fontSize,
       }}
     >

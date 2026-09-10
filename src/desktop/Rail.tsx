@@ -107,7 +107,7 @@ export function Rail() {
             {badge !== undefined && (
               <span
                 className="absolute top-1.5 right-1.5 min-w-4 h-4 px-1 rounded-full text-[10px] font-bold grid place-items-center"
-                style={{ background: 'var(--coral)', color: 'white', border: '2px solid var(--cloud)' }}
+                style={{ background: 'var(--coral)', color: '#3F120D', border: '2px solid var(--cloud)' }}
               >{badge}</span>
             )}
           </button>

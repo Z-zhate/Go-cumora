@@ -10,6 +10,7 @@ const config: Config = {
           deep: 'rgb(var(--skype-deep-rgb) / <alpha-value>)',
           ink: 'rgb(var(--skype-ink-rgb) / <alpha-value>)',
           soft: 'rgb(var(--skype-soft-rgb) / <alpha-value>)',
+          btn: 'rgb(var(--skype-btn-rgb) / <alpha-value>)',
         },
         sky2: {
           50: 'rgb(var(--sky2-50-rgb) / <alpha-value>)',

@@ -94,7 +94,7 @@ function ProfileTab() {
           <button
             type="button"
             onClick={signOut}
-            className="shrink-0 h-9 px-4 rounded-[8px] bg-ink-800 hover:bg-ink-900 text-white text-[13px] font-display transition-colors"
+            className="shrink-0 h-9 px-4 rounded-[8px] bg-ink-100 hover:bg-ink-200 text-ink-800 text-[13px] font-display transition-colors"
           >
             Sign out
           </button>
@@ -174,7 +174,7 @@ function AboutSection() {
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('cumora:open-updater'))}
           className="shrink-0 h-9 px-4 rounded-[8px] text-[13px] font-display transition-colors text-white"
-          style={{ background: 'var(--skype)' }}
+          style={{ background: 'var(--skype-btn)' }}
         >
           Check for updates
         </button>
@@ -326,7 +326,7 @@ function UsageTab() {
             <div className="font-display italic text-[12px] text-coral-deep mb-3">{state.message}</div>
             <button onClick={load}
               className="px-4 py-1.5 rounded-[8px] text-[12px] font-semibold text-white"
-              style={{ background: 'var(--skype)' }}>
+              style={{ background: 'var(--skype-btn)' }}>
               Try again
             </button>
           </div>
@@ -581,7 +581,7 @@ function ProjectsTab() {
                 onClick={create}
                 disabled={!name.trim() || busy}
                 className="px-4 py-1.5 rounded-[8px] text-[12px] font-semibold text-white disabled:opacity-50"
-                style={{ background: 'var(--skype)' }}
+                style={{ background: 'var(--skype-btn)' }}
               >{busy ? '…' : 'Create project'}</button>
               <button
                 onClick={() => { setCreating(false); setName(''); setDescription(''); setErr(null) }}
@@ -914,7 +914,7 @@ function ComputersTab() {
           <>
             {err && <div className="mt-4 text-[12px] text-coral-deep bg-coral-soft rounded-[8px] p-2">{err}</div>}
             <button onClick={addComputer} disabled={busy}
-              className="mt-4 px-4 py-2 rounded-[10px] bg-skype text-white text-[13px] font-semibold disabled:opacity-50">
+              className="mt-4 px-4 py-2 rounded-[10px] bg-skype-btn text-white text-[13px] font-semibold disabled:opacity-50">
               {busy ? 'Generating…' : '+ Add a computer'}
             </button>
           </>

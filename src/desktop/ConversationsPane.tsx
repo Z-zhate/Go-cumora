@@ -315,7 +315,7 @@ function ConvoRow({ c, selected, onClick, onContextMenu }: RowProps) {
               // show the per-row unread count") but switch to an ink chip
               // instead of coral — preserves the "silent" affordance.
               background: muted ? 'var(--ink-200)' : (isFreshPulled ? 'var(--gold)' : 'var(--coral)'),
-              color: muted ? 'var(--ink-700)' : (isFreshPulled ? 'var(--ink-900)' : 'white'),
+              color: muted ? 'var(--ink-700)' : (isFreshPulled ? 'var(--ink-900)' : '#3F120D'),
             }}
           >{c.unread}</span>
         )}
@@ -382,7 +382,7 @@ function SearchSection({ label, count, children }: { label: string; count: numbe
     <div className="mb-2">
       <div className="px-3 pt-3 pb-1 text-[10px] font-bold text-ink-300 tracking-[0.12em] uppercase flex items-center justify-between">
         <span>{label}</span>
-        <span className="text-ink-200 tracking-normal normal-case">{count}</span>
+        <span className="text-ink-400 tracking-normal normal-case">{count}</span>
       </div>
       {children}
     </div>
@@ -895,7 +895,7 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
             </svg>
           </button>
         ) : (
-          <kbd className="font-mono text-[10px] py-px px-1.5 bg-ink-100 rounded text-ink-500 shrink-0">⌘K</kbd>
+          <kbd className="font-mono text-[10px] py-px px-1.5 bg-ink-100 rounded text-ink-600 shrink-0">⌘K</kbd>
         )}
       </div>
 
@@ -940,8 +940,8 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
                 <span
                   className="inline-grid place-items-center min-w-[16px] h-4 px-1 rounded-full text-[9.5px] font-bold"
                   style={{
-                    background: isActive ? 'var(--skype)' : 'var(--coral)',
-                    color: 'white',
+                    background: isActive ? 'var(--skype-btn)' : 'var(--coral)',
+                    color: isActive ? 'white' : '#3F120D',
                   }}
                 >{unreadTotal}</span>
               )}

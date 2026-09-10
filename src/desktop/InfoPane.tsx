@@ -93,7 +93,7 @@ export function InfoPane() {
           disabled={opening}
           className="flex-1 py-2.5 px-3 text-white rounded-[9px] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50"
           style={{
-            background: 'var(--skype)',
+            background: 'var(--skype-btn)',
             boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.45)',
           }}
         >

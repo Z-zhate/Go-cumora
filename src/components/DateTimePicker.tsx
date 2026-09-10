@@ -280,7 +280,7 @@ export function DateTimePicker({
                       className={cn(
                         'w-9 h-8 rounded-md text-[12.5px] font-medium tabular-nums transition',
                         isSelected
-                          ? 'bg-skype text-white shadow-soft'
+                          ? 'bg-skype-btn text-white shadow-soft'
                           : isToday
                             ? 'text-skype-deep font-bold ring-1 ring-sky2-300'
                             : isCur
@@ -380,7 +380,7 @@ function Column({ label, values, selected, onPick }: {
               className={cn(
                 'w-10 h-7 rounded-md text-[12.5px] font-medium tabular-nums transition shrink-0',
                 isActive
-                  ? 'bg-skype text-white'
+                  ? 'bg-skype-btn text-white'
                   : 'text-ink-600 hover:bg-sky2-50',
               )}
             >{pad(v)}</button>

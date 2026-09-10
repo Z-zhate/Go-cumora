@@ -154,7 +154,7 @@ export function UpdateBanner({ forceOpen, onOpen }: BannerProps) {
       >
       <span
         className="w-7 h-7 rounded-full grid place-items-center text-white text-[14px] font-bold shrink-0"
-        style={{ background: 'var(--skype)' }}
+        style={{ background: 'var(--skype-btn)' }}
       >
         {isDownloaded ? '✓' : '↑'}
       </span>
@@ -172,7 +172,7 @@ export function UpdateBanner({ forceOpen, onOpen }: BannerProps) {
       <button
         onClick={onOpen}
         className="px-3 py-1.5 rounded-[8px] text-[12px] font-semibold text-white transition shrink-0"
-        style={{ background: 'var(--skype)' }}
+        style={{ background: 'var(--skype-btn)' }}
       >
         {isDownloaded ? 'Restart' : isDownloading ? 'View' : 'Update'}
       </button>
@@ -334,14 +334,14 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
             <button
               onClick={() => void check()}
               className="px-4 py-2 rounded-[9px] text-[12.5px] font-semibold text-white transition"
-              style={{ background: 'var(--skype)' }}
+              style={{ background: 'var(--skype-btn)' }}
             >Check again</button>
           )}
           {kind === 'checking' && (
             <button
               disabled
               className="px-4 py-2 rounded-[9px] text-[12.5px] font-semibold text-white opacity-60"
-              style={{ background: 'var(--skype)' }}
+              style={{ background: 'var(--skype-btn)' }}
             >Checking…</button>
           )}
           {kind === 'update-available' && (
@@ -349,7 +349,7 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
               onClick={() => void download()}
               className="px-5 py-2 rounded-[9px] text-[12.5px] font-semibold text-white transition"
               style={{
-                background: 'var(--skype)',
+                background: 'var(--skype-btn)',
                 boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
               }}
             >Download</button>
@@ -358,7 +358,7 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
             <button
               disabled
               className="px-5 py-2 rounded-[9px] text-[12.5px] font-semibold text-white opacity-60"
-              style={{ background: 'var(--skype)' }}
+              style={{ background: 'var(--skype-btn)' }}
             >Downloading…</button>
           )}
           {kind === 'update-downloaded' && (
@@ -366,7 +366,7 @@ export function UpdaterDialog({ open, onClose }: DialogProps) {
               onClick={() => void install()}
               className="px-5 py-2 rounded-[9px] text-[12.5px] font-semibold text-white transition"
               style={{
-                background: 'var(--skype)',
+                background: 'var(--skype-btn)',
                 boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
               }}
             >Restart now</button>

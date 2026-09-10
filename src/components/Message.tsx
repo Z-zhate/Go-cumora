@@ -609,7 +609,7 @@ function DocumentArtifactCard({ id: rawId, conversationId }: { id: string; conve
             <span className="block h-1 rounded-full bg-sky2-100 w-5" />
             <span className="block h-1 rounded-full bg-coral-soft/70 w-7" />
           </div>
-          <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-md grid place-items-center bg-skype text-white shadow-sm">
+          <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-md grid place-items-center bg-skype-btn text-white shadow-sm">
             <IFile className="w-3 h-3" strokeWidth={1.8} />
           </div>
         </div>
@@ -634,7 +634,7 @@ function DocumentArtifactCard({ id: rawId, conversationId }: { id: string; conve
           </div>
         </div>
 
-        <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-skype group-hover:text-white">
+        <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-skype-btn group-hover:text-white">
           Open
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
             <path d="M9 18l6-6-6-6" />
@@ -699,7 +699,7 @@ function BoardArtifactCard({ id: rawId }: { id: string }) {
             <span className="rounded bg-sky2-100" />
             <span className="rounded bg-ink-100" />
           </div>
-          <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-md grid place-items-center bg-skype-deep text-white shadow-sm">
+          <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-md grid place-items-center bg-[#0078C8] text-white shadow-sm">
             <IBoard className="w-3 h-3" strokeWidth={1.8} />
           </div>
         </div>
@@ -724,7 +724,7 @@ function BoardArtifactCard({ id: rawId }: { id: string }) {
           </div>
         </div>
 
-        <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-skype-deep group-hover:text-white">
+        <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-[#0078C8] group-hover:text-white">
           Open
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
             <path d="M9 18l6-6-6-6" />
@@ -787,7 +787,7 @@ function CardArtifactCard({ id: rawId }: { id: string }) {
             <span className="block h-1 rounded-full bg-sky2-100 w-7" />
             <span className="block h-1 rounded-full bg-sky2-100 w-6" />
           </div>
-          <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-md grid place-items-center bg-skype-deep text-white shadow-sm">
+          <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-md grid place-items-center bg-[#0078C8] text-white shadow-sm">
             <IBoard className="w-3 h-3" strokeWidth={1.8} />
           </div>
         </div>
@@ -816,7 +816,7 @@ function CardArtifactCard({ id: rawId }: { id: string }) {
           </div>
         </div>
 
-        <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-skype-deep group-hover:text-white">
+        <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-[#0078C8] group-hover:text-white">
           Peek
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
             <path d="M9 18l6-6-6-6" />
@@ -866,7 +866,7 @@ function CalendarArtifactCard({ id: rawId }: { id: string }) {
             <span className="mt-1 block h-1 rounded-full bg-sky2-100 w-8" />
             <span className="mt-1.5 block h-1 rounded-full bg-ink-100 w-6" />
           </div>
-          <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-md grid place-items-center bg-skype text-white shadow-sm">
+          <div className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-md grid place-items-center bg-skype-btn text-white shadow-sm">
             <ICalendar className="w-3 h-3" strokeWidth={1.8} />
           </div>
         </div>
@@ -895,7 +895,7 @@ function CalendarArtifactCard({ id: rawId }: { id: string }) {
           </div>
         </div>
 
-        <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-skype group-hover:text-white">
+        <div className="ml-1 h-8 px-3 rounded-full bg-sky2-50 text-skype-deep text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition group-hover:bg-skype-btn group-hover:text-white">
           Open
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5">
             <path d="M9 18l6-6-6-6" />

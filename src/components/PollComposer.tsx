@@ -266,8 +266,8 @@ export function PollComposer({ onSubmitted, onCancel, conversationId }: Props) {
             onClick={submit}
             disabled={!canSubmit}
             className={cn(
-              'px-3 py-1 rounded-full font-semibold text-cloud transition',
-              canSubmit ? 'bg-skype-deep hover:brightness-105' : 'bg-ink-200 cursor-not-allowed',
+              'px-3 py-1 rounded-full font-semibold text-white transition',
+              canSubmit ? 'bg-[#0078C8] hover:brightness-105' : 'bg-ink-200 cursor-not-allowed',
             )}
           >
             {submitting ? '发布中…' : '发起投票'}

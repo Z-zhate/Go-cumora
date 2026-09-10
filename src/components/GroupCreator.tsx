@@ -236,7 +236,7 @@ export function GroupCreator({ onClose, initialPicked }: Props) {
             disabled={!canSubmit}
             className="px-5 py-2 rounded-[9px] text-[12.5px] font-semibold text-white transition disabled:opacity-50"
             style={{
-              background: 'var(--skype)',
+              background: 'var(--skype-btn)',
               boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
             }}
           >{busy ? 'Creating…' : `Create group${picked.size > 0 ? ` (${picked.size + 1})` : ''}`}</button>

@@ -53,7 +53,7 @@ export function Checkbox({
           className={cn(
             'pointer-events-none absolute inset-0 rounded-[7px] border transition duration-200 ease-out peer-focus-visible:ring-4 peer-focus-visible:ring-sky2-100',
             checked
-              ? 'border-skype bg-skype shadow-[0_5px_14px_-8px_rgba(0,120,200,0.75)]'
+              ? 'border-skype-btn bg-skype-btn shadow-[0_5px_14px_-8px_rgba(0,120,200,0.75)]'
               : 'border-ink-200 bg-paper shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] group-hover:border-sky2-300',
           )}
         />

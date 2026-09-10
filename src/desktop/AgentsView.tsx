@@ -98,7 +98,7 @@ function AgentCard({ p, onEdit, onDelete }: {
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: STATUS_COLOR[displayStatus] }} />
               {displayStatusLabel}
             </div>
-            <div className="inline-flex items-center gap-1 text-[11px] py-0.5 px-2 rounded-full text-ink-500"
+            <div className="inline-flex items-center gap-1 text-[11px] py-0.5 px-2 rounded-full text-ink-600"
               style={{ background: 'var(--ink-100)' }}
               title={hostOffline ? `${hostLabel} is offline` : `Runs on ${hostLabel}`}>
               <span>{hostIcon}</span>
@@ -127,7 +127,7 @@ function AgentCard({ p, onEdit, onDelete }: {
         <button
           onClick={openChat}
           disabled={openingChat}
-          className="flex-1 py-2 px-3 bg-skype text-white rounded-[9px] text-[12px] font-semibold transition disabled:opacity-60"
+          className="flex-1 py-2 px-3 bg-skype-btn text-white rounded-[9px] text-[12px] font-semibold transition disabled:opacity-60"
           style={{ boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.4)' }}>
           {openingChat ? 'Opening…' : 'Chat'}
         </button>
@@ -291,7 +291,7 @@ export function AgentsView() {
             onClick={openCreate}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] text-[12.5px] font-semibold text-white transition"
             style={{
-              background: 'var(--skype)',
+              background: 'var(--skype-btn)',
               boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
             }}
           >

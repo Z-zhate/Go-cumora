@@ -74,7 +74,7 @@ export function CompanySwitcher() {
       >
         <span
           className="w-4 h-4 rounded grid place-items-center text-[10px] font-bold text-white"
-          style={{ background: 'var(--skype)' }}
+          style={{ background: 'var(--skype-btn)' }}
         >
           {active ? active.name.charAt(0).toUpperCase() : '·'}
         </span>
@@ -103,7 +103,7 @@ export function CompanySwitcher() {
             >
               <span
                 className="w-5 h-5 rounded grid place-items-center text-[10px] font-bold text-white shrink-0"
-                style={{ background: 'var(--skype)' }}
+                style={{ background: 'var(--skype-btn)' }}
               >
                 {c.name.charAt(0).toUpperCase()}
               </span>
@@ -147,7 +147,7 @@ export function CompanySwitcher() {
                   onClick={() => void submitNew()}
                   disabled={!newName.trim() || busy}
                   className="flex-1 py-1.5 rounded text-[12px] font-semibold text-white disabled:opacity-50"
-                  style={{ background: 'var(--skype)' }}
+                  style={{ background: 'var(--skype-btn)' }}
                 >{busy ? '…' : 'Create'}</button>
                 <button
                   onClick={() => { setCreating(false); setNewName(''); setErr(null) }}

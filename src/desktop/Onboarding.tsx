@@ -78,7 +78,7 @@ export function Onboarding() {
                 </div>
                 {err && <div className="text-[12px] text-coral-deep bg-coral-soft rounded-[8px] p-2 mb-3">{err}</div>}
                 <button onClick={getCode} disabled={busy}
-                  className="px-5 py-2.5 rounded-[11px] bg-skype text-white text-[14px] font-semibold disabled:opacity-50">
+                  className="px-5 py-2.5 rounded-[11px] bg-skype-btn text-white text-[14px] font-semibold disabled:opacity-50">
                   {busy ? 'Generating…' : 'Add a computer'}
                 </button>
               </>

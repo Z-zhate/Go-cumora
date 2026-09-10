@@ -132,7 +132,7 @@ function Bubble({ msg }: { msg: ApiWhisperMessage }) {
       <div>
         <div className="text-[11.5px] mb-1 flex gap-2">
           <span className="font-bold text-ink-900 text-[12.5px]">{author.name}</span>
-          {tsLabel && <span className="text-ink-300">{tsLabel}</span>}
+          {tsLabel && <span className="text-ink-400">{tsLabel}</span>}
         </div>
         <div className="inline-block py-2.5 px-3.5 text-[13.5px] leading-[1.55] backdrop-blur-sm rounded-tl-[4px] rounded-tr-[14px] rounded-br-[14px] rounded-bl-[14px]"
           style={{

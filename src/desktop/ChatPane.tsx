@@ -1055,7 +1055,7 @@ export function Composer({
                     <span
                       className={cn(
                         'inline-flex items-center justify-center w-[26px] h-[26px] rounded-full font-mono text-[12px] font-semibold',
-                        active ? 'bg-skype-deep text-cloud' : 'bg-sky2-100 text-skype-deep',
+                        active ? 'bg-[#0078C8] text-white' : 'bg-sky2-100 text-skype-deep',
                       )}
                     >/</span>
                     <div className="flex-1 min-w-0">

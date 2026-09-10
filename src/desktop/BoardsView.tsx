@@ -953,7 +953,7 @@ function CardDetailModal({ boardId, card, columns, onClose }: {
                 <button
                   onClick={() => void postComment()}
                   disabled={!draftComment.trim() || posting}
-                  className="px-3 py-1.5 text-sm rounded-md bg-skype text-white hover:bg-skype-deep disabled:opacity-40 disabled:hover:bg-skype"
+                  className="px-3 py-1.5 text-sm rounded-md bg-skype-btn text-white hover:bg-[#0078C8] disabled:opacity-40 disabled:hover:bg-skype"
                 >Post comment</button>
               </div>
             </div>
@@ -1170,7 +1170,7 @@ function AssigneePicker({ value, onChange, meId }: {
                 className={cn(
                   'flex h-9 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-[12.5px] font-semibold transition',
                   selectedOption
-                    ? 'bg-skype text-white shadow-[0_10px_22px_-16px_rgba(0,120,200,0.82)]'
+                    ? 'bg-skype-btn text-white shadow-[0_10px_22px_-16px_rgba(0,120,200,0.82)]'
                     : active
                       ? 'bg-sky2-50 text-skype-deep'
                       : 'text-ink-700 hover:bg-sky2-50 hover:text-skype-deep',

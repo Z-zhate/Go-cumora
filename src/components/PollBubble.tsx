@@ -212,7 +212,7 @@ export function PollBubble({ msg }: Props) {
                   'relative z-[1] shrink-0 inline-flex items-center justify-center transition',
                   poll.mode === 'single' ? 'w-4 h-4 rounded-full' : 'w-4 h-4 rounded-[4px]',
                   checked
-                    ? 'bg-skype-deep border border-skype-deep text-white'
+                    ? 'bg-[#0078C8] border border-[#0078C8] text-white'
                     : 'border border-ink-200 bg-cloud',
                 )}
               >
@@ -270,7 +270,7 @@ export function PollBubble({ msg }: Props) {
               type="button"
               onClick={onSubmitMulti}
               disabled={submitting}
-              className="px-2.5 py-0.5 rounded-full bg-skype-deep text-white font-semibold tracking-wide hover:brightness-105 transition disabled:opacity-50"
+              className="px-2.5 py-0.5 rounded-full bg-[#0078C8] text-white font-semibold tracking-wide hover:brightness-105 transition disabled:opacity-50"
             >
               {submitting ? 'saving…' : 'submit'}
             </button>

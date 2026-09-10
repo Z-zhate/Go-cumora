@@ -14,6 +14,21 @@ interface Props {
   className?: string
 }
 
+/** Pick initial-letter ink by the avatar background's own luminance —
+ *  pastel avatar bgs (coral/gold) get dark warm ink, dark bgs keep white.
+ *  Averages every hex stop so two-stop gradients still classify right. */
+export function avatarInk(bg?: string): string {
+  if (!bg) return 'white'
+  const stops = bg.match(/#[0-9a-fA-F]{6}/g)
+  if (!stops) return 'white'
+  const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
+  const L = stops.reduce((acc, hex) => {
+    const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16)
+    return acc + 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+  }, 0) / stops.length
+  return L > 0.32 ? '#33231F' : 'white'
+}
+
 export function Avatar({ p, size = 44, showStatus = true, statusOverride, ringColor = 'var(--paper)', className }: Props) {
   const dotSize = Math.max(10, Math.round(size * 0.27))
   const fontSize = Math.round(size * 0.36)
@@ -50,7 +65,7 @@ export function Avatar({ p, size = 44, showStatus = true, statusOverride, ringCo
   }
 
   return (
-    <div className={cn('relative inline-grid place-items-center rounded-full font-display font-medium text-white tracking-tight shrink-0', className)} style={style}>
+    <div className={cn('relative inline-grid place-items-center rounded-full font-display font-medium tracking-tight shrink-0', className)} style={{ ...style, color: avatarInk(p.avatarBg) }}>
       {showImg ? (
         <img
           key={imgKey}
@@ -85,13 +100,14 @@ export function AvatarMini({ p, size = 28, ringColor = 'var(--cloud)' }: { p: Pa
   const { showImg, imgKey, onError } = useAvatarImg(cachedSrc)
   return (
     <div
-      className="rounded-full grid place-items-center font-display font-medium text-white relative"
+      className="rounded-full grid place-items-center font-display font-medium relative"
       style={{
         width: size,
         height: size,
         background: showImg ? 'transparent' : p.avatarBg,
         border: `2.5px solid ${ringColor}`,
         fontSize: Math.round(size * 0.4),
+        color: avatarInk(p.avatarBg),
       }}
     >
       {showImg
@@ -120,7 +136,7 @@ export function AvatarStack({ ps, size = 28, max = 4 }: { ps: Participant[]; siz
       ))}
       {overflow > 0 && (
         <div
-          className="rounded-full grid place-items-center text-ink-500 text-[10px] font-bold"
+          className="rounded-full grid place-items-center text-ink-600 text-[10px] font-bold"
           style={{
             width: size, height: size,
             background: 'var(--ink-100)',

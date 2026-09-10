@@ -313,7 +313,7 @@ function MonthGrid({ cursor, events, onEdit, onNew }: GridProps) {
                 <div className="flex items-center justify-between">
                   <span className={cn(
                     'inline-grid place-items-center w-5 h-5 rounded-full text-[11px] font-semibold',
-                    isToday ? 'bg-skype text-white' : 'text-ink-600',
+                    isToday ? 'bg-skype-btn text-white' : 'text-ink-600',
                   )}>{d.getDate()}</span>
                   {items.length > 3 && (
                     <span className="text-[10px] text-ink-400">+{items.length - 3}</span>
@@ -720,7 +720,7 @@ export function CalendarView() {
             onClick={() => openNew()}
             className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-full text-[12.5px] font-semibold text-white transition active:scale-[0.985]"
             style={{
-              background: 'var(--skype)',
+              background: 'var(--skype-btn)',
               boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.5)',
             }}
           >

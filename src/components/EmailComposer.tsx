@@ -562,7 +562,7 @@ export function EmailComposer() {
               'py-2 px-4 text-[12px] font-semibold text-white rounded-[9px] transition disabled:opacity-50',
             )}
             style={{
-              background: 'var(--skype)',
+              background: 'var(--skype-btn)',
               boxShadow: '0 4px 12px -3px rgba(0, 168, 240, 0.45)',
             }}
           >{sending ? 'Sending…' : isReply ? 'Send reply' : 'Send'}</button>

@@ -101,14 +101,14 @@ export function WhispersView() {
                       </>
                     )}
                   </div>
-                  <div className="text-[11.5px] text-ink-500 leading-[1.4] truncate font-display italic">
+                  <div className="text-[11.5px] text-ink-600 leading-[1.4] truncate font-display italic">
                     {isGroup && namesLabel
                       ? namesLabel
                       : (w.about ?? 'private thread')}
-                    <span className="not-italic text-ink-300"> · {w.msgCount}</span>
+                    <span className="not-italic text-ink-600"> · {w.msgCount}</span>
                   </div>
                 </div>
-                <div className="text-[10.5px] text-ink-300 tabular-nums">
+                <div className="text-[10.5px] text-ink-600 tabular-nums">
                   {new Date(w.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </div>
               </button>

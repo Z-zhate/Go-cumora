@@ -119,8 +119,10 @@ ARG OPENCLI_EXTENSION_VERSION=1.0.15
 # because pods run as root and --dangerously-skip-permissions is rejected for
 # root (residual permission prompts must become clean denials, not hangs).
 ARG CLAUDE_CODE_VERSION=2.1.259
+ARG CODEX_CLI_VERSION=0.153.4
 RUN npm install -g "@jackwener/opencli@${OPENCLI_CLI_VERSION}" \
- && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+ && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+ && npm install -g "@openai/codex@${CODEX_CLI_VERSION}"
 
 # Bundle the OpenCLI browser-bridge extension. Chrome needs the unpacked
 # extension directory passed via --load-extension, so we unzip at build

@@ -201,6 +201,23 @@ fi
 export IS_DEMO="${IS_DEMO:-1}"
 echo "[entrypoint] claude home seeded ($(ls /root/.claude/skills 2>/dev/null | wc -l | tr -d ' ') skills, mcp=minimax)"
 
+# ─── 4.6 Codex home seeding (same minimax MCP as claude) ──────────────
+# Codex reads $CODEX_HOME/config.toml. Unlike Claude Code, Codex does NOT
+# expand ${VAR} in mcp_servers env values, so bake the literal values here —
+# at pod start the server has already injected MINIMAX_API_HOST / MINIMAX_API_KEY
+# into the pod env (server-go podUserConfig). No-clobber: an existing
+# config.toml (auth, model overrides) always wins.
+if [ ! -f /root/.codex/config.toml ]; then
+  mkdir -p /root/.codex
+  cat > /root/.codex/config.toml <<EOF_TOML
+[mcp_servers.minimax]
+command = "uvx"
+args = ["--with", "mcp[cli]<2.0", "minimax-coding-plan-mcp"]
+env = { MINIMAX_API_HOST = "${MINIMAX_API_HOST:-https://api.minimaxi.com}", MINIMAX_API_KEY = "${MINIMAX_API_KEY:-}" }
+EOF_TOML
+fi
+echo "[entrypoint] codex home seeded (mcp=minimax)"
+
 # ─── 5. agent loop ────────────────────────────────────────────────────
 # Background it so we can keep handling SIGTERM (forwarded above) when
 # the pod terminates.

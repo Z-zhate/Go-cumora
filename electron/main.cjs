@@ -298,7 +298,7 @@ const AUTH_DONE_HTML = `<!doctype html>
 </head>
 <body>
   <div class="card">
-    <div class="cloud">☁️</div>
+    <div class="cloud">🤖</div>
     <h1 id="h1">已登录</h1>
     <p class="sub" id="sub">随时可以开始。</p>
     <button id="open" class="btn">

@@ -102,7 +102,7 @@ func AgentPodManifest(opts PodManifestOptions) []byte {
 	// 如需恢复，可在 CUMORA_AGENT_NAMESPACE != "default" 时再加回。
 	container := map[string]any{
 		"name": "agent-computer", "image": opts.Image, "imagePullPolicy": "IfNotPresent", "securityContext": security,
-		"resources":    map[string]any{"requests": map[string]any{"cpu": "50m", "memory": "320Mi"}, "limits": map[string]any{"cpu": "2500m", "memory": "1.5Gi"}},
+		"resources":    map[string]any{"requests": map[string]any{"cpu": "50m", "memory": "320Mi"}, "limits": map[string]any{"cpu": "2500m", "memory": "4Gi"}}, // 4Gi: browser-heavy turns accumulate page snapshots in turn history; 1.5Gi OOMKilled atlas mid-loop (exit 137)
 		"volumeMounts": []map[string]string{{"name": "chrome-profile", "mountPath": "/opt/chrome-profile"}},
 		"env":          []map[string]string{{"name": "CUMORA_AGENT_ID", "value": opts.AgentID}, {"name": "CUMORA_AGENT_RUNTIME_URL", "value": opts.RuntimeURL}, {"name": "CUMORA_AGENT_IDLE_MS", "value": fmt.Sprint(opts.IdleMS)}, {"name": "CUMORA_AGENT_NO_WORK_MS", "value": fmt.Sprint(opts.NoWorkMS)}, {"name": "CUMORA_PERSONA_DIR", "value": "/workspace"}, {"name": "CUMORA_AGENT_RUNTIME_TOKEN", "value": opts.RuntimeToken}, {"name": "AGENT_RUNTIME_SECRET", "value": opts.RuntimeSecret}, {"name": "REDIS_URL", "value": "redis://host.docker.internal:6380"}, {"name": "OPENAI_API_KEY", "value": opts.OpenAIKey}, {"name": "OPENAI_BASE_URL", "value": opts.OpenAIBaseURL}},
 	}

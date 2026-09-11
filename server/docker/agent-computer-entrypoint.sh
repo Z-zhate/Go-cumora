@@ -201,22 +201,38 @@ fi
 export IS_DEMO="${IS_DEMO:-1}"
 echo "[entrypoint] claude home seeded ($(ls /root/.claude/skills 2>/dev/null | wc -l | tr -d ' ') skills, mcp=minimax)"
 
-# ─── 4.6 Codex home seeding (same minimax MCP as claude) ──────────────
+# ─── 4.6 Codex home seeding (minimax MCP + gateway model provider) ─────
 # Codex reads $CODEX_HOME/config.toml. Unlike Claude Code, Codex does NOT
 # expand ${VAR} in mcp_servers env values, so bake the literal values here —
 # at pod start the server has already injected MINIMAX_API_HOST / MINIMAX_API_KEY
 # into the pod env (server-go podUserConfig). No-clobber: an existing
 # config.toml (auth, model overrides) always wins.
+# The [model_providers.sub2api] block pins codex to the gateway over plain
+# HTTPS: codex ≥0.15x defaults to a WebSocket Responses transport the gateway
+# doesn't speak (hangs in reconnect loops), so supports_websockets=false.
+# The model name stays a gateway-side alias (CODEX_MODEL, default gpt-6-astra)
+# so switching backends in sub2api needs no pod change. The gateway key itself
+# is never baked — codex reads it live from $OPENAI_API_KEY via env_key.
 if [ ! -f /root/.codex/config.toml ]; then
   mkdir -p /root/.codex
   cat > /root/.codex/config.toml <<EOF_TOML
+model = "${CODEX_MODEL:-gpt-6-astra}"
+model_provider = "sub2api"
+
 [mcp_servers.minimax]
 command = "uvx"
 args = ["--with", "mcp[cli]<2.0", "minimax-coding-plan-mcp"]
 env = { MINIMAX_API_HOST = "${MINIMAX_API_HOST:-https://api.minimaxi.com}", MINIMAX_API_KEY = "${MINIMAX_API_KEY:-}" }
+
+[model_providers.sub2api]
+name = "sub2api"
+base_url = "${CODEX_BASE_URL:-http://host.docker.internal:8300/v1}"
+env_key = "OPENAI_API_KEY"
+wire_api = "responses"
+supports_websockets = false
 EOF_TOML
 fi
-echo "[entrypoint] codex home seeded (mcp=minimax)"
+echo "[entrypoint] codex home seeded (mcp=minimax, provider=sub2api)"
 
 # ─── 5. agent loop ────────────────────────────────────────────────────
 # Background it so we can keep handling SIGTERM (forwarded above) when

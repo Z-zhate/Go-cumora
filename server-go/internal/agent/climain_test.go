@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,11 +257,55 @@ func TestCLIReplyAttachmentFlavors(t *testing.T) {
 		t.Fatalf("attach-bytes: %s", att3)
 	}
 
-	// --generate-image → 503 (no image model on the Go tier).
+	// --generate-image without a key → legacy 503 text.
+	t.Setenv("DASHSCOPE_API_KEY", "")
 	if res := run("reply", convoID, "gen", "--generate-image", "a cat"); res.ExitCode != 1 || !strings.Contains(res.Text, "not configured") {
-		t.Fatalf("generate-image: %+v", res)
+		t.Fatalf("generate-image unconfigured: %+v", res)
 	}
 	t.Log("CLI attachment flavors OK: --attach/--attach-text/--generate-image")
+}
+
+// TestCLIReplyGenerateImage exercises the DashScope backend behind an
+// httptest mock: generation response carries an image URL on the same
+// mock host, which serves 1px PNG bytes. Asserts the reply posts with
+// a materialized img attachment.
+func TestCLIReplyGenerateImage(t *testing.T) {
+	env, pool, ctx, convoID, _ := cliTestEnv(t)
+	env.Store.SetAttachmentUploader(objectstore.NewLocal(t.TempDir()))
+	var mockURL string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/services/aigc/multimodal-generation/generation", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"output":{"choices":[{"message":{"role":"assistant","content":[{"type":"image","image":"%s/pic.png"}]}}]}}`, mockURL)
+	})
+	mux.HandleFunc("/pic.png", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write([]byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	mockURL = srv.URL
+	t.Setenv("DASHSCOPE_API_KEY", "test-key")
+	t.Setenv("DASHSCOPE_BASE_URL", srv.URL)
+	t.Setenv("IMAGE_GEN_MODEL", "qwen-image-3.0")
+	_, _ = Inbox(ctx, env.Store, env.AgentID, convoID, false)
+	res, err := RunCLI(ctx, env, []string{"reply", convoID, "here is your image", "--generate-image", "a cat"})
+	if err != nil {
+		t.Fatalf("RunCLI: %v", err)
+	}
+	if res.ExitCode != 0 {
+		t.Fatalf("generate-image: %+v", res)
+	}
+	var att []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT attachment FROM messages
+		 WHERE conversation_id=$1 AND author_id=$2 AND kind='text'
+		 ORDER BY sequence DESC LIMIT 1`, convoID, env.AgentID).Scan(&att); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(att), `"img"`) || !strings.Contains(string(att), `/uploads/attachments-`) {
+		t.Fatalf("generate-image not materialized: %s", att)
+	}
 }
 
 // TestReplyAttachWorkspaceFile: --attach of a non-doc workspace file

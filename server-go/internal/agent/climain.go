@@ -373,7 +373,7 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 	case "palette":
 		return CliResult{Text: "image generation not configured on this host", ExitCode: 1}, nil
 	case "image":
-		return cliImage(args), nil
+		return cliImage(ctx, env, args)
 	case "email":
 		return cliEmail(ctx, env, args)
 	case "contacts":
@@ -494,11 +494,19 @@ func cliSkills(ctx context.Context, env *CliEnv, args []string) (CliResult, erro
 	}
 }
 
-func cliImage(args []string) CliResult {
+func cliImage(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	if len(args) == 0 || first(args) != "generate" {
-		return CliResult{Text: `usage: image generate "<prompt>" [--size square|wide|tall] [--as <id>] [--json]`, ExitCode: 1}
+		return CliResult{Text: `usage: image generate "<prompt>" [--size square|wide|tall] [--as <id>] [--json]`, ExitCode: 1}, nil
 	}
-	return CliResult{Text: "image generation not configured on this host", ExitCode: 1}
+	prompt := strings.TrimSpace(strings.Join(stripImageGenFlags(stripReplyFlags(args[1:])), " "))
+	if prompt == "" {
+		return CliResult{Text: `usage: image generate "<prompt>" [--size square|wide|tall]`, ExitCode: 1}, nil
+	}
+	apiKey, _, _ := imageGenConfig()
+	if apiKey == "" {
+		return CliResult{Text: "image generation not configured on this host", ExitCode: 1}, nil
+	}
+	return cliImageGenerate(ctx, env.Store, prompt, flagValue(args, "--size"), flagValue(args, "--json") != "")
 }
 
 func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
@@ -516,13 +524,11 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 		}
 		body = b
 	}
-	// Attachment flavors (--generate-image is a documented 503 — no
-	// image model on the Go tier yet):
+	// Attachment flavors (--generate-image calls DashScope when
+	// DASHSCOPE_API_KEY is set, else the legacy 503 text):
 	//   --attach <workspace path>[,<workspace path>…]
 	//     .md/.markdown/.txt files become pinned Document cards (the
 	//     reply body gains the doc_<id> token the frontend renders);
-	//     everything else materializes into object storage as a real
-	//     downloadable attachment (one file slot per message — the
 	//     attachment JSONB is a single object).
 	//   --attach-text <filename> <content>
 	//   --attach-bytes <filename> --bytes-b64 <b64> [--bytes-mime <mime>]
@@ -530,7 +536,19 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 	var docRefs []string
 	switch {
 	case flagValue(args, "--generate-image") != "":
-		return CliResult{Text: "image generation not configured on this host", ExitCode: 1}, nil
+		genPrompt := strings.TrimSpace(flagValue(args, "--generate-image"))
+		if genPrompt == "" {
+			genPrompt = "an illustration"
+		}
+		data, mime, err := GenerateImage(ctx, genPrompt, flagValue(args, "--size"))
+		if err != nil {
+			return CliResult{Text: "generate image: " + err.Error(), ExitCode: 1}, nil
+		}
+		att, err := materializeBytes(ctx, env.Store, data, fmt.Sprintf("generated-%d.png", time.Now().UnixNano()), mime)
+		if err != nil {
+			return CliResult{Text: "generate image: " + err.Error(), ExitCode: 1}, nil
+		}
+		attachment = att
 	case flagValue(args, "--attach") != "":
 		for _, p := range strings.Split(flagValue(args, "--attach"), ",") {
 			p = strings.TrimSpace(p)

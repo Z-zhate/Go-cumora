@@ -22,7 +22,7 @@ func liveKubectl(t *testing.T) *ExecKubectlRunner {
 	if _, err := exec.LookPath("kubectl"); err != nil {
 		t.Skip("kubectl not on PATH")
 	}
-	kubeContext := os.Getenv("CUMORA_KUBECTL_CONTEXT")
+	kubeContext := os.Getenv("CGPOOL_KUBECTL_CONTEXT")
 	if kubeContext == "" {
 		kubeContext = "orbstack"
 	}

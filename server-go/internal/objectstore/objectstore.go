@@ -29,12 +29,12 @@ import (
 const MaxAttachmentBytes = 25 * 1024 * 1024
 
 // UploadDir is the local-mode storage root: UPLOAD_DIR env, default
-// os.TempDir()/cumora-uploads (api uploadDir() parity).
+// os.TempDir()/cgpool-uploads (api uploadDir() parity).
 func UploadDir() string {
 	if d := os.Getenv("UPLOAD_DIR"); d != "" {
 		return d
 	}
-	return filepath.Join(os.TempDir(), "cumora-uploads")
+	return filepath.Join(os.TempDir(), "cgpool-uploads")
 }
 
 // --- R2 (SigV4; router.ts / presignR2Put parity) -------------------------

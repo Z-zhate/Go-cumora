@@ -72,7 +72,7 @@ func TestApnsSenderWireShapeAndDeadTokens(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"reason": reason})
 	}))
 	defer srv.Close()
-	s := &ApnsSender{KeyP8: keyPEM, KeyID: "KID1", TeamID: "TEAM1", Topic: "app.cumora", Host: srv.URL}
+	s := &ApnsSender{KeyP8: keyPEM, KeyID: "KID1", TeamID: "TEAM1", Topic: "app.cgpool", Host: srv.URL}
 
 	err := s.Send(context.Background(), "ios", "tok123", PushPayload{
 		Title: "Atlas", Body: "hello", Data: map[string]any{"threadId": "c1", "convoId": "c1"},
@@ -86,7 +86,7 @@ func TestApnsSenderWireShapeAndDeadTokens(t *testing.T) {
 	if !strings.HasPrefix(gotAuth, "bearer ey") {
 		t.Fatalf("auth = %q", gotAuth)
 	}
-	if gotTopic != "app.cumora" || gotPushType != "alert" {
+	if gotTopic != "app.cgpool" || gotPushType != "alert" {
 		t.Fatalf("apns headers: %q %q", gotTopic, gotPushType)
 	}
 	aps, _ := gotBody["aps"].(map[string]any)

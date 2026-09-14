@@ -440,7 +440,7 @@ func TestRenderSteerBatchVerbatimUnderThreshold(t *testing.T) {
 		"2 new messages received while you were working",
 		"@alice (in conversation c-1)",
 		"@bob (in conversation c-2)",
-		"cumora reply <that exact id>",
+		"cgpool reply <that exact id>",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("verbatim batch missing %q:\n%s", want, out)

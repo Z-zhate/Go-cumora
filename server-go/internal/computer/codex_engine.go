@@ -95,7 +95,7 @@ func NewCodexEngine(cfg CodexEngineConfig) (*CodexEngine, error) {
 	// Begin handshake (queueMicrotask parity).
 	e.mu.Lock()
 	e.initID = e.reqLocked("initialize", map[string]any{
-		"clientInfo":   map[string]any{"name": "cumora-daemon", "version": "1.0.0"},
+		"clientInfo":   map[string]any{"name": "cgpool-daemon", "version": "1.0.0"},
 		"capabilities": map[string]any{"experimentalApi": true},
 	})
 	e.mu.Unlock()

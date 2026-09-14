@@ -1,4 +1,4 @@
-// cumora poll — create / show / vote / close (polls.ts + cli.ts
+// cgpool poll — create / show / vote / close (polls.ts + cli.ts
 // cmdPoll parity). Poll payload rides on messages.poll JSONB; votes
 // live in poll_votes; each change publishes CH_POLLS (the scheduler's
 // poll-author wake consumes it).
@@ -268,7 +268,7 @@ func (s *Store) PollVote(ctx context.Context, r RedisAccess, companyID, messageI
 		"type": "poll.updated", "conversationId": convoID, "messageId": messageID,
 		"companyId": pollCompany, "poll": poll, "tallies": tallies, "actorId": voterID,
 	})
-	_ = r.Publish(ctx, "cumora:polls", string(ev))
+	_ = r.Publish(ctx, "cgpool:polls", string(ev))
 	return nil
 }
 
@@ -302,7 +302,7 @@ func (s *Store) PollClose(ctx context.Context, r RedisAccess, companyID, message
 		"type": "poll.updated", "conversationId": convoID, "messageId": messageID,
 		"companyId": companyID, "poll": poll, "tallies": tallies, "actorId": me,
 	})
-	_ = r.Publish(ctx, "cumora:polls", string(ev))
+	_ = r.Publish(ctx, "cgpool:polls", string(ev))
 	return nil
 }
 

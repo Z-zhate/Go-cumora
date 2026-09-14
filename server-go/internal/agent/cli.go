@@ -17,7 +17,7 @@ import (
 // package implements the seen/hold/claim semantics).
 type RedisAccess = *infra.Redis
 
-// ReplyFlags mirrors the cumora reply flag surface relevant to dedup.
+// ReplyFlags mirrors the cgpool reply flag surface relevant to dedup.
 type ReplyFlags struct {
 	// SendAnyway acknowledges a prior HELD envelope (needs a live hold
 	// token; consumed atomically). Preemptive use is ignored.
@@ -208,7 +208,7 @@ func ReplyWithAttachment(ctx context.Context, s *Store, r RedisAccess, me, convo
 					"quoted": quotedAny,
 				},
 			})
-			_ = r.Publish(ctx, "cumora:msg.new", string(ev))
+			_ = r.Publish(ctx, "cgpool:msg.new", string(ev))
 		}
 	}
 	return &ReplyResult{Seq: seq, MessageID: messageID}, nil

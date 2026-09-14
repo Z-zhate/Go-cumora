@@ -43,7 +43,7 @@ ios/App/.symlinks
 .cap-tmp/
 
 # TestFlight archive / IPA outputs from `xcodebuild archive`
-/build/Cumora.xcarchive
+/build/Cgpool.xcarchive
 /build/ipa
 /build/sim
 

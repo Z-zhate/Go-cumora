@@ -104,7 +104,7 @@ func (s *Server) resolveInboundRecipient(ctx context.Context, addr string) (part
 		return "", "", false
 	}
 	// Human fallback: users.auth email via company_members (the human's
-	// cumora address may not be minted on participants yet).
+	// cgpool address may not be minted on participants yet).
 	err = s.Auth.Pool.QueryRow(ctx, `
 		SELECT u.id, cm.company_id
 		  FROM users u
@@ -261,7 +261,7 @@ func (s *Server) handleInboundEmail(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 503, "inbound email disabled (EMAIL_INBOUND_HMAC_SECRET unset)")
 		return
 	}
-	sig := r.Header.Get("X-Cumora-Signature")
+	sig := r.Header.Get("X-Cgpool-Signature")
 	if sig == "" {
 		sig = r.Header.Get("X-Signature")
 	}
@@ -373,7 +373,7 @@ func (s *Server) handleInboundEmail(w http.ResponseWriter, r *http.Request) {
 				"authorId":       senderID,
 				"recipients":     []string{rcptPID},
 			})
-			_ = s.Redis.Publish(r.Context(), "cumora:msg.new", string(ev))
+			_ = s.Redis.Publish(r.Context(), "cgpool:msg.new", string(ev))
 		}
 	}
 

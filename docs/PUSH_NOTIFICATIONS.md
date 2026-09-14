@@ -1,6 +1,6 @@
 # Push notifications (iOS APNs + Android FCM)
 
-Cumora's mobile clients deliver chat-message notifications when the app
+Cgpool's mobile clients deliver chat-message notifications when the app
 is backgrounded or killed — iOS via APNs, Android via FCM. When
 the app is foregrounded the in-app `NotificationToasts` stack handles
 presentation instead — see `src/components/NotificationToasts.tsx`.
@@ -40,7 +40,7 @@ at boot.
    - Select `io.cumora.app` → check **Push Notifications** under
      Capabilities → **Save**.
 2. **Mint an APNs Auth Key (`.p8`).**
-   - developer.apple.com → Keys → **+** → name it "Cumora APNs" →
+   - developer.apple.com → Keys → **+** → name it "Cgpool APNs" →
      check **Apple Push Notifications service (APNs)** → Continue → Register.
    - **Download the `.p8` once**. Apple will not let you download it again.
    - Record the **Key ID** shown on the keys list (10-char string).
@@ -55,34 +55,34 @@ repo) and point the env vars at it.
 ### Local dev (`.env`)
 
 ```sh
-APNS_KEY_PATH=/Users/<you>/.cumora-secrets/AuthKey_<KEY_ID>.p8
+APNS_KEY_PATH=/Users/<you>/.cgpool-secrets/AuthKey_<KEY_ID>.p8
 APNS_KEY_ID=<KEY_ID>                # the 10-char Key ID
 APNS_TEAM_ID=<TEAM_ID>              # the 10-char Team ID
 APNS_TOPIC=io.cumora.app            # matches the bundle id
 APNS_ENV=development                # sandbox endpoint for Debug builds
 ```
 
-### Production (GKE — see `server/k8s/cumora-server.gke.yaml` for a deployment template)
+### Production (GKE — see `server/k8s/cgpool-server.gke.yaml` for a deployment template)
 
 Two Secrets:
 
-1. **`cumora`** — already exists. Append the four APNs scalars to it:
+1. **`cgpool`** — already exists. Append the four APNs scalars to it:
    ```sh
-   kubectl get secret cumora -o json \
+   kubectl get secret cgpool -o json \
      | jq '.data["APNS_KEY_ID"]   |= "'$(echo -n "<KEY_ID>"   | base64)'"
          | .data["APNS_TEAM_ID"]  |= "'$(echo -n "<TEAM_ID>" | base64)'"
          | .data["APNS_TOPIC"]    |= "'$(echo -n "io.cumora.app" | base64)'"
          | .data["APNS_ENV"]      |= "'$(echo -n "production"  | base64)'"' \
      | kubectl apply -f -
    ```
-   Or interactively: `kubectl edit secret cumora` and add the four base64-encoded keys.
+   Or interactively: `kubectl edit secret cgpool` and add the four base64-encoded keys.
 
-2. **`cumora-apns-key`** — new, holds only the `.p8` file. Create with:
+2. **`cgpool-apns-key`** — new, holds only the `.p8` file. Create with:
    ```sh
-   kubectl create secret generic cumora-apns-key \
+   kubectl create secret generic cgpool-apns-key \
      --from-file=AuthKey_<KEY_ID>.p8=/path/to/AuthKey_<KEY_ID>.p8
    ```
-   The deployment mounts this at `/var/run/secrets/cumora-apns/` and
+   The deployment mounts this at `/var/run/secrets/cgpool-apns/` and
    sets `APNS_KEY_PATH` accordingly (add the volume + mount to your
    production deployment manifest).
    The mount is declared `optional: true` so pods boot cleanly even
@@ -91,7 +91,7 @@ Two Secrets:
 3. **Apply the deployment** to pick up the new volume mount:
    ```sh
    kubectl apply -f <your-deployment>.yaml
-   kubectl rollout restart deployment/cumora-server
+   kubectl rollout restart deployment/cgpool-server
    ```
 
 If you change the Key ID later, update `APNS_KEY_PATH` in your

@@ -1,6 +1,6 @@
 // Polls REST surface (router.ts /polls parity). The endpoints are thin:
 // validation + membership live in the shared core (agent store Poll*,
-// the same functions the `cumora poll` CLI uses — Node keeps HTTP and
+// the same functions the `cgpool poll` CLI uses — Node keeps HTTP and
 // CLI in lockstep the same way via polls.ts).
 //
 //	POST /polls                  → 201 {messageId, sequence, poll}

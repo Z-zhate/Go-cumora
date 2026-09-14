@@ -44,13 +44,13 @@ func fakeResend(t *testing.T, status int, respond string) (*ResendEmailSender, *
 func TestResendSenderWireShape(t *testing.T) {
 	s, body, headers := fakeResend(t, 200, `{"id":"prov-1"}`)
 	id, err := s.Send(context.Background(),
-		"Atlas <atlas@cumora.ai>", "hello", "body text",
+		"Atlas <atlas@cgpool.ai>", "hello", "body text",
 		[]string{"a@x.com"}, []string{"cc@x.com"},
-		"parent@x.com", `["r1@x.com","r2@x.com"]`, "m-123@cumora.ai")
+		"parent@x.com", `["r1@x.com","r2@x.com"]`, "m-123@cgpool.ai")
 	if err != nil {
 		t.Fatalf("send: %v", err)
 	}
-	if id != "m-123@cumora.ai" {
+	if id != "m-123@cgpool.ai" {
 		t.Fatalf("smtp id = %q (must be OUR minted id, not the provider's)", id)
 	}
 	if (*headers)["Authorization"] != "Bearer rk-test" {
@@ -59,11 +59,11 @@ func TestResendSenderWireShape(t *testing.T) {
 	if !strings.HasPrefix((*headers)["Content-Type"], "application/json") {
 		t.Fatalf("content-type = %v", (*headers)["Content-Type"])
 	}
-	if (*body)["from"] != "Atlas <atlas@cumora.ai>" || (*body)["subject"] != "hello" || (*body)["text"] != "body text" {
+	if (*body)["from"] != "Atlas <atlas@cgpool.ai>" || (*body)["subject"] != "hello" || (*body)["text"] != "body text" {
 		t.Fatalf("body basics: %v", *body)
 	}
 	hdr, _ := (*body)["headers"].(map[string]any)
-	if hdr == nil || hdr["Message-ID"] != "<m-123@cumora.ai>" || hdr["In-Reply-To"] != "<parent@x.com>" {
+	if hdr == nil || hdr["Message-ID"] != "<m-123@cgpool.ai>" || hdr["In-Reply-To"] != "<parent@x.com>" {
 		t.Fatalf("threading headers: %v", hdr)
 	}
 	if hdr["References"] != "<r1@x.com> <r2@x.com>" {
@@ -196,10 +196,10 @@ func TestResendSenderDegradesWithoutKey(t *testing.T) {
 
 // Fallback minting when no caller-supplied Message-ID exists.
 func TestResendMintMessageIDFallback(t *testing.T) {
-	t.Setenv("EMAIL_DOMAIN", "cumora.ai")
+	t.Setenv("EMAIL_DOMAIN", "cgpool.ai")
 	s, _, _ := fakeResend(t, 200, `{"id":"p"}`)
 	id, err := s.Send(context.Background(), "f", "s", "t", []string{"a@x.com"}, nil, "", "", "")
-	if err != nil || !strings.HasSuffix(id, "@cumora.ai") || strings.Contains(id, "<") {
+	if err != nil || !strings.HasSuffix(id, "@cgpool.ai") || strings.Contains(id, "<") {
 		t.Fatalf("fallback id: %q err=%v", id, err)
 	}
 	if refs := splitReferences("<r1@c.ai>, <r2@c.ai>"); len(refs) != 2 || refs[0] != "r1@c.ai" {

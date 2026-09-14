@@ -9,12 +9,12 @@ import { join } from 'node:path'
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 // claude-engine.ts transitively imports status.ts → db/pool + redis. With no
-// CUMORA_RUNTIME_CLIENT those connect EAGERLY at module load and their retry
+// CGPOOL_RUNTIME_CLIENT those connect EAGERLY at module load and their retry
 // timers pin the event loop (the runner then never exits). Force http mode so
 // both stay lazy — must run BEFORE the imports below (static imports hoist).
-process.env.CUMORA_RUNTIME_CLIENT = 'http'
-process.env.CUMORA_AGENT_RUNTIME_URL ??= 'http://127.0.0.1:1/runtime'
-process.env.CUMORA_AGENT_RUNTIME_TOKEN ??= 'test-token'
+process.env.CGPOOL_RUNTIME_CLIENT = 'http'
+process.env.CGPOOL_AGENT_RUNTIME_URL ??= 'http://127.0.0.1:1/runtime'
+process.env.CGPOOL_AGENT_RUNTIME_TOKEN ??= 'test-token'
 process.env.DATABASE_URL ??= 'postgres://test:unused@127.0.0.1:1/none'
 
 const {
@@ -33,11 +33,11 @@ const tempDirs: string[] = []
 type EngineSession = InstanceType<typeof ClaudeSession>
 const sessions: EngineSession[] = []
 const savedPath = process.env.PATH
-const savedCwd = process.env.CUMORA_CLAUDE_CWD
+const savedCwd = process.env.CGPOOL_CLAUDE_CWD
 
 afterEach(async () => {
   process.env.PATH = savedPath
-  process.env.CUMORA_CLAUDE_CWD = savedCwd
+  process.env.CGPOOL_CLAUDE_CWD = savedCwd
   // Stop every fake engine even if a test failed mid-way — a live one holds
   // its stdin pipe open and the runner never exits.
   for (const s of sessions.splice(0)) { try { s.stop() } catch { /* ignore */ } }
@@ -63,7 +63,7 @@ function inboxRow(over: Partial<InboxRow>): InboxRow {
 
 // ── pure helpers ─────────────────────────────────────────────────────
 
-test('standing prompt carries identity, cumora mechanics and yield rules — but no set_turn_status', () => {
+test('standing prompt carries identity, cgpool mechanics and yield rules — but no set_turn_status', () => {
   const p = renderStandingPrompt(
     { name: 'Bram', role: 'backend engineer', style: 'terse, warm' },
     'agent-7',
@@ -71,7 +71,7 @@ test('standing prompt carries identity, cumora mechanics and yield rules — but
   assert.match(p, /You are Bram — backend engineer/)
   assert.match(p, /Voice\/style: terse, warm/)
   assert.match(p, /\/workspace\/IDENTITY\.md/)
-  assert.match(p, /cumora reply <conversationId> --file <path>/)
+  assert.match(p, /cgpool reply <conversationId> --file <path>/)
   assert.match(p, /--assignee agent-7/)
   assert.ok(p.includes(GLANCE_YIELD_RULES.slice(0, 60))) // verbatim inclusion
   // The tools are ABSENT here — the standing prompt must say so without the
@@ -120,7 +120,7 @@ test('digestInbox groups by conversation and renders calendar alarms as plain te
  *  lines in <tmp>/script.ndjson (one JSON event per line), then holds open —
  *  like the real persistent engine — until the caller closes stdin. */
 async function installFakeClaude(ndjsonLines: Array<Record<string, unknown>>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'cumora-claude-engine-'))
+  const root = await mkdtemp(join(tmpdir(), 'cgpool-claude-engine-'))
   tempDirs.push(root)
   const binDir = join(root, 'bin')
   await mkdir(binDir)
@@ -138,7 +138,7 @@ async function installFakeClaude(ndjsonLines: Array<Record<string, unknown>>): P
   // Pods spawn the engine with cwd=/workspace (FUSE mount); tests get a
   // writable stand-in. Both the cwd AND the fake binary must be in place
   // before ClaudeSession is constructed.
-  process.env.CUMORA_CLAUDE_CWD = root
+  process.env.CGPOOL_CLAUDE_CWD = root
   return root
 }
 
@@ -203,7 +203,7 @@ test('send() on a dead session fails fast instead of hanging', async () => {
 })
 
 test('busy session rejects a concurrent send instead of interleaving stdin', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cumora-claude-engine-'))
+  const root = await mkdtemp(join(tmpdir(), 'cgpool-claude-engine-'))
   tempDirs.push(root)
   const binDir = join(root, 'bin')
   await mkdir(binDir)
@@ -213,7 +213,7 @@ test('busy session rejects a concurrent send instead of interleaving stdin', asy
   await writeFile(fake, '#!/bin/sh\nsleep 30\n', 'utf8')
   await chmod(fake, 0o755)
   process.env.PATH = `${binDir}:${process.env.PATH ?? ''}`
-  process.env.CUMORA_CLAUDE_CWD = root
+  process.env.CGPOOL_CLAUDE_CWD = root
 
   const s = track(new ClaudeSession(['-p']))
   const inFlight = s.send('long turn')

@@ -23,6 +23,7 @@ import (
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/api"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/computer"
+	"github.com/cuczhangyi/go-cumora/server-go/internal/config"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/document"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/infra"
 	"github.com/cuczhangyi/go-cumora/server-go/internal/objectstore"
@@ -34,17 +35,32 @@ import (
 )
 
 func main() {
-	var addr string
-	var dsn, redisURL string
-	var runtimeSecret string
-	flag.StringVar(&addr, "addr", envOr("ADDR", ":8787"), "listen address")
-	flag.StringVar(&dsn, "dsn", envOr("MIGRATE_DATABASE_URL", "postgres://root:root@192.168.10.241:5432/cumora_poc?sslmode=disable"), "postgres DSN")
-	flag.StringVar(&redisURL, "redis", envOr("REDIS_URL", "redis://:redis6379@192.168.10.241:6379/0"), "redis URL")
+	var configPath, addr, dsn, redisURL, runtimeSecret string
+	flag.StringVar(&configPath, "config", os.Getenv("CONFIG_FILE"), "yaml config path (default: config.yaml in cwd / server-go/)")
+	flag.StringVar(&addr, "addr", "", "listen address (overrides config / ADDR)")
+	flag.StringVar(&dsn, "dsn", "", "postgres DSN (overrides config / MIGRATE_DATABASE_URL)")
+	flag.StringVar(&redisURL, "redis", "", "redis URL (overrides config / REDIS_URL)")
 	flag.StringVar(&runtimeSecret, "runtime-secret", os.Getenv("RUNTIME_JWT_SECRET"), "agent runtime JWT secret")
 	flag.Parse()
+
+	cfg, cfgUsed, err := config.Load(configPath)
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	addr = config.ResolveListen(addr, cfg)
+	dsn = config.ResolveDSN(dsn, cfg)
+	redisURL = config.ResolveRedisURL(redisURL, cfg)
 	if runtimeSecret == "" {
 		runtimeSecret = "dev-agent-runtime-secret-do-not-use-in-prod"
 	}
+	if cfgUsed != "" {
+		log.Printf("[boot] config file %s", cfgUsed)
+	} else {
+		log.Printf("[boot] no config.yaml found, using built-in defaults")
+	}
+	log.Printf("[boot] postgres %s", config.RedactURL(dsn))
+	log.Printf("[boot] redis %s", config.RedactURL(redisURL))
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -83,19 +99,19 @@ func main() {
 		go computer.StartPodGCLoop(ctx, kubectl, time.Minute)
 	}
 	if os.Getenv("ENABLE_CLUSTER_MONITOR") != "false" {
-		kubectlContext := os.Getenv("CUMORA_KUBECTL_CONTEXT")
+		kubectlContext := os.Getenv("CGPOOL_KUBECTL_CONTEXT")
 		if kubectlContext == "" && os.Getenv("NODE_ENV") != "production" {
 			kubectlContext = "orbstack"
 		}
-		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CUMORA_AGENT_NAMESPACE", "default")})
+		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CGPOOL_AGENT_NAMESPACE", "default")})
 		go computer.StartClusterFuseMonitor(ctx, kubectl, envDurationMS("CLUSTER_MONITOR_INTERVAL_MS", time.Minute), func(reason string) { log.Printf("[fuse-monitor] sustained pressure: %s", reason) })
 	}
 	if os.Getenv("ENABLE_CHROME_PVC_GC") != "false" {
-		kubectlContext := os.Getenv("CUMORA_KUBECTL_CONTEXT")
+		kubectlContext := os.Getenv("CGPOOL_KUBECTL_CONTEXT")
 		if kubectlContext == "" && os.Getenv("NODE_ENV") != "production" {
 			kubectlContext = "orbstack"
 		}
-		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CUMORA_AGENT_NAMESPACE", "default")})
+		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CGPOOL_AGENT_NAMESPACE", "default")})
 		interval, idle := time.Hour, 30*24*time.Hour
 		if raw := os.Getenv("CHROME_PVC_GC_INTERVAL_MS"); raw != "" {
 			if n, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && n > 0 {
@@ -132,17 +148,17 @@ func main() {
 		return info, err
 	}
 	if os.Getenv("ENABLE_AGENT_PODS") != "false" {
-		kubectlContext := os.Getenv("CUMORA_KUBECTL_CONTEXT")
+		kubectlContext := os.Getenv("CGPOOL_KUBECTL_CONTEXT")
 		if kubectlContext == "" && os.Getenv("NODE_ENV") != "production" {
 			kubectlContext = "orbstack"
 		}
-		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CUMORA_AGENT_NAMESPACE", "default")})
+		kubectl := computer.NewExecKubectlRunner(computer.KubectlRunnerOptions{Context: kubectlContext, Namespace: envOr("CGPOOL_AGENT_NAMESPACE", "default")})
 		podOrch := computer.NewOrchestrator(kubectl, 8, 30*time.Second)
 		podOrch.BeforeApply = func(ctx context.Context, agentID string) error {
-			if os.Getenv("CUMORA_CHROME_PROFILE_PVC") == "false" {
+			if os.Getenv("CGPOOL_CHROME_PROFILE_PVC") == "false" {
 				return nil
 			}
-			if err := kubectl.Apply(ctx, computer.ChromeProfilePVCManifest(agentID, envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"), os.Getenv("CUMORA_CHROME_PVC_STORAGECLASS"))); err != nil {
+			if err := kubectl.Apply(ctx, computer.ChromeProfilePVCManifest(agentID, envOr("CGPOOL_CHROME_PVC_SIZE", "500Mi"), os.Getenv("CGPOOL_CHROME_PVC_STORAGECLASS"))); err != nil {
 				log.Printf("[orchestrator] chrome PVC apply failed for %s: %v", agentID, err)
 			}
 			return nil
@@ -177,12 +193,12 @@ func main() {
 			opts := computer.PodManifestOptions{
 				AgentID: agentID, RuntimeToken: token,
 				RuntimeSecret: runtimeSecret,
-				Image:         envOr("CUMORA_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cumora-agent-computer:dev"),
-				RuntimeURL:    envOr("CUMORA_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"),
+				Image:         envOr("CGPOOL_AGENT_COMPUTER_IMAGE", "quay.io/yetoneful/cgpool-agent-computer:dev"),
+				RuntimeURL:    envOr("CGPOOL_AGENT_RUNTIME_SERVER_URL", "http://host.docker.internal:8787/runtime"),
 				OpenAIKey:     openaiKey, OpenAIBaseURL: openaiBase,
-				IdleMS:   envInt64("CUMORA_AGENT_IDLE_MS_DEFAULT", 10*60*1000),
-				NoWorkMS: envInt64("CUMORA_AGENT_NO_WORK_MS_DEFAULT", 5*60*1000),
-				UsePVC:   os.Getenv("CUMORA_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CUMORA_CHROME_PVC_SIZE", "500Mi"),
+				IdleMS:   envInt64("CGPOOL_AGENT_IDLE_MS_DEFAULT", 10*60*1000),
+				NoWorkMS: envInt64("CGPOOL_AGENT_NO_WORK_MS_DEFAULT", 5*60*1000),
+				UsePVC:   os.Getenv("CGPOOL_CHROME_PROFILE_PVC") != "false", PVCSize: envOr("CGPOOL_CHROME_PVC_SIZE", "500Mi"),
 				AnthropicBaseURL: anthropicBase, AnthropicToken: anthropicToken,
 				AnthropicModel: os.Getenv("ANTHROPIC_MODEL"), AnthropicSmallModel: os.Getenv("ANTHROPIC_SMALL_FAST_MODEL"),
 			}
@@ -196,7 +212,7 @@ func main() {
 				// Per-user lifetime overrides: env values already in ExtraEnv
 				// (set via user_pod_configs.env) win over the orchestrator
 				// defaults below; the k8s manifest emits them last so the
-				// container's CUMORA_AGENT_IDLE_MS reflects the override.
+				// container's CGPOOL_AGENT_IDLE_MS reflects the override.
 				if idle, noWork := podLifetime(extra); idle > 0 || noWork > 0 {
 					if idle > 0 {
 						opts.IdleMS = idle
@@ -225,7 +241,7 @@ func main() {
 			// model gateway — injected for EVERY managed pod regardless of
 			// engine/model.
 			if m == "minimax-m2.5" || m == "MiniMax-M2.5" || e == "claude" {
-				opts.ExtraEnv["CUMORA_AGENT_SERVICE"] = "managed"
+				opts.ExtraEnv["CGPOOL_AGENT_SERVICE"] = "managed"
 				if !agent.Sub2apiConfigured() {
 					opts.OpenAIKey = anthropicToken
 					opts.OpenAIBaseURL = "https://api.minimaxi.com/v1"
@@ -233,7 +249,7 @@ func main() {
 					opts.AnthropicToken = anthropicToken
 				}
 			} else {
-				opts.ExtraEnv["CUMORA_AGENT_SERVICE"] = "managed"
+				opts.ExtraEnv["CGPOOL_AGENT_SERVICE"] = "managed"
 			}
 			if v := os.Getenv("MINIMAX_API_HOST"); v != "" {
 				opts.ExtraEnv["MINIMAX_API_HOST"] = v
@@ -251,7 +267,7 @@ func main() {
 			// podUserConfig may have pre-set the env from user_pod_configs.service
 			// — participants.engine wins.
 			if e == "claude" {
-				opts.ExtraEnv["CUMORA_AGENT_ENGINE"] = "claude"
+				opts.ExtraEnv["CGPOOL_AGENT_ENGINE"] = "claude"
 				// ANTHROPIC_AUTH_TOKEN (Bearer) rides via opts.AnthropicToken;
 				// gateways that only read x-api-key need this one too.
 				if anthropicToken != "" {
@@ -260,16 +276,16 @@ func main() {
 					log.Printf("[agent-pod] agent %s: engine=claude but server env has no ANTHROPIC_AUTH_TOKEN/ANTHROPIC_API_KEY — claude turns will fail auth", agentID)
 				}
 			} else {
-				delete(opts.ExtraEnv, "CUMORA_AGENT_ENGINE")
+				delete(opts.ExtraEnv, "CGPOOL_AGENT_ENGINE")
 			}
 			return computer.AgentPodManifest(opts)
 		}
 		go func() {
-			// CUMORA_AGENT_EAGER_RECENT_MS (default 0): when non-zero, skip
+			// CGPOOL_AGENT_EAGER_RECENT_MS (default 0): when non-zero, skip
 			// agents whose last wake is older than this. Saves resource when
 			// the user has many idle cloud agents — those will still spin up
 			// the first time a message arrives.
-			recent := envInt64("CUMORA_AGENT_EAGER_RECENT_MS", 0)
+			recent := envInt64("CGPOOL_AGENT_EAGER_RECENT_MS", 0)
 			q := `
 				SELECT p.id, p.company_id FROM participants p
 				 JOIN companies c ON c.id = p.company_id
@@ -428,7 +444,7 @@ func main() {
 				"kind": "system", "body": body, "sequence": seq,
 			},
 		})
-		_ = rdb.Publish(ctx, "cumora:msg.new", string(b))
+		_ = rdb.Publish(ctx, "cgpool:msg.new", string(b))
 	})
 	mainMux := srv.Handler()
 
@@ -510,7 +526,7 @@ func podUserConfig(ctx context.Context, pool *pgxpool.Pool, companyID, globalAnt
 	if service == "claude" {
 		// Route this user's pod agents through the in-pod Claude Code engine
 		// (the managed-pod branch re-decides per agent from participants.engine).
-		extra["CUMORA_AGENT_ENGINE"] = "claude"
+		extra["CGPOOL_AGENT_ENGINE"] = "claude"
 		if extra["ANTHROPIC_BASE_URL"] == "" {
 			extra["ANTHROPIC_BASE_URL"] = globalAnthropicBase
 		}
@@ -531,7 +547,7 @@ func podUserConfig(ctx context.Context, pool *pgxpool.Pool, companyID, globalAnt
 			extra["OPENAI_MODEL_SUPPORT"] = *fastModel
 		}
 	}
-	extra["CUMORA_AGENT_SERVICE"] = service
+	extra["CGPOOL_AGENT_SERVICE"] = service
 	img := ""
 	if image != nil {
 		img = *image
@@ -539,15 +555,15 @@ func podUserConfig(ctx context.Context, pool *pgxpool.Pool, companyID, globalAnt
 	return extra, img
 }
 
-// podLifetime reads CUMORA_AGENT_IDLE_MS / CUMORA_AGENT_NO_WORK_MS from
+// podLifetime reads CGPOOL_AGENT_IDLE_MS / CGPOOL_AGENT_NO_WORK_MS from
 // a pod env-override map (set via user_pod_configs.env). Returns nil
 // when neither is present — callers fall back to the orchestrator defaults.
 // Values are milliseconds (matching the env contract pod-agent.ts reads).
 func podLifetime(extra map[string]string) (idleMS, noWorkMS int64) {
-	if v, err := strconv.ParseInt(extra["CUMORA_AGENT_IDLE_MS"], 10, 64); err == nil && v > 0 {
+	if v, err := strconv.ParseInt(extra["CGPOOL_AGENT_IDLE_MS"], 10, 64); err == nil && v > 0 {
 		idleMS = v
 	}
-	if v, err := strconv.ParseInt(extra["CUMORA_AGENT_NO_WORK_MS"], 10, 64); err == nil && v > 0 {
+	if v, err := strconv.ParseInt(extra["CGPOOL_AGENT_NO_WORK_MS"], 10, 64); err == nil && v > 0 {
 		noWorkMS = v
 	}
 	return

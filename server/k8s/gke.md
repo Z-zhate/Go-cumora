@@ -1,21 +1,21 @@
-# Deploying cumora on GKE
+# Deploying cgpool on GKE
 
-This is the step-by-step for getting `cumora-server` running on
+This is the step-by-step for getting `cgpool-server` running on
 Google Kubernetes Engine with Cloud SQL for PostgreSQL and
 Memorystore for Redis. The end state matches what we verified in
 OrbStack locally — server in K8s, per-agent Pods on-demand,
-FUSE-backed workspace via the cumora-fuse → /runtime/fs/* path.
+FUSE-backed workspace via the cgpool-fuse → /runtime/fs/* path.
 
 Variables you'll fill in (replace `REPLACE-*` placeholders as you go):
 
 ```
 PROJECT=your-gcp-project-id
 REGION=us-central1
-CLUSTER=cumora-prod
-SQL_INSTANCE=cumora-pg          # Cloud SQL instance name
-SQL_DB=cumora                   # database within the instance
-SQL_USER=cumora                 # PG user
-REDIS_INSTANCE=cumora-redis     # Memorystore instance
+CLUSTER=cgpool-prod
+SQL_INSTANCE=cgpool-pg          # Cloud SQL instance name
+SQL_DB=cgpool                   # database within the instance
+SQL_USER=cgpool                 # PG user
+REDIS_INSTANCE=cgpool-redis     # Memorystore instance
 QUAY_USER=...                   # quay.io credentials (or use Artifact Registry)
 ```
 
@@ -34,26 +34,26 @@ gcloud container clusters create $CLUSTER \
 gcloud container clusters get-credentials $CLUSTER --region $REGION
 ```
 
-Push the two cumora images (use git sha or semver, NOT `:dev`):
+Push the two cgpool images (use git sha or semver, NOT `:dev`):
 
 ```sh
 TAG=$(git rev-parse --short HEAD)
 
-docker build -f server/docker/cumora-server.Dockerfile \
-  -t quay.io/yetoneful/cumora-server:$TAG .
-docker push quay.io/yetoneful/cumora-server:$TAG
+docker build -f server/docker/cgpool-server.Dockerfile \
+  -t quay.io/yetoneful/cgpool-server:$TAG .
+docker push quay.io/yetoneful/cgpool-server:$TAG
 
 node server/src/scripts/build-agent-bundle.mjs
 docker build -f server/docker/agent-computer.Dockerfile \
-  -t quay.io/yetoneful/cumora-agent-computer:$TAG .
-docker push quay.io/yetoneful/cumora-agent-computer:$TAG
+  -t quay.io/yetoneful/cgpool-agent-computer:$TAG .
+docker push quay.io/yetoneful/cgpool-agent-computer:$TAG
 ```
 
-Substitute `REPLACE-TAG` in `cumora-server.gke.yaml` with `$TAG`.
+Substitute `REPLACE-TAG` in `cgpool-server.gke.yaml` with `$TAG`.
 
 When a change touches either the runtime API contract or
-`server/docker/agent-computer-cumora.sh`, deploy `cumora-server` and
-`cumora-agent-computer` from the same git sha. The in-pod `cumora` shim and
+`server/docker/agent-computer-cgpool.sh`, deploy `cgpool-server` and
+`cgpool-agent-computer` from the same git sha. The in-pod `cgpool` shim and
 `/runtime/cli` response shape are coupled; a server-only rollout can leave
 already-spawned agent pods unable to report typed CLI side effects until their
 image is refreshed.
@@ -64,7 +64,7 @@ The agent-computer image bundles Chromium + Xvfb + the OpenCLI browser-
 bridge extension so agents can drive a real browser. Per-agent PVCs
 (`<podname>-chrome`, default 500Mi) hold Chromium's profile so cookies
 and login state survive pod restarts. PVC size + StorageClass tune via
-`CUMORA_CHROME_PVC_SIZE` and `CUMORA_CHROME_PVC_STORAGECLASS`.
+`CGPOOL_CHROME_PVC_SIZE` and `CGPOOL_CHROME_PVC_STORAGECLASS`.
 
 Inspect a running agent's Chromium for debugging:
 
@@ -79,7 +79,7 @@ To wipe a permanently off-boarded agent's PVC, call the orchestrator's
 deliberately leaves the PVC bound so the next pod re-uses it.
 
 If using Artifact Registry instead of quay.io, push to
-`$REGION-docker.pkg.dev/$PROJECT/cumora/...` and drop the
+`$REGION-docker.pkg.dev/$PROJECT/cgpool/...` and drop the
 `imagePullSecrets` / quay-pull steps below (GKE nodes pull from AR
 with their default service account automatically).
 
@@ -98,7 +98,7 @@ gcloud sql users create $SQL_USER --instance=$SQL_INSTANCE \
 
 # Take note of the instance connection name:
 gcloud sql instances describe $SQL_INSTANCE --format='value(connectionName)'
-# Format: PROJECT:REGION:INSTANCE  — paste into cumora-server.gke.yaml
+# Format: PROJECT:REGION:INSTANCE  — paste into cgpool-server.gke.yaml
 
 # Enable pgvector
 gcloud sql instances patch $SQL_INSTANCE \
@@ -115,37 +115,37 @@ gcloud redis instances describe $REDIS_INSTANCE --region=$REGION --format='value
 
 ## 3. Workload Identity binding
 
-GKE Workload Identity lets the cumora-server K8s ServiceAccount act
+GKE Workload Identity lets the cgpool-server K8s ServiceAccount act
 as a GCP IAM service account without managing key files. The Cloud
 SQL Proxy sidecar uses this.
 
 ```sh
-GSA=cumora-server@$PROJECT.iam.gserviceaccount.com
+GSA=cgpool-server@$PROJECT.iam.gserviceaccount.com
 
 # 1. Create the GCP service account
-gcloud iam service-accounts create cumora-server --project=$PROJECT
+gcloud iam service-accounts create cgpool-server --project=$PROJECT
 
-# 2. Grant Cloud SQL Client (and any other GCP APIs cumora needs)
+# 2. Grant Cloud SQL Client (and any other GCP APIs cgpool needs)
 gcloud projects add-iam-policy-binding $PROJECT \
   --member="serviceAccount:$GSA" \
   --role="roles/cloudsql.client"
 
 # 3. Bind K8s SA → GCP SA
 gcloud iam service-accounts add-iam-policy-binding $GSA \
-  --member="serviceAccount:$PROJECT.svc.id.goog[default/cumora-server]" \
+  --member="serviceAccount:$PROJECT.svc.id.goog[default/cgpool-server]" \
   --role="roles/iam.workloadIdentityUser"
 ```
 
-Paste `cumora-server@$PROJECT.iam.gserviceaccount.com` into the
-`iam.gke.io/gcp-service-account` annotation in cumora-server.gke.yaml.
+Paste `cgpool-server@$PROJECT.iam.gserviceaccount.com` into the
+`iam.gke.io/gcp-service-account` annotation in cgpool-server.gke.yaml.
 
 ## 4. Secrets
 
 ```sh
-# The cumora app secret (DATABASE_URL points at the Cloud SQL Proxy
+# The cgpool app secret (DATABASE_URL points at the Cloud SQL Proxy
 # sidecar at 127.0.0.1:5432, which is in the SAME pod network ns
 # as the server container).
-kubectl create secret generic cumora \
+kubectl create secret generic cgpool \
   --from-literal=DATABASE_URL="postgres://$SQL_USER:PASSWORD@127.0.0.1:5432/$SQL_DB" \
   --from-literal=REDIS_URL="redis://REDIS_PRIVATE_IP:6379" \
   --from-literal=OPENAI_API_KEY="sk-..." \
@@ -160,7 +160,7 @@ kubectl create secret docker-registry quay-pull \
 
 ## 5. Generic Device Plugin (for FUSE)
 
-Agent pods mount `/workspace` via FUSE; cumora-fuse needs
+Agent pods mount `/workspace` via FUSE; cgpool-fuse needs
 `/dev/fuse` access. Same plugin as on OrbStack:
 
 ```sh
@@ -180,7 +180,7 @@ kubectl describe node <any-node> | grep devic.es/fuse
 
 The server still applies an app-level `AGENT_POD_ADMISSION_MAX`
 ceiling (default `200`) before creating agent pods. Keep that lower
-than the advertised FUSE count so bursts are bounded by Cumora's real
+than the advertised FUSE count so bursts are bounded by Cgpool's real
 CPU, memory, API-server, and provider concurrency budget.
 
 On **GKE Autopilot**: the plugin DaemonSet works but Autopilot may
@@ -192,11 +192,11 @@ with extra annotations — read the Autopilot security docs).
 ## 6. Apply the manifest
 
 After replacing `REPLACE-*` placeholders in
-`server/k8s/cumora-server.gke.yaml`:
+`server/k8s/cgpool-server.gke.yaml`:
 
 ```sh
-kubectl apply -f server/k8s/cumora-server.gke.yaml
-kubectl rollout status deployment/cumora-server
+kubectl apply -f server/k8s/cgpool-server.gke.yaml
+kubectl rollout status deployment/cgpool-server
 ```
 
 The init container runs migrations (advisory-locked, so the 2
@@ -207,15 +207,15 @@ sidecar start.
 
 ```sh
 # Server pods running, both 2/2 containers ready
-kubectl get pod -l app=cumora-server
+kubectl get pod -l app=cgpool-server
 
 # Fire a wake event into Redis (port-forward to test)
-kubectl port-forward svc/cumora-server 5181:5181 &
+kubectl port-forward svc/cgpool-server 5181:5181 &
 # from another shell — publish a fake message.new
 # (or send a real user message via the API endpoint)
 
 # Watch an agent pod spin up
-kubectl get pod -l app=cumora-agent -w
+kubectl get pod -l app=cgpool-agent -w
 
 # Inspect a running agent
 kubectl logs agent-<id>
@@ -224,15 +224,15 @@ kubectl logs agent-<id>
 ## What to keep in mind
 
 - **Cluster-internal DNS in the Deployment env** —
-  `AGENT_RUNTIME_SERVER_URL` uses `cumora-server.default.svc.cluster.local`.
+  `AGENT_RUNTIME_SERVER_URL` uses `cgpool-server.default.svc.cluster.local`.
   Change `default` if you deploy to a different namespace.
-- **Agent pod namespace** — `CUMORA_AGENT_NAMESPACE` env on the
+- **Agent pod namespace** — `CGPOOL_AGENT_NAMESPACE` env on the
   server container picks where agent pods land. For prod separate
-  them into a dedicated namespace (e.g. `cumora-agents`) and
+  them into a dedicated namespace (e.g. `cgpool-agents`) and
   duplicate the Role + RoleBinding scoped there.
 - **Image upgrades** — tag both images with the same git sha;
   redeploy by updating both the server Deployment image and
-  `CUMORA_AGENT_COMPUTER_IMAGE` to the same tag. Migrations run in the init
+  `CGPOOL_AGENT_COMPUTER_IMAGE` to the same tag. Migrations run in the init
   container before the main rollout proceeds.
 - **PG schema changes** — the advisory lock means multiple init
   containers in a rolling update will serialize. Each migration

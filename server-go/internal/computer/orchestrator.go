@@ -60,7 +60,7 @@ func ChromeProfilePVCManifest(agentID, size, storageClass string) []byte {
 	if size == "" {
 		size = "500Mi"
 	}
-	meta := map[string]any{"name": ChromeProfilePVCName(agentID), "labels": map[string]string{"app": "cumora-agent", "cumora.agent": strings.TrimPrefix(SafePodName(agentID), "agent-")}, "annotations": map[string]string{"cumora.dev/agent-id": agentID}}
+	meta := map[string]any{"name": ChromeProfilePVCName(agentID), "labels": map[string]string{"app": "cgpool-agent", "cgpool.agent": strings.TrimPrefix(SafePodName(agentID), "agent-")}, "annotations": map[string]string{"cgpool.dev/agent-id": agentID}}
 	spec := map[string]any{"accessModes": []string{"ReadWriteOnce"}, "resources": map[string]any{"requests": map[string]string{"storage": size}}}
 	if storageClass != "" {
 		spec["storageClassName"] = storageClass
@@ -71,7 +71,7 @@ func ChromeProfilePVCManifest(agentID, size, storageClass string) []byte {
 
 func AgentPodManifest(opts PodManifestOptions) []byte {
 	if opts.Image == "" {
-		opts.Image = "quay.io/yetoneful/cumora-agent-computer:dev"
+		opts.Image = "quay.io/yetoneful/cgpool-agent-computer:dev"
 	}
 	if opts.RuntimeURL == "" {
 		opts.RuntimeURL = "http://host.docker.internal:8787/runtime"
@@ -99,12 +99,12 @@ func AgentPodManifest(opts PodManifestOptions) []byte {
 	security := map[string]any{"appArmorProfile": map[string]string{"type": "Unconfined"}, "capabilities": map[string]any{"add": []string{"SYS_ADMIN"}}}
 	// orbstack 本地仅 1 个 fuse 设备，限制并发为 1 会导致 all-hands 同时唤醒 4 个 Agent 时 3 个 Pending。
 	// 本地开发去掉 fuse 资源申领，FUSE 仍可用（host 的 /dev/fuse 已挂载），仅 GKE 生产保留该申领。
-	// 如需恢复，可在 CUMORA_AGENT_NAMESPACE != "default" 时再加回。
+	// 如需恢复，可在 CGPOOL_AGENT_NAMESPACE != "default" 时再加回。
 	container := map[string]any{
 		"name": "agent-computer", "image": opts.Image, "imagePullPolicy": "IfNotPresent", "securityContext": security,
 		"resources":    map[string]any{"requests": map[string]any{"cpu": "50m", "memory": "320Mi"}, "limits": map[string]any{"cpu": "2500m", "memory": "4Gi"}}, // 4Gi: browser-heavy turns accumulate page snapshots in turn history; 1.5Gi OOMKilled atlas mid-loop (exit 137)
 		"volumeMounts": []map[string]string{{"name": "chrome-profile", "mountPath": "/opt/chrome-profile"}},
-		"env":          []map[string]string{{"name": "CUMORA_AGENT_ID", "value": opts.AgentID}, {"name": "CUMORA_AGENT_RUNTIME_URL", "value": opts.RuntimeURL}, {"name": "CUMORA_AGENT_IDLE_MS", "value": fmt.Sprint(opts.IdleMS)}, {"name": "CUMORA_AGENT_NO_WORK_MS", "value": fmt.Sprint(opts.NoWorkMS)}, {"name": "CUMORA_PERSONA_DIR", "value": "/workspace"}, {"name": "CUMORA_AGENT_RUNTIME_TOKEN", "value": opts.RuntimeToken}, {"name": "AGENT_RUNTIME_SECRET", "value": opts.RuntimeSecret}, {"name": "REDIS_URL", "value": "redis://host.docker.internal:6380"}, {"name": "OPENAI_API_KEY", "value": opts.OpenAIKey}, {"name": "OPENAI_BASE_URL", "value": opts.OpenAIBaseURL}},
+		"env":          []map[string]string{{"name": "CGPOOL_AGENT_ID", "value": opts.AgentID}, {"name": "CGPOOL_AGENT_RUNTIME_URL", "value": opts.RuntimeURL}, {"name": "CGPOOL_AGENT_IDLE_MS", "value": fmt.Sprint(opts.IdleMS)}, {"name": "CGPOOL_AGENT_NO_WORK_MS", "value": fmt.Sprint(opts.NoWorkMS)}, {"name": "CGPOOL_PERSONA_DIR", "value": "/workspace"}, {"name": "CGPOOL_AGENT_RUNTIME_TOKEN", "value": opts.RuntimeToken}, {"name": "AGENT_RUNTIME_SECRET", "value": opts.RuntimeSecret}, {"name": "REDIS_URL", "value": "redis://host.docker.internal:6380"}, {"name": "OPENAI_API_KEY", "value": opts.OpenAIKey}, {"name": "OPENAI_BASE_URL", "value": opts.OpenAIBaseURL}},
 	}
 	if opts.AnthropicBaseURL != "" {
 		container["env"] = append(container["env"].([]map[string]string),
@@ -140,14 +140,14 @@ func AgentPodManifest(opts PodManifestOptions) []byte {
 		}
 		container["env"] = env
 	}
-	meta := map[string]any{"name": SafePodName(opts.AgentID), "labels": map[string]string{"app": "cumora-agent", "cumora.agent": strings.TrimPrefix(SafePodName(opts.AgentID), "agent-")}}
+	meta := map[string]any{"name": SafePodName(opts.AgentID), "labels": map[string]string{"app": "cgpool-agent", "cgpool.agent": strings.TrimPrefix(SafePodName(opts.AgentID), "agent-")}}
 	spec := map[string]any{"restartPolicy": "OnFailure", "containers": []any{container}, "tolerations": []map[string]string{{"key": "cloud.google.com/gke-spot", "operator": "Equal", "value": "true", "effect": "NoSchedule"}}, "volumes": []any{vol}}
 	// 本地开发（namespace=default，即上面注释里"host 的 /dev/fuse 已挂载"所指的
 	// 环境）实际上并不会自动获得 /dev/fuse——OrbStack/k3s pod 内没有该设备节点，
 	// 直接 hostPath 挂入后设备 cgroup 仍会拒绝 open（无 device-plugin 注入的
 	// cgroup 放行）。本地 dev 干脆 privileged；生产（其它 namespace）维持
 	// 原有的 SYS_ADMIN 路径。
-	if ns := os.Getenv("CUMORA_AGENT_NAMESPACE"); ns == "" || ns == "default" {
+	if ns := os.Getenv("CGPOOL_AGENT_NAMESPACE"); ns == "" || ns == "default" {
 		security = map[string]any{"privileged": true}
 		container["securityContext"] = security
 		container["volumeMounts"] = append(container["volumeMounts"].([]map[string]string),
@@ -465,7 +465,7 @@ func StuckPendingReason(waitingReasons []string) string {
 
 // --- FUSE cluster utilization (orchestrator.ts parity) ------------------
 
-// ClusterFuseUtilization is the cluster's cumora-agent fuse usage.
+// ClusterFuseUtilization is the cluster's cgpool-agent fuse usage.
 type ClusterFuseUtilization struct {
 	Used   int
 	Cap    int
@@ -477,7 +477,7 @@ type ClusterFuseUtilization struct {
 const FuseCacheTTL = 10 * time.Second
 
 // ParseClusterFuse extracts used/cap from `kubectl get nodes -o json`
-// + `kubectl get pods -l app=cumora-agent -o json` (pure parser;
+// + `kubectl get pods -l app=cgpool-agent -o json` (pure parser;
 // malformed input → 0).
 func ParseClusterFuse(nodesJSON, podsJSON string) (used, cap int) {
 	var nodes struct {
@@ -760,19 +760,19 @@ func (r *ExecKubectlRunner) ListNodes(ctx context.Context) ([]byte, error) {
 	return cmd.Output()
 }
 
-// ListPods returns the cluster's cumora-agent pods in JSON form
+// ListPods returns the cluster's cgpool-agent pods in JSON form
 // (`kubectl get pods -o json`). Used by the GC sweep.
 
-// ListPods returns the cluster's cumora-agent pods in JSON form
-// (`kubectl get pods -l app=cumora-agent -o json`). Used by the GC sweep.
+// ListPods returns the cluster's cgpool-agent pods in JSON form
+// (`kubectl get pods -l app=cgpool-agent -o json`). Used by the GC sweep.
 func (r *ExecKubectlRunner) ListPods(ctx context.Context) ([]byte, error) {
-	args := append([]string{"get", "pods", "-l", "app=cumora-agent", "-o", "json"}, r.baseArgs()...)
+	args := append([]string{"get", "pods", "-l", "app=cgpool-agent", "-o", "json"}, r.baseArgs()...)
 	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
 	return cmd.Output()
 }
 
 func (r *ExecKubectlRunner) ListPVCs(ctx context.Context) ([]byte, error) {
-	args := append([]string{"get", "pvc", "-l", "app=cumora-agent", "-o", "json"}, r.baseArgs()...)
+	args := append([]string{"get", "pvc", "-l", "app=cgpool-agent", "-o", "json"}, r.baseArgs()...)
 	cmd := exec.CommandContext(ctx, r.opts.Binary, args...)
 	return cmd.Output()
 }

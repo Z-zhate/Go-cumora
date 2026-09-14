@@ -126,7 +126,7 @@ func (d *ConveneDeps) appendTranscript(ctx context.Context, session *ConveneSess
 				"decision": jsonOrNull(decision), "createdAt": d.now().UTC().Format(time.RFC3339),
 			},
 		})
-		_ = d.Redis.Publish(ctx, "cumora:convene", string(payload))
+		_ = d.Redis.Publish(ctx, "cgpool:convene", string(payload))
 	}
 	return id, nil
 }
@@ -355,6 +355,6 @@ func (d *ConveneDeps) endConvene(ctx context.Context, session *ConveneSession) {
 			"conversationId": session.ConversationID,
 			"companyId":      session.CompanyID, "kind": "ended",
 		})
-		_ = d.Redis.Publish(ctx, "cumora:convene", string(payload))
+		_ = d.Redis.Publish(ctx, "cgpool:convene", string(payload))
 	}
 }

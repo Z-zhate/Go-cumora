@@ -39,7 +39,7 @@ const (
 // false until the cooldown lapses. Mirrors claimStallNudge.
 func ClaimStallNudge(ctx context.Context, r *infra.Redis, conversationID string, source NudgeSource) (bool, error) {
 	if source == NudgeSourceFallback {
-		declines, err := r.Get(ctx, "cumora:nudge-declines:"+conversationID)
+		declines, err := r.Get(ctx, "cgpool:nudge-declines:"+conversationID)
 		if err == nil && declines != "" {
 			var n int64
 			for _, c := range declines {
@@ -57,10 +57,10 @@ func ClaimStallNudge(ctx context.Context, r *infra.Redis, conversationID string,
 	if source == NudgeSourceFallback {
 		cooldown = NudgeCooldownFallback
 	}
-	key := "cumora:nudge:" + conversationID
+	key := "cgpool:nudge:" + conversationID
 	ok := r.Claim(ctx, key, cooldown)
 	if ok && source == NudgeSourceFallback {
-		declineKey := "cumora:nudge-declines:" + conversationID
+		declineKey := "cgpool:nudge-declines:" + conversationID
 		_, _ = r.Incr(ctx, declineKey)
 		_ = r.Expire(ctx, declineKey, NudgeCooldown)
 	}
@@ -74,5 +74,5 @@ func ResetStallNudgeDeclines(ctx context.Context, r *infra.Redis, conversationID
 	if conversationID == "" {
 		return
 	}
-	_ = r.Del(ctx, "cumora:nudge-declines:"+conversationID)
+	_ = r.Del(ctx, "cgpool:nudge-declines:"+conversationID)
 }

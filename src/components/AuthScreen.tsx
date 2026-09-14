@@ -22,7 +22,7 @@ import { WindowDragStrip } from './WindowDragStrip'
 
 interface ServerPreset { label: string; origin: string }
 const PRESETS: ServerPreset[] = [
-  { label: '生产环境',  origin: 'https://api.cumora.ai' },
+  { label: '生产环境',  origin: 'https://api.cgpool.ai' },
   { label: '本地开发',   origin: 'http://localhost:5181' },
 ]
 
@@ -89,20 +89,20 @@ export function AuthScreen() {
 
   function go(provider: 'google' | 'github') {
     setBusy(provider); setErr(null)
-    if (isElectron && window.cumora?.auth) {
+    if (isElectron && window.cgpool?.auth) {
       // Open the user's real browser (Safari / Chrome) so they see the
       // provider's authentic URL bar and so Google's embedded-webview
       // bans don't bite us. We pass `?return=http://127.0.0.1:47823/auth/done`
       // — the loopback HTTP server in main.cjs serves a styled
       // "Signed in" page that POSTs the fragment back to the main
       // process, which IPCs the renderer (see AuthGate's onToken).
-      const origin = getServerOrigin() || 'https://api.cumora.ai'
+      const origin = getServerOrigin() || 'https://api.cgpool.ai'
       // Arm a single-use nonce and thread it through the return URL. The server
       // round-trips it back onto /auth/done, the loopback page carries it into
-      // the cumora:// deep link, and main accepts the token only if the nonce
+      // the cgpool:// deep link, and main accepts the token only if the nonce
       // matches — so a drive-by deep link the app never initiated is rejected
       // (anti session-fixation). arm() is Electron-only.
-      const auth = window.cumora.auth
+      const auth = window.cgpool.auth
       void (async () => {
         let ret = 'http://127.0.0.1:47823/auth/done'
         try {
@@ -117,16 +117,16 @@ export function AuthScreen() {
     }
     if (isNativePlatform()) {
       // iOS / Android: run the OAuth flow inside ASWebAuthenticationSession
-      // (our WebAuthPlugin). It hands the final cumora://auth#... callback
+      // (our WebAuthPlugin). It hands the final cgpool://auth#... callback
       // straight back to us — no SFSafariViewController, no broken 302
       // redirect to a custom URL scheme.
-      const origin = getServerOrigin() || 'https://api.cumora.ai'
-      const ret = encodeURIComponent('cumora://auth')
+      const origin = getServerOrigin() || 'https://api.cgpool.ai'
+      const ret = encodeURIComponent('cgpool://auth')
       void (async () => {
         try {
           const callbackUrl = await runOAuth({
             url: `${origin}/api/auth/start/${provider}?return=${ret}`,
-            callbackScheme: 'cumora',
+            callbackScheme: 'cgpool',
           })
           if (!callbackUrl) {
             // User cancelled — re-enable the button.
@@ -144,7 +144,7 @@ export function AuthScreen() {
             return
           }
           history.replaceState(null, '', location.pathname + location.search + hash)
-          window.dispatchEvent(new CustomEvent('cumora:oauth-token', { detail: hash }))
+          window.dispatchEvent(new CustomEvent('cgpool:oauth-token', { detail: hash }))
         } catch (err) {
           setErr(err instanceof Error ? err.message : '登录失败')
           setBusy(null)
@@ -154,9 +154,9 @@ export function AuthScreen() {
     }
     // Browser fallback — full-page nav, fragment-on-redirect handled by
     // AuthGate on next mount. Pass the *current* page as `?return=` so
-    // a user signing in from admin.cumora.ai lands back on
-    // admin.cumora.ai (not the server's default app.cumora.ai). The
-    // origin must be in CUMORA_AUTH_RETURN_ALLOWLIST or the server
+    // a user signing in from admin.cgpool.ai lands back on
+    // admin.cgpool.ai (not the server's default app.cgpool.ai). The
+    // origin must be in CGPOOL_AUTH_RETURN_ALLOWLIST or the server
     // will reject it.
     const ret = encodeURIComponent(`${location.origin}${location.pathname}`)
     location.assign(`${api.authStartUrl(provider)}?return=${ret}`)

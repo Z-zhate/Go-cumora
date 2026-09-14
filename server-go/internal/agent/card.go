@@ -1,4 +1,4 @@
-// cumora card — board cards (cli.ts cmdCard parity): ls, show (with
+// cgpool card — board cards (cli.ts cmdCard parity): ls, show (with
 // comments), add (tenant-scoped, position-append, mentions extraction,
 // CH_BOARDS publish + mention wakes), claim (assign to self).
 package agent
@@ -183,7 +183,7 @@ func (s *Store) CardAdd(ctx context.Context, r RedisAccess, sink WakeSink, me, c
 		"companyId": companyID, "boardId": boardID, "cardId": id,
 		"columnId": columnID, "mentions": mentions, "actorId": me,
 	})
-	_ = r.Publish(ctx, "cumora:boards", string(payload))
+	_ = r.Publish(ctx, "cgpool:boards", string(payload))
 	// Wake mentioned agents (best-effort).
 	if sink != nil {
 		wake := map[string]bool{}
@@ -439,7 +439,7 @@ func (s *Store) CardComment(ctx context.Context, r RedisAccess, sink WakeSink, m
 		"type": "board.cli", "kind": "card.comment.created",
 		"companyId": companyID, "cardId": cardID, "commentId": id, "actorId": me,
 	})
-	_ = r.Publish(ctx, "cumora:boards", string(payload))
+	_ = r.Publish(ctx, "cgpool:boards", string(payload))
 	return id, nil
 }
 

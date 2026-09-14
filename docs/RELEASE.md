@@ -1,6 +1,6 @@
 # Release Manual
 
-How to cut a new desktop release of Cumora.
+How to cut a new desktop release of Cgpool.
 
 ## TL;DR
 
@@ -15,7 +15,7 @@ git push origin main --tags
 The push to a `v*` tag fires the desktop release workflow:
 
 - **`.github/workflows/release.yml`** in this repo → dispatches to
-  `yetone/cumora-releases`, which builds + signs + publishes the
+  `yetone/cgpool-releases`, which builds + signs + publishes the
   Electron app for macOS (arm64 + Intel), Windows, and Linux. Final
   artifacts land at https://github.com/yetone/cumora-releases/releases.
 
@@ -23,7 +23,7 @@ It does **not** deploy the API server. Backend production deploys are an
 explicit, separately approved action; a desktop tag must never silently mutate
 the backend.
 
-The auto-updater in the desktop app reads from `cumora-releases`, so
+The auto-updater in the desktop app reads from `cgpool-releases`, so
 once the release workflow finishes (~15–20 minutes), running clients
 will pick it up on their next periodic update check.
 
@@ -65,14 +65,14 @@ failing regression asset.
 
 ### Required backend secrets and environment protection
 
-On `yetone/cumora`:
+On `yetone/cgpool`:
 
 | Name | Purpose |
 |------|---------|
 | `GCP_WIF_PROVIDER` | Workload Identity Federation provider used to resolve and deploy images. |
 | `GCP_DEPLOY_SA` | Least-privilege service account for Artifact Registry and the production GKE deployment. |
-| `CUMORA_SMOKE_TOKEN` | Dedicated, revocable session/service token used only for authenticated smoke/readback. |
-| `CUMORA_SMOKE_COMPANY_ID` | Non-sensitive tenant id that the smoke identity belongs to. |
+| `CGPOOL_SMOKE_TOKEN` | Dedicated, revocable session/service token used only for authenticated smoke/readback. |
+| `CGPOOL_SMOKE_COMPANY_ID` | Non-sensitive tenant id that the smoke identity belongs to. |
 
 Protect the `production` GitHub environment with required reviewers. Put the
 smoke secrets in both `production` and `production-readback` (or configure the
@@ -92,7 +92,7 @@ production credential and never print it in workflow output.
    both arm64 and Intel.
 5. Generates a user-friendly changelog via the OpenAI API from the
    commit list between the previous tag and this one.
-6. Mirrors everything to the `cumora-updates` Cloudflare R2 bucket
+6. Mirrors everything to the `cgpool-updates` Cloudflare R2 bucket
    (only when R2 secrets are configured — optional).
 7. Creates the GitHub Release with the artifacts attached and the
    generated changelog as the body.
@@ -103,24 +103,24 @@ production credential and never print it in workflow output.
 
 ### Required GitHub Secrets
 
-On `yetone/cumora`:
+On `yetone/cgpool`:
 
 | Name | Purpose |
 |------|---------|
-| `RELEASES_REPO_TOKEN` | Fine-grained PAT scoped to `yetone/cumora-releases`. Needs `Actions: write`. |
+| `RELEASES_REPO_TOKEN` | Fine-grained PAT scoped to `yetone/cgpool-releases`. Needs `Actions: write`. |
 
-On `yetone/cumora-releases`:
+On `yetone/cgpool-releases`:
 
 | Name | Purpose |
 |------|---------|
-| `CUMORA_REPO_TOKEN`             | Fine-grained PAT scoped to `yetone/cumora`. Needs `Contents: read`. |
+| `CGPOOL_REPO_TOKEN`             | Fine-grained PAT scoped to `yetone/cgpool`. Needs `Contents: read`. |
 | `MAC_CERTIFICATE_P12`           | Base64-encoded Developer ID Application cert (`.p12`). `base64 -i Certificates.p12 \| pbcopy`. |
 | `MAC_CERTIFICATE_PASSWORD`      | Password protecting the `.p12` above. |
 | `APPLE_ID`                      | Apple Developer account email. |
 | `APPLE_APP_SPECIFIC_PASSWORD`   | App-specific password for notarisation. Generated at appleid.apple.com → Sign-In and Security → App-Specific Passwords. |
 | `APPLE_TEAM_ID`                 | 10-char Team ID from developer.apple.com → Account → Membership. |
 | `OPENAI_API_KEY`                | Used to generate the changelog. |
-| `R2_ACCESS_KEY_ID`              | (optional) R2 mirror for the `cumora-updates` bucket. |
+| `R2_ACCESS_KEY_ID`              | (optional) R2 mirror for the `cgpool-updates` bucket. |
 | `R2_SECRET_ACCESS_KEY`          | (optional) R2 mirror credential. |
 | `CLOUDFLARE_ACCOUNT_ID`         | (optional) R2 endpoint scope. |
 | `DISCORD_RELEASE_WEBHOOK_URL`   | (optional) Discord channel webhook for release announcements. |
@@ -128,9 +128,9 @@ On `yetone/cumora-releases`:
 If any of the optional secrets are unset, the workflow skips that step
 and still succeeds.
 
-### One-time Cumora-side wiring
+### One-time Cgpool-side wiring
 
-- `build.publish` in `package.json` points at `yetone/cumora-releases`,
+- `build.publish` in `package.json` points at `yetone/cgpool-releases`,
   so the in-app auto-updater knows where to look.
 - `build.mac.notarize.teamId` reads `APPLE_TEAM_ID` from the workflow
   environment.
@@ -140,7 +140,7 @@ and still succeeds.
 ## Manual rebuild of a past release
 
 If a previous release needs a re-roll (signing failed, missing artifact,
-etc.), use the `workflow_dispatch` form on `yetone/cumora-releases`:
+etc.), use the `workflow_dispatch` form on `yetone/cgpool-releases`:
 
 1. Go to https://github.com/yetone/cumora-releases/actions/workflows/release.yml
 2. **Run workflow** → enter:

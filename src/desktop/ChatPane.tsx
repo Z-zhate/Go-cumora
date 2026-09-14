@@ -283,7 +283,7 @@ function ChatHeader({
  *  renderer recognizes the shortcode and substitutes the GIF).
  *  Closes on outside-click via the parent's `onClose` (wired below). */
 type EmojiTab = 'std' | 'skype'
-const EMOJI_TAB_STORAGE_KEY = 'cumora.composer.emojiTab'
+const EMOJI_TAB_STORAGE_KEY = 'cgpool.composer.emojiTab'
 
 function readInitialEmojiTab(): EmojiTab {
   if (typeof window === 'undefined') return 'std'
@@ -1400,10 +1400,10 @@ function EmptyConversationState() {
             className="flex flex-col items-center text-center max-w-md"
             style={{ animation: 'cumora-empty-in 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both' }}
           >
-            {/* Hero — Cumora's mascot cloud. The PNG was rendered offline
+            {/* Hero — Cgpool's mascot cloud. The PNG was rendered offline
                 with gpt-image-2 against a magenta backdrop and chroma-
                 keyed to a transparent silhouette (see
-                /tmp/gen-cumora-cloud.py for the prompt + extraction
+                /tmp/gen-cgpool-cloud.py for the prompt + extraction
                 pipeline). Against the now-flat cloud-white background
                 the cloud lives unadorned — no halo, no aura, no tinted
                 wash. The kawaii face + plush shading is enough on its
@@ -1510,7 +1510,7 @@ function EmptyConversationState() {
                         // ellipse centered on the eye row. Position +
                         // size are tuned to the deployed cloud.png:
                         // run scipy connected-components on it (see
-                        // gen-cumora-blink.py for the detection
+                        // gen-cgpool-blink.py for the detection
                         // recipe) to find eye centroids, then express
                         // (cx, cy, half-width, half-height) as % of
                         // the image dimensions.

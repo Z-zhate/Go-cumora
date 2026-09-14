@@ -293,11 +293,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// Subscribe all 16 channels and fan out company-scoped events.
 	if s.Redis != nil {
 		sub := s.Redis.Subscribe(r.Context(),
-			"cumora:msg.new", "cumora:msg.delta", "cumora:convo.updated",
-			"cumora:reactions", "cumora:typing", "cumora:group.pulled",
-			"cumora:status", "cumora:polls", "cumora:convene",
-			"cumora:boards", "cumora:calendar.events", "cumora:calendar.reminder",
-			"cumora:docs", "cumora:doc.update", "cumora:doc.awareness", "cumora:doc.mention",
+			"cgpool:msg.new", "cgpool:msg.delta", "cgpool:convo.updated",
+			"cgpool:reactions", "cgpool:typing", "cgpool:group.pulled",
+			"cgpool:status", "cgpool:polls", "cgpool:convene",
+			"cgpool:boards", "cgpool:calendar.events", "cgpool:calendar.reminder",
+			"cgpool:docs", "cgpool:doc.update", "cgpool:doc.awareness", "cgpool:doc.mention",
 		)
 		defer sub.Close()
 		ch := sub.Channel()
@@ -311,13 +311,13 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				if !ok || cid == "" || !client.companies[cid] {
 					continue
 				}
-				if s.DocRooms != nil && (msg.Channel == "cumora:doc.update" || msg.Channel == "cumora:doc.awareness") {
+				if s.DocRooms != nil && (msg.Channel == "cgpool:doc.update" || msg.Channel == "cgpool:doc.awareness") {
 					docID, _ := ev["documentId"].(string)
 					origin, _ := ev["originId"].(string)
 					encoded, _ := ev["updateB64"].(string)
 					if docID != "" && encoded != "" {
 						if update, decErr := base64.StdEncoding.DecodeString(encoded); decErr == nil {
-							if msg.Channel == "cumora:doc.update" {
+							if msg.Channel == "cgpool:doc.update" {
 								s.DocRooms.ApplyRemote(docID, document.Origin{Remote: true, OriginID: origin, AuthorID: origin}, update)
 							} else {
 								s.DocRooms.BroadcastAwareness(docID, origin, update)
@@ -429,7 +429,7 @@ func (s *Server) processDocMention(ctx context.Context, documentID, companyID, m
 		if p.kind != "agent" {
 			continue
 		}
-		// agent_log breadcrumb (surfaces in `cumora log`).
+		// agent_log breadcrumb (surfaces in `cgpool log`).
 		_, _ = pool.Exec(ctx, `
 			INSERT INTO agent_log (id, agent_id, company_id, kind, body, ref)
 			VALUES ($1,$2,$3,'doc_mention',$4,$5::jsonb)`,
@@ -448,7 +448,7 @@ func (s *Server) processDocMention(ctx context.Context, documentID, companyID, m
 	}
 
 	// Broadcast to company WS clients.
-	_ = s.Redis.Publish(ctx, "cumora:docs", mustJSON(map[string]any{
+	_ = s.Redis.Publish(ctx, "cgpool:docs", mustJSON(map[string]any{
 		"type": "doc.mention", "companyId": companyID, "documentId": documentID,
 		"documentTitle": documentTitle, "mentionerId": mentionerID,
 		"mentionerName": mentionerName, "mentionedIds": validIDs(valid),
@@ -562,7 +562,7 @@ func (s *Server) postDocMentionWake(ctx context.Context, pool *pgxpool.Pool, w d
 		return
 	}
 	messageID := "m-" + shortWSTicket()
-	body := fmt.Sprintf("@%s heads-up — I @-mentioned you in the doc %q. Take a look with `cumora doc read %s`, then either reply here or edit the doc directly (`cumora doc append/replace %s ...`).",
+	body := fmt.Sprintf("@%s heads-up — I @-mentioned you in the doc %q. Take a look with `cgpool doc read %s`, then either reply here or edit the doc directly (`cgpool doc append/replace %s ...`).",
 		w.AgentID, w.DocumentTitle, w.DocumentID, w.DocumentID)
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id)
@@ -573,7 +573,7 @@ func (s *Server) postDocMentionWake(ctx context.Context, pool *pgxpool.Pool, w d
 	_, _ = pool.Exec(ctx, `UPDATE conversations SET updated_at = NOW() WHERE id = $1`, conversationID)
 
 	if s.Redis != nil {
-		_ = s.Redis.Publish(ctx, "cumora:msg.new", mustJSON(map[string]any{
+		_ = s.Redis.Publish(ctx, "cgpool:msg.new", mustJSON(map[string]any{
 			"type": "message.new", "companyId": w.CompanyID, "conversationId": conversationID,
 			"message": map[string]any{
 				"id": messageID, "conversationId": conversationID,

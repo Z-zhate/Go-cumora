@@ -180,7 +180,7 @@ export function InvitePeopleModal({ companyId, companyName, onClose }: Props) {
                       把邀请通过邮件发给对方
                     </span>
                     <span className="block text-[11.5px] text-ink-400 font-display italic mt-0.5 leading-snug">
-                      我们会以你的名义,从 <b className="not-italic text-ink-600">invites@cumora.ai</b> 发出一封简短说明。
+                      我们会以你的名义,从 <b className="not-italic text-ink-600">invites@cgpool.ai</b> 发出一封简短说明。
                       回复会进入你的收件箱。如果想自己分享链接,可取消勾选。
                     </span>
                   </span>

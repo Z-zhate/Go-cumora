@@ -114,7 +114,7 @@ func RenderAgendaBrief(a AgentAgenda, focus string) string {
 				fmt.Fprintf(&b, "    %s\n", d)
 			}
 		}
-		b.WriteString("\nInspect with: bash(\"cumora kanban show <board_id>\") or bash(\"cumora card show <card_id>\").\n")
+		b.WriteString("\nInspect with: bash(\"cgpool kanban show <board_id>\") or bash(\"cgpool card show <card_id>\").\n")
 	}
 	if len(a.Events) > 0 {
 		fmt.Fprintf(&b, "\nCalendar events in your current slot (%d):\n", len(a.Events))

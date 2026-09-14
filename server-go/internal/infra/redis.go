@@ -2,7 +2,7 @@
 // on, ported 1:1 from server/src/agents/seen-boundary.ts and the
 // scheduler's claim/rate-limit semantics (GO_MIGRATION.md §4.3, §6).
 //
-// Safety: every key lives under the `cumora:` namespace exactly as in
+// Safety: every key lives under the `cgpool:` namespace exactly as in
 // the Node implementation; tests use a poc-test-* sub-namespace and
 // clean up after themselves.
 package infra
@@ -43,9 +43,9 @@ return false
 
 // Limits, mirrored from seen-boundary.ts / scheduler.ts.
 const (
-	SeenTTL         = 600 * time.Second // cumora:seen
-	AnchorTTL       = 600 * time.Second // cumora:compose-anchor
-	HoldTTL         = 120 * time.Second // cumora:held
+	SeenTTL         = 600 * time.Second // cgpool:seen
+	AnchorTTL       = 600 * time.Second // cgpool:compose-anchor
+	HoldTTL         = 120 * time.Second // cgpool:held
 	ClaimTTL        = 60 * time.Second  // scheduler claim
 	TurnRateTTL     = 60 * time.Second  // agent-turn-rate budget window
 	SteerRateTTL    = 60 * time.Second  // steer-rate window
@@ -197,10 +197,10 @@ func (r *Redis) Del(ctx context.Context, keys ...string) error {
 	return r.rdb.Del(ctx, keys...).Err()
 }
 
-// --- seen cursor (cumora:seen:<agent>:<convo>) ---------------------------
+// --- seen cursor (cgpool:seen:<agent>:<convo>) ---------------------------
 
 func seenKey(agentID, convoID string) string {
-	return fmt.Sprintf("cumora:seen:%s:%s", agentID, convoID)
+	return fmt.Sprintf("cgpool:seen:%s:%s", agentID, convoID)
 }
 
 // RecordSeen marks that the agent has been SHOWN messages up to seq.
@@ -221,10 +221,10 @@ func (r *Redis) GetSeen(ctx context.Context, agentID, convoID string) int64 {
 	return v
 }
 
-// --- compose anchor (cumora:compose-anchor:<agent>:<convo>) --------------
+// --- compose anchor (cgpool:compose-anchor:<agent>:<convo>) --------------
 
 func anchorKey(agentID, convoID string) string {
-	return fmt.Sprintf("cumora:compose-anchor:%s:%s", agentID, convoID)
+	return fmt.Sprintf("cgpool:compose-anchor:%s:%s", agentID, convoID)
 }
 
 // RecordComposeAnchor stamps the turn-start moment (unix ms).
@@ -247,10 +247,10 @@ func (r *Redis) ClearComposeAnchor(ctx context.Context, agentID, convoID string)
 	_ = r.rdb.Del(ctx, anchorKey(agentID, convoID)).Err()
 }
 
-// --- hold token (cumora:held:<agent>:<scope>) ----------------------------
+// --- hold token (cgpool:held:<agent>:<scope>) ----------------------------
 
 func holdKey(agentID, scope string) string {
-	return fmt.Sprintf("cumora:held:%s:%s", agentID, scope)
+	return fmt.Sprintf("cgpool:held:%s:%s", agentID, scope)
 }
 
 // RecordHold records that a HELD envelope was shown to the agent for
@@ -294,12 +294,12 @@ func (r *Redis) Claim(ctx context.Context, key string, ttl time.Duration) bool {
 // ConsumeTurnToken increments the agent's per-minute turn budget; true
 // when within limit. Fail-open: Redis errors grant the token.
 func (r *Redis) ConsumeTurnToken(ctx context.Context, agentID string, perMin int64) bool {
-	return r.consumeRate(ctx, fmt.Sprintf("cumora:agent-turn-rate:%s", agentID), perMin)
+	return r.consumeRate(ctx, fmt.Sprintf("cgpool:agent-turn-rate:%s", agentID), perMin)
 }
 
 // ConsumeSteerToken is the steer-rate analogue.
 func (r *Redis) ConsumeSteerToken(ctx context.Context, agentID string, perMin int64) bool {
-	return r.consumeRate(ctx, fmt.Sprintf("cumora:steer-rate:%s", agentID), perMin)
+	return r.consumeRate(ctx, fmt.Sprintf("cgpool:steer-rate:%s", agentID), perMin)
 }
 
 func (r *Redis) consumeRate(ctx context.Context, key string, perMin int64) bool {

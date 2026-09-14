@@ -222,7 +222,7 @@ func publishConversation(r agent.RedisAccess, ctx context.Context, companyID, co
 		return
 	}
 	b, _ := json.Marshal(map[string]any{"type": "conversation.updated", "conversationId": convoID, "companyId": companyID, "patch": patch})
-	_ = r.Publish(ctx, "cumora:convo.updated", string(b))
+	_ = r.Publish(ctx, "cgpool:convo.updated", string(b))
 }
 
 // SetProject attaches (projectID != nil) or detaches (nil) a

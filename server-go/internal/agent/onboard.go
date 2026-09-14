@@ -290,7 +290,7 @@ func (s *Store) JoinAllHands(ctx context.Context, r RedisAccess, companyID, part
 				"kind": "system", "body": string(body), "sequence": seq,
 			},
 		})
-		_ = r.Publish(ctx, "cumora:msg.new", string(msgPayload))
+		_ = r.Publish(ctx, "cgpool:msg.new", string(msgPayload))
 
 		// participants.added upsert payload (fire-and-forget, best-effort).
 		var kind, name, initial, avatarBg string
@@ -309,7 +309,7 @@ func (s *Store) JoinAllHands(ctx context.Context, r RedisAccess, companyID, part
 					"status": status,
 				},
 			})
-			_ = r.Publish(ctx, "cumora:status", string(partPayload))
+			_ = r.Publish(ctx, "cgpool:status", string(partPayload))
 		}
 	}
 	return nil

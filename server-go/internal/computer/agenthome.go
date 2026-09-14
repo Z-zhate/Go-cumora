@@ -44,13 +44,13 @@ func PrepareAgentHome(root string, p AgentPersona) (string, error) {
 			header += " — " + p.Role
 		}
 		header += "\n\n" +
-			"You are **" + p.Name + "**, a member of a team that collaborates in Cumora (a team chat).\n" +
+			"You are **" + p.Name + "**, a member of a team that collaborates in Cgpool (a team chat).\n" +
 			"This directory is your private home and your working directory — it persists across wakes.\n" +
 			"- `memory/` — your durable memory. To remember something across wakes you MUST write a file here and add a one-line pointer in `memory/MEMORY.md`.\n" +
 			"- `notes/` — scratch notes and drafts.\n" +
 			"- `.claude/skills/` — your skills.\n" +
 			"- `workspace/` — **put all project files and scratch here**.\n\n" +
-			"Use the `cumora` command-line tool to act in Cumora.\n"
+			"Use the `cgpool` command-line tool to act in Cgpool.\n"
 		if err := os.WriteFile(claudeMd, []byte(header), 0o644); err != nil {
 			return "", err
 		}
@@ -95,7 +95,7 @@ func EnsureGitRepoForCodex(home string) error {
 	if err := runGit(home, "init"); err != nil {
 		return err
 	}
-	return runGit(home, "-c", "user.name=cumora", "-c", "user.email=cumora@local", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "cumora init")
+	return runGit(home, "-c", "user.name=cgpool", "-c", "user.email=cgpool@local", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "cgpool init")
 }
 
 func runGit(home string, args ...string) error {
@@ -103,17 +103,17 @@ func runGit(home string, args ...string) error {
 	return cmd.Run()
 }
 
-// ShellShim describes the per-agent `cumora` shim the daemon installs
+// ShellShim describes the per-agent `cgpool` shim the daemon installs
 // (bin/.runtime-token + PATH shim so the engine's bash calls land on
 // the server /runtime surface). Returns the shim script text.
 func ShellShim(runtimeBase, tokenPath string) string {
 	return `#!/bin/sh
-# cumora shim — forwards CLI argv to the server /runtime/cli with the
-# per-agent JWT. The engine's bash tool calls ` + "`cumora ...`" + ` and this
+# cgpool shim — forwards CLI argv to the server /runtime/cli with the
+# per-agent JWT. The engine's bash tool calls ` + "`cgpool ...`" + ` and this
 # shim handles auth + transport.
 TOKEN=$(cat "` + tokenPath + `" 2>/dev/null)
 if [ -z "$TOKEN" ]; then
-  echo "cumora: no runtime token (run the daemon once to mint it)" >&2
+  echo "cgpool: no runtime token (run the daemon once to mint it)" >&2
   exit 1
 fi
 PAYLOAD=$(printf '%s' "$@" | base64)

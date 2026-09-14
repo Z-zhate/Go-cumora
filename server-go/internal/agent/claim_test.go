@@ -15,7 +15,7 @@ func TestClaimProtocolNegation(t *testing.T) {
 	if !strings.Contains(text, "Claiming a turn / game slot / activity is not a thing anymore") {
 		t.Fatalf("protocol text: %q", text)
 	}
-	if !strings.Contains(text, "cumora card claim <cardId>") {
+	if !strings.Contains(text, "cgpool card claim <cardId>") {
 		t.Fatalf("must point at card claim: %q", text)
 	}
 

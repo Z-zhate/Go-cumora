@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	wakeRetryDueKey      = "cumora:wake-retry:due"
-	wakeRetryJobKey      = "cumora:wake-retry:jobs"
+	wakeRetryDueKey      = "cgpool:wake-retry:due"
+	wakeRetryJobKey      = "cgpool:wake-retry:jobs"
 	wakeRetryMaxAttempts = 60
 	wakeRetryBatchSize   = 25
 )

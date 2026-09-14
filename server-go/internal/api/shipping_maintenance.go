@@ -43,7 +43,7 @@ func runShippingMaintenance(ctx context.Context, pool *pgxpool.Pool) (int, int, 
 	// Multi-replica safety: only the lock holder runs the body.
 	var locked bool
 	if err := tx.QueryRow(ctx,
-		`SELECT pg_try_advisory_xact_lock(hashtext('cumora.shipping-maintenance'))`).Scan(&locked); err != nil {
+		`SELECT pg_try_advisory_xact_lock(hashtext('cgpool.shipping-maintenance'))`).Scan(&locked); err != nil {
 		return 0, 0, err
 	}
 	if !locked {

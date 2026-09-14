@@ -398,5 +398,5 @@ func (s *CalendarStore) publishCalendar(ctx context.Context, kind, eventID, comp
 		"type": "calendar.changed", "kind": kind,
 		"eventId": eventID, "companyId": companyID, "actorId": actorID,
 	})
-	_ = s.Redis.Publish(ctx, "cumora:calendar.events", string(payload))
+	_ = s.Redis.Publish(ctx, "cgpool:calendar.events", string(payload))
 }

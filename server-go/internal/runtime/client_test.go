@@ -94,7 +94,7 @@ func TestInProcRuntimeClientLifecycle(t *testing.T) {
 	if err := c.RecordBusyHeartbeat(ctx, agentID, 5); err != nil {
 		t.Fatalf("RecordBusyHeartbeat: %v", err)
 	}
-	if v, _ := r.Get(ctx, "cumora:busy:"+agentID); v == "" {
+	if v, _ := r.Get(ctx, "cgpool:busy:"+agentID); v == "" {
 		t.Fatal("busy key not written")
 	}
 

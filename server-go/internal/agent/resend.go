@@ -280,11 +280,11 @@ func splitReferences(refs string) []string {
 
 // mintMessageID fills the wire id when a caller sent without one
 // (mintMessageId parity, email.ts:284-296): base36-millis + hex local
-// half @ EMAIL_DOMAIN (fallback cumora.local).
+// half @ EMAIL_DOMAIN (fallback cgpool.local).
 func mintMessageID() string {
 	dom := os.Getenv("EMAIL_DOMAIN")
 	if dom == "" {
-		dom = "cumora.local"
+		dom = "cgpool.local"
 	}
 	var b [11]byte
 	_, _ = rand.Read(b[:])

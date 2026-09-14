@@ -137,7 +137,7 @@ func fetchOGPreview(ctx context.Context, rawURL string) map[string]any {
 	if err != nil {
 		return fallback
 	}
-	req.Header.Set("User-Agent", "Cumora-OG/1.0")
+	req.Header.Set("User-Agent", "Cgpool-OG/1.0")
 	resp, err := client.Do(req)
 	if err != nil {
 		return fallback

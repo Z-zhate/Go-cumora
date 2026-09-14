@@ -3,8 +3,8 @@
 # source for stage 1's `go build`.
 *
 !dist/agent/agent-computer.cjs
-!server/docker/agent-computer-cumora.sh
-!server/docker/agent-computer-cumora-web.sh
+!server/docker/agent-computer-cgpool.sh
+!server/docker/agent-computer-cgpool-web.sh
 !server/docker/agent-computer-entrypoint.sh
 !server/docker/skills-cache/**
 # Baked Claude Code config defaults (seeded into /root/.claude at container start).

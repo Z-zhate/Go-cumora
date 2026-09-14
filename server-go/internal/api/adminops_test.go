@@ -20,7 +20,7 @@ import (
 
 func adminOpsPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool, err := pgxpool.New(context.Background(), "postgres://postgres:postgres@127.0.0.1:5432/cumora?sslmode=disable")
+	pool, err := pgxpool.New(context.Background(), "postgres://postgres:postgres@127.0.0.1:5432/cgpool?sslmode=disable")
 	if err != nil {
 		t.Skipf("docker postgres unavailable: %v", err)
 	}

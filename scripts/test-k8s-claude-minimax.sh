@@ -5,13 +5,13 @@
 # Usage:
 #   bash scripts/test-k8s-claude-minimax.sh
 # Env overrides:
-#   CUMORA_KUBECTL_CONTEXT  kubectl context   (default: orbstack)
+#   CGPOOL_KUBECTL_CONTEXT  kubectl context   (default: orbstack)
 #   MINIMAX_BASE_URL        anthropic base    (default: https://api.minimaxi.com/anthropic)
 #   MINIMAX_MODEL           model id          (default: minimax-m2.5)
 #   MINIMAX_API_KEY         subscription key  (default: built-in dev key)
 set -euo pipefail
 
-CTX="${CUMORA_KUBECTL_CONTEXT:-orbstack}"
+CTX="${CGPOOL_KUBECTL_CONTEXT:-orbstack}"
 BASE_URL="${MINIMAX_BASE_URL:-https://api.minimaxi.com/anthropic}"
 MODEL="${MINIMAX_MODEL:-minimax-m2.5}"
 KEY="${MINIMAX_API_KEY:-sk-cp-Mz0jxDjT1gi94SPryWfBHTZYx332-h9eBGoY_jis8K8blvsCWpg8iRoQLh0EqnfIJm2ooBZHOUAVEkn-3h-ufvYIicVjAcVFUMBP00eVW7QQ012S5t9bEN4}"

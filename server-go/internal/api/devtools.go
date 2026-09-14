@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const devtoolsHeader = "x-cumora-dev-mode"
+const devtoolsHeader = "x-cgpool-dev-mode"
 
 var devtoolsRoles = map[string]bool{"owner": true, "admin": true}
 

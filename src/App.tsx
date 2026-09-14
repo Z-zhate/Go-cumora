@@ -29,7 +29,7 @@ import { SuspendedScreen, consumeSuspendedFragment } from '@/admin/SuspendedScre
 import '@/admin/admin.css'
 
 /** True iff this browser tab is for the admin panel. On prod the
- *  hostname is admin.cumora.ai; in localhost dev the path prefix
+ *  hostname is admin.cgpool.ai; in localhost dev the path prefix
  *  `/admin` triggers it. We check both so a dev can hit
  *  http://localhost:5180/admin/ without DNS work. */
 function isAdminContext(): boolean {
@@ -55,7 +55,7 @@ function AuthedApp() {
   // workspace has no paired (non-cloud) computer — pairing a machine is how a
   // free user activates their agents. We previously ALSO required
   // agentCount === 0, to avoid disrupting "grandfathered" free users who ran on
-  // Cumora Cloud with no paired machine. That state has been eliminated (free
+  // 全能个人企业云 with no paired machine. That state has been eliminated (free
   // agents no longer run on managed cloud), so the guard is removed: any unpaired
   // free workspace — even one with existing (now-dormant) agents — is sent to
   // pair. `hasOwnComputer` checks existence not online status, so a
@@ -122,11 +122,11 @@ function AuthedApp() {
   }, [])
 
   useEffect(() => {
-    window.cumora?.dock?.setUnreadDot(hasDockUnread)
+    window.cgpool?.dock?.setUnreadDot(hasDockUnread)
   }, [hasDockUnread])
 
   useEffect(() => {
-    return () => window.cumora?.dock?.setUnreadDot(false)
+    return () => window.cgpool?.dock?.setUnreadDot(false)
   }, [])
 
   // Lazy-load messages + mark conversation as read when selected
@@ -149,8 +149,8 @@ function AuthedApp() {
   // dialog without prop-drilling.
   useEffect(() => {
     const onOpen = () => setUpdaterOpen(true)
-    window.addEventListener('cumora:open-updater', onOpen)
-    return () => window.removeEventListener('cumora:open-updater', onOpen)
+    window.addEventListener('cgpool:open-updater', onOpen)
+    return () => window.removeEventListener('cgpool:open-updater', onOpen)
   }, [])
 
   return (
@@ -197,7 +197,7 @@ export function App() {
   // accept page is the user's first impression when they open a link. The
   // token can ride in via URL (fresh click) or localStorage (resumed
   // after an OAuth round-trip). The state is unset on done so the user
-  // lands in the freshly-joined workspace. We do NOT support cumora://
+  // lands in the freshly-joined workspace. We do NOT support cgpool://
   // deep links: invite URLs are always https://<web>/invite/<token>, so
   // the OS hands them to the default browser — Electron picks up the new
   // workspace on its next /auth/me refresh.
@@ -247,9 +247,9 @@ export function App() {
     )
   }
 
-  // Public web client (app.cumora.ai) — Cumora ships only as a desktop
+  // Public web client (app.cgpool.ai) — Cgpool ships only as a desktop
   // app; the web surface is intentionally limited to OAuth sign-in, the
-  // waitlist verdict (handled above), and a cumora:// hand-off. The full
+  // waitlist verdict (handled above), and a cgpool:// hand-off. The full
   // chat shell below is reserved for Electron.
   if (isWebAppHost) {
     return (

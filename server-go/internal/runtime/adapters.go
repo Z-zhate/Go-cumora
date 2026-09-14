@@ -218,7 +218,7 @@ func (a *StoreAdapter) BuildTeamRosterText(ctx context.Context, companyID, selfI
 	return a.Store.BuildTeamRosterText(ctx, companyID, selfID)
 }
 
-// RunCli executes one cumora subcommand through the unified CLI
+// RunCli executes one cgpool subcommand through the unified CLI
 // dispatcher (climain.go). The full cli.ts protocol remains a
 // documented P0 gap; every dispatched command is a faithful port.
 func (a *StoreAdapter) RunCli(ctx context.Context, agentID string, argv []string) (CliResult, error) {

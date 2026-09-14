@@ -96,7 +96,7 @@ func TestCardCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sub := r.Subscribe(ctx, "cumora:boards")
+	sub := r.Subscribe(ctx, "cgpool:boards")
 	defer sub.Close()
 
 	// Create card with @Aurora mention.

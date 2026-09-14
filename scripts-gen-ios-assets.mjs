@@ -64,7 +64,7 @@ function buildContentsJson() {
     filename: iconFile(s),
     scale: `${s.scale}x`,
   }))
-  return JSON.stringify({ images, info: { version: 1, author: 'cumora' } }, null, 2)
+  return JSON.stringify({ images, info: { version: 1, author: 'cgpool' } }, null, 2)
 }
 
 function buildSplashContentsJson() {
@@ -74,7 +74,7 @@ function buildSplashContentsJson() {
       { idiom: 'universal', filename: 'splash-2732x2732-1.png', scale: '2x' },
       { idiom: 'universal', filename: 'splash-2732x2732-2.png', scale: '3x' },
     ],
-    info: { version: 1, author: 'cumora' },
+    info: { version: 1, author: 'cgpool' },
   }, null, 2)
 }
 
@@ -163,7 +163,7 @@ async function main() {
       filename: s.name,
       scale: `${i + 1}x`,
     })),
-    info: { version: 1, author: 'cumora' },
+    info: { version: 1, author: 'cgpool' },
     properties: { 'preserves-vector-representation': false, 'template-rendering-intent': 'original' },
   }, null, 2))
 

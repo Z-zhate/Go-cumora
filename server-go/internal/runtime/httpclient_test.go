@@ -200,8 +200,8 @@ func TestHttpRuntimeClientBusyHeartbeatAlert(t *testing.T) {
 // TestSelectRuntimeClientEnv: http mode only when URL+token present.
 func TestSelectRuntimeClientEnv(t *testing.T) {
 	t.Setenv("RUNTIME_MODE", "")
-	t.Setenv("CUMORA_AGENT_RUNTIME_URL", "")
-	t.Setenv("CUMORA_AGENT_RUNTIME_TOKEN", "")
+	t.Setenv("CGPOOL_AGENT_RUNTIME_URL", "")
+	t.Setenv("CGPOOL_AGENT_RUNTIME_TOKEN", "")
 	inproc := &InProcRuntimeClient{}
 	if SelectRuntimeClient(inproc) != inproc {
 		t.Fatal("default must be inproc")
@@ -210,8 +210,8 @@ func TestSelectRuntimeClientEnv(t *testing.T) {
 	if SelectRuntimeClient(inproc) != inproc {
 		t.Fatal("http mode without URL+token falls back to inproc")
 	}
-	t.Setenv("CUMORA_AGENT_RUNTIME_URL", "http://x")
-	t.Setenv("CUMORA_AGENT_RUNTIME_TOKEN", "tok")
+	t.Setenv("CGPOOL_AGENT_RUNTIME_URL", "http://x")
+	t.Setenv("CGPOOL_AGENT_RUNTIME_TOKEN", "tok")
 	if _, ok := SelectRuntimeClient(inproc).(*HttpRuntimeClient); !ok {
 		t.Fatal("URL+token must select the HTTP client")
 	}

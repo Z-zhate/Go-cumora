@@ -87,7 +87,7 @@ func TestInboxText(t *testing.T) {
 	if !strings.Contains(out, "↩ quoting [m1-") || !strings.Contains(out, "original thought") {
 		t.Fatalf("quote inline: %q", out)
 	}
-	if !strings.Contains(out, "cumora ack <convo_id>") {
+	if !strings.Contains(out, "cgpool ack <convo_id>") {
 		t.Fatalf("footer: %q", out)
 	}
 }

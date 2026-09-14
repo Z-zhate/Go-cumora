@@ -99,7 +99,7 @@ func TestDevtoolsProductionHeaderGate(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("x-company-id", companyID)
 		if header {
-			req.Header.Set("x-cumora-dev-mode", "1")
+			req.Header.Set("x-cgpool-dev-mode", "1")
 		}
 	}
 

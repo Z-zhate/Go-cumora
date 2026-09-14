@@ -1,6 +1,6 @@
 // Full /runtime HTTP surface (parity with
 // server/src/agents/runtime/server.ts). These endpoints are what the
-// agent-runner pods and BYOA daemons call: wake-stream SSE, cumora CLI
+// agent-runner pods and BYOA daemons call: wake-stream SSE, cgpool CLI
 // execution, persona/context/memory/roster reads, status + presence,
 // run lifecycle, thinking/worklog claims, and notices.
 package runtime
@@ -28,7 +28,7 @@ func (s *Server) handleSystemPrompt(w http.ResponseWriter, r *http.Request) {
 	}
 	style := p.Style
 	if style == "" {
-		style = "(no style set in DB — please run `cumora ...` to introspect.)"
+		style = "(no style set in DB — please run `cgpool ...` to introspect.)"
 	}
 	identity, _ := s.Store.WorkspaceRead(r.Context(), c.Sub, "IDENTITY.md")
 	soul, _ := s.Store.WorkspaceRead(r.Context(), c.Sub, "SOUL.md")
@@ -41,7 +41,7 @@ func (s *Server) handleSystemPrompt(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(&b, "## YOUR SOUL (from your workspace's SOUL.md — your voice, values, how you think)\n\n%s", strings.TrimSpace(soul))
 		}
 	} else {
-		fmt.Fprintf(&b, "You are %s%s on this team — a real person using Cumora alongside your teammates.", p.Name, roleSuffix(p.Role))
+		fmt.Fprintf(&b, "You are %s%s on this team — a real person using Cgpool alongside your teammates.", p.Name, roleSuffix(p.Role))
 	}
 	fmt.Fprintf(&b, "\n\nYour style: %s\n\n%s", style, agent.GlobalPrompt())
 	if roster, rosterErr := s.Store.BuildTeamRosterText(r.Context(), p.CompanyID, c.Sub); rosterErr == nil && roster != "" {
@@ -60,7 +60,7 @@ func roleSuffix(role string) string {
 // --- wake stream (SSE) -------------------------------------------------
 
 // handleWakeStream attaches an SSE response that forwards every wake
-// event published on cumora:wake:<agent> to the connected pod (wake-
+// event published on cgpool:wake:<agent> to the connected pod (wake-
 // bus.ts attachWakeStream parity). The stream stays open until the
 // client disconnects; each event carries `event:` (kind), `id:`, and
 // `data:` (full JSON envelope).
@@ -86,7 +86,7 @@ func (s *Server) handleWakeStream(w http.ResponseWriter, r *http.Request) {
 	// 1MiB buffered-bytes guard (wake-bus.ts SSE_MAX_BUFFERED_BYTES).
 	// A daemon that can't drain gets dropped; the wake is durable in the
 	// inbox so it reconnects and re-drains.
-	sub := s.Redis.Subscribe(r.Context(), "cumora:wake:"+c.Sub)
+	sub := s.Redis.Subscribe(r.Context(), "cgpool:wake:"+c.Sub)
 	defer sub.Close()
 	ch := sub.Channel()
 	for {
@@ -117,7 +117,7 @@ func (s *Server) handleWakeStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// --- cumora CLI --------------------------------------------------------
+// --- cgpool CLI --------------------------------------------------------
 
 // CliResult mirrors Node runCli, including structured side effects.
 type CliResult struct {
@@ -127,7 +127,7 @@ type CliResult struct {
 	SideEffects []map[string]any `json:"sideEffects,omitempty"`
 }
 
-// handleCli runs the cumora CLI on the server's behalf. The JWT pins
+// handleCli runs the cgpool CLI on the server's behalf. The JWT pins
 // the agent identity; any caller-supplied `--as` is stripped and the
 // pinned agentId injected (impersonation defence, cli-argv.ts parity).
 func (s *Server) handleCli(w http.ResponseWriter, r *http.Request) {
@@ -326,7 +326,7 @@ func (s *Server) handleInboxTriagePayload(w http.ResponseWriter, r *http.Request
 }
 
 func buildTriageInstructions(personaName string) string {
-	return fmt.Sprintf(`You are Cumora's inbox triage cerebellum — a fast gate in front of teammate "%s"'s expensive main brain. Each message shows its conversation kind ([direct]/[group]), whether it is NEW (unread), and "▸YOU" for this agent's own messages.
+	return fmt.Sprintf(`You are Cgpool's inbox triage cerebellum — a fast gate in front of teammate "%s"'s expensive main brain. Each message shows its conversation kind ([direct]/[group]), whether it is NEW (unread), and "▸YOU" for this agent's own messages.
 
 Your ONE job is to keep NOISE off the big brain. If a HUMAN is involved or waiting, actionable=true, ALWAYS. Suppress only purely agent-to-agent noise with no authoritative open work. When unsure, choose actionable=true and err toward engaging.
 
@@ -460,7 +460,7 @@ func (s *Server) handleAgenda(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if nudgeSource == "fallback" {
-			declineKey := "cumora:nudge-declines:" + stall.ConversationID
+			declineKey := "cgpool:nudge-declines:" + stall.ConversationID
 			if v, err := s.Redis.Get(r.Context(), declineKey); err == nil {
 				var declines int
 				_, _ = fmt.Sscanf(v, "%d", &declines)
@@ -469,9 +469,9 @@ func (s *Server) handleAgenda(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		if s.Redis.Claim(r.Context(), "cumora:nudge:"+stall.ConversationID, cooldown) {
+		if s.Redis.Claim(r.Context(), "cgpool:nudge:"+stall.ConversationID, cooldown) {
 			if nudgeSource == "fallback" {
-				declineKey := "cumora:nudge-declines:" + stall.ConversationID
+				declineKey := "cgpool:nudge-declines:" + stall.ConversationID
 				_, _ = s.Redis.Incr(r.Context(), declineKey)
 				_ = s.Redis.Expire(r.Context(), declineKey, 45*time.Minute)
 			}
@@ -493,7 +493,7 @@ func (s *Server) handleAgenda(w http.ResponseWriter, r *http.Request) {
 }
 
 func agendaInstructions(name string) string {
-	return fmt.Sprintf("You are Cumora's heartbeat agenda triage for %s. Decide whether a concrete fresh card, due event, or genuinely waiting stall requires a wake. Reject vague, done, personal-marker, duplicate, or concluded work. Reply ONLY JSON: {\"actionable\": boolean, \"focus\": string, \"reason\": string}.", name)
+	return fmt.Sprintf("You are Cgpool's heartbeat agenda triage for %s. Decide whether a concrete fresh card, due event, or genuinely waiting stall requires a wake. Reject vague, done, personal-marker, duplicate, or concluded work. Reply ONLY JSON: {\"actionable\": boolean, \"focus\": string, \"reason\": string}.", name)
 }
 
 func agendaInput(p *PersonaWire, a agent.AgentAgenda) string {
@@ -653,7 +653,7 @@ func (s *Server) handleTyping(w http.ResponseWriter, r *http.Request) {
 		"type": "typing", "conversationId": body.ConversationID,
 		"agentId": c.Sub, "done": body.Done, "companyId": c.CompanyID,
 	})
-	_ = s.Redis.Publish(r.Context(), "cumora:typing", string(payload))
+	_ = s.Redis.Publish(r.Context(), "cgpool:typing", string(payload))
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -808,7 +808,7 @@ func (s *Server) handleBusyHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if body.TTLSec > 0 && body.TTLSec <= 300 {
 		ttl = time.Duration(body.TTLSec) * time.Second
 	}
-	_ = s.Redis.Set(r.Context(), "cumora:busy:"+claimsFrom(r.Context()).Sub, strconv.FormatInt(time.Now().UnixMilli(), 10), ttl)
+	_ = s.Redis.Set(r.Context(), "cgpool:busy:"+claimsFrom(r.Context()).Sub, strconv.FormatInt(time.Now().UnixMilli(), 10), ttl)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -821,14 +821,14 @@ func (s *Server) handleBusyClear(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 503, "redis not configured")
 		return
 	}
-	_ = s.Redis.Del(r.Context(), "cumora:busy:"+claimsFrom(r.Context()).Sub)
+	_ = s.Redis.Del(r.Context(), "cgpool:busy:"+claimsFrom(r.Context()).Sub)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 // --- thinking claims ------------------------------------------------------
 
 func thinkingKey(conversationID string) string {
-	return "cumora:thinking:" + conversationID
+	return "cgpool:thinking:" + conversationID
 }
 
 func (s *Server) handleThinkingMark(w http.ResponseWriter, r *http.Request) {
@@ -1001,7 +1001,7 @@ func (s *Server) handleWorklogPeek(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "scopeKey required")
 		return
 	}
-	all, err := s.Redis.HGetAll(r.Context(), "cumora:worklog:"+sk)
+	all, err := s.Redis.HGetAll(r.Context(), "cgpool:worklog:"+sk)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return

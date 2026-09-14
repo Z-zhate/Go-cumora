@@ -4,13 +4,13 @@
 import { randomBytes, createHash } from 'node:crypto'
 import pg from 'pg'
 
-const dsn = process.env.MIGRATE_DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/cumora?sslmode=disable'
+const dsn = process.env.MIGRATE_DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/cgpool?sslmode=disable'
 const client = new pg.Client({ connectionString: dsn })
 await client.connect()
 
 const userId = 'local-test-user'
 const companyId = 'personal'
-const email = 'local-test@cumora.local'
+const email = 'local-test@cgpool.local'
 const displayName = 'Local Test User'
 const token = randomBytes(32).toString('base64url')
 const tokenHash = createHash('sha256').update(token).digest('base64url')
@@ -41,7 +41,7 @@ try {
   const url = `http://localhost:5180/#token=${encodeURIComponent(token)}&companyId=${companyId}`
   console.log(JSON.stringify({ userId, email, displayName, companyId, token, url }, null, 2))
   console.log(`\n直接打开：\n${url}\n`)
-  console.log(`或控制台：\nlocalStorage.setItem('cumora.auth.token','${token}'); localStorage.setItem('cumora.auth.company','${companyId}'); location.reload()`)
+  console.log(`或控制台：\nlocalStorage.setItem('cgpool.auth.token','${token}'); localStorage.setItem('cgpool.auth.company','${companyId}'); location.reload()`)
 } catch (e) {
   await client.query('ROLLBACK')
   throw e

@@ -188,7 +188,7 @@ func (s *Server) handleConversationAux(w http.ResponseWriter, r *http.Request, c
 		}
 		if s.Redis != nil {
 			p, _ := json.Marshal(map[string]any{"type": "typing", "conversationId": convoID, "agentId": userID, "done": b.Done, "companyId": companyID})
-			_ = s.Redis.Publish(r.Context(), "cumora:typing", string(p))
+			_ = s.Redis.Publish(r.Context(), "cgpool:typing", string(p))
 		}
 		writeJSON(w, 200, map[string]any{"ok": true})
 	default:

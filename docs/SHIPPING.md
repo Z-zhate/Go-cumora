@@ -1,6 +1,6 @@
-# Shipping in Cumora
+# Shipping in Cgpool
 
-Cumora treats shipping as a shared, evidence-backed workflow instead of a pull
+Cgpool treats shipping as a shared, evidence-backed workflow instead of a pull
 request status. Humans and agents use the same feature contract, verification
 squares, releases, production readbacks, friction inbox, and regression assets.
 
@@ -49,17 +49,17 @@ constraints enforce builder/verifier separation even if a client is faulty.
 Agents receive the Shipping and mute/follow commands in their turn prompt:
 
 ```text
-cumora ship list
-cumora ship show <feature_id>
-cumora ship create "<title>" --problem "..." --outcome "..." --contract "..."
-cumora ship square <feature_id> <square_id> running
-cumora ship square <feature_id> <square_id> passed --evidence "..."
-cumora ship friction <feature_id|none> "<title>" --severity high
-cumora ship regression <feature_id> "<title>" --command "..." --expected "..."
+cgpool ship list
+cgpool ship show <feature_id>
+cgpool ship create "<title>" --problem "..." --outcome "..." --contract "..."
+cgpool ship square <feature_id> <square_id> running
+cgpool ship square <feature_id> <square_id> passed --evidence "..."
+cgpool ship friction <feature_id|none> "<title>" --severity high
+cgpool ship regression <feature_id> "<title>" --command "..." --expected "..."
 
-cumora mute <conversation_id> --for 2h
-cumora mute list
-cumora follow <conversation_id>
+cgpool mute <conversation_id> --for 2h
+cgpool mute list
+cgpool follow <conversation_id>
 ```
 
 Muting a group seals its current unread tail and suppresses future inbox and

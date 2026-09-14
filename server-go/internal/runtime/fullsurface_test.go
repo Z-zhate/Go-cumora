@@ -177,7 +177,7 @@ func TestRuntimeFullSurface(t *testing.T) {
 	}
 
 	// typing publish (CH_TYPING consumed via a subscriber).
-	typingSub := r.Subscribe(ctx, "cumora:typing")
+	typingSub := r.Subscribe(ctx, "cgpool:typing")
 	post("/runtime/typing", fmt.Sprintf(`{"conversationId":"%s","done":false}`, convoID))
 	msg, err := typingSub.ReceiveMessage(ctx)
 	if err != nil {
@@ -190,11 +190,11 @@ func TestRuntimeFullSurface(t *testing.T) {
 
 	// busy heartbeat + clear.
 	post("/runtime/busy/heartbeat", `{"ttlSec":5}`)
-	if v, err := r.Get(ctx, "cumora:busy:"+agentID); err != nil || v == "" {
+	if v, err := r.Get(ctx, "cgpool:busy:"+agentID); err != nil || v == "" {
 		t.Fatalf("busy key: %q err=%v", v, err)
 	}
 	post("/runtime/busy/clear", `{}`)
-	if v, err := r.Get(ctx, "cumora:busy:"+agentID); err == nil && v != "" {
+	if v, err := r.Get(ctx, "cgpool:busy:"+agentID); err == nil && v != "" {
 		t.Fatalf("busy key not cleared: %q", v)
 	}
 
@@ -216,11 +216,11 @@ func TestRuntimeFullSurface(t *testing.T) {
 	}
 
 	// worklog claim → second claim rejected → release → claim ok.
-	_, claim1 := post("/runtime/worklog/claim", `{"scopeKey":"tenant:`+companyID+`","taskType":"web-search","subject":"cumora docs"}`)
+	_, claim1 := post("/runtime/worklog/claim", `{"scopeKey":"tenant:`+companyID+`","taskType":"web-search","subject":"cgpool docs"}`)
 	if !claim1["accepted"].(bool) {
 		t.Fatalf("first worklog claim rejected: %#v", claim1)
 	}
-	_, claim2 := post("/runtime/worklog/claim", `{"scopeKey":"tenant:`+companyID+`","taskType":"web-search","subject":"cumora docs"}`)
+	_, claim2 := post("/runtime/worklog/claim", `{"scopeKey":"tenant:`+companyID+`","taskType":"web-search","subject":"cgpool docs"}`)
 	if claim2["accepted"].(bool) {
 		t.Fatalf("second worklog claim accepted: %#v", claim2)
 	}
@@ -228,8 +228,8 @@ func TestRuntimeFullSurface(t *testing.T) {
 	if len(wpeek["entries"].([]any)) != 1 {
 		t.Fatalf("worklog peek: %#v", wpeek)
 	}
-	post("/runtime/worklog/release", `{"scopeKey":"tenant:`+companyID+`","taskType":"web-search","subject":"cumora docs"}`)
-	_, claim3 := post("/runtime/worklog/claim", `{"scopeKey":"tenant:`+companyID+`","taskType":"web-search","subject":"cumora docs"}`)
+	post("/runtime/worklog/release", `{"scopeKey":"tenant:`+companyID+`","taskType":"web-search","subject":"cgpool docs"}`)
+	_, claim3 := post("/runtime/worklog/claim", `{"scopeKey":"tenant:`+companyID+`","taskType":"web-search","subject":"cgpool docs"}`)
 	if !claim3["accepted"].(bool) {
 		t.Fatalf("post-release claim rejected: %#v", claim3)
 	}
@@ -363,7 +363,7 @@ func TestRuntimeFullSurface(t *testing.T) {
 	// publish (pub/sub has no replay).
 	time.Sleep(300 * time.Millisecond)
 	payload := `{"kind":"wake","id":"w-1","reason":"message.new","conversationId":"` + convoID + `","at":123}`
-	_ = r.Publish(ctx, "cumora:wake:"+agentID, payload)
+	_ = r.Publish(ctx, "cgpool:wake:"+agentID, payload)
 	deadline := time.Now().Add(3 * time.Second)
 	var sse string
 	for time.Now().Before(deadline) {

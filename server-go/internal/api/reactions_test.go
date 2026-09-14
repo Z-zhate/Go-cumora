@@ -59,7 +59,7 @@ func TestReactionToggle(t *testing.T) {
 	}
 
 	// Subscribe before the first toggle.
-	sub := r.Subscribe(ctx, "cumora:reactions")
+	sub := r.Subscribe(ctx, "cgpool:reactions")
 	defer sub.Close()
 
 	// Add.

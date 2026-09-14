@@ -24,7 +24,7 @@ func (s *Server) handleMeAccount(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "account already deleted or not found")
 		return
 	}
-	if _, err := s.Auth.Pool.Exec(r.Context(), `UPDATE users SET deleted_at=NOW(), email=$1, display_name='Deleted user', password_hash=NULL, avatar_url=NULL WHERE id=$2`, "deleted+"+userID+"@cumora.invalid", userID); err != nil {
+	if _, err := s.Auth.Pool.Exec(r.Context(), `UPDATE users SET deleted_at=NOW(), email=$1, display_name='Deleted user', password_hash=NULL, avatar_url=NULL WHERE id=$2`, "deleted+"+userID+"@cgpool.invalid", userID); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}

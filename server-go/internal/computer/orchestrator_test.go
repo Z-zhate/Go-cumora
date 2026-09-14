@@ -368,7 +368,7 @@ func TestExecKubectlRunnerMissingBinary(t *testing.T) {
 }
 
 func TestPVCGCParserAndPlanner(t *testing.T) {
-	raw := []byte(`{"items":[{"metadata":{"name":"agent-alpha-chrome","creationTimestamp":"2026-01-01T00:00:00Z","annotations":{"cumora.dev/agent-id":"agent-alpha"}}},{"metadata":{"name":"agent-beta-chrome","creationTimestamp":"2026-01-02T00:00:00Z"}}]}`)
+	raw := []byte(`{"items":[{"metadata":{"name":"agent-alpha-chrome","creationTimestamp":"2026-01-01T00:00:00Z","annotations":{"cgpool.dev/agent-id":"agent-alpha"}}},{"metadata":{"name":"agent-beta-chrome","creationTimestamp":"2026-01-02T00:00:00Z"}}]}`)
 	pvcs, err := ParsePVCInfos(raw)
 	if err != nil || len(pvcs) != 2 {
 		t.Fatalf("parse pvcs: %+v %v", pvcs, err)
@@ -395,7 +395,7 @@ func TestDefaultAgentManifests(t *testing.T) {
 		t.Fatalf("pvc name: %#v", meta["name"])
 	}
 	ann := meta["annotations"].(map[string]any)
-	if ann["cumora.dev/agent-id"] != "Agent/One" {
+	if ann["cgpool.dev/agent-id"] != "Agent/One" {
 		t.Fatalf("annotation: %#v", ann)
 	}
 	pod := map[string]any{}
@@ -476,7 +476,7 @@ func TestAgentPodManifestExtraEnv(t *testing.T) {
 		"OPENAI_API_KEY":       "override-key",                         // replaces the fixed entry in place
 		"ANTHROPIC_BASE_URL":   "https://api.minimaxi.com/anthropic",   // appended (claude channel)
 		"ANTHROPIC_MODEL":      "minimax-m2.5",
-		"CUMORA_AGENT_SERVICE": "claude",
+		"CGPOOL_AGENT_SERVICE": "claude",
 		"EMPTY_SHOULD_DROP":    "", // empty values never land
 	}
 	manifest := AgentPodManifest(opts)
@@ -501,8 +501,8 @@ func TestAgentPodManifestExtraEnv(t *testing.T) {
 	if got["ANTHROPIC_BASE_URL"] != "https://api.minimaxi.com/anthropic" {
 		t.Fatalf("ANTHROPIC_BASE_URL = %q", got["ANTHROPIC_BASE_URL"])
 	}
-	if got["CUMORA_AGENT_SERVICE"] != "claude" {
-		t.Fatalf("CUMORA_AGENT_SERVICE = %q", got["CUMORA_AGENT_SERVICE"])
+	if got["CGPOOL_AGENT_SERVICE"] != "claude" {
+		t.Fatalf("CGPOOL_AGENT_SERVICE = %q", got["CGPOOL_AGENT_SERVICE"])
 	}
 	if _, ok := got["EMPTY_SHOULD_DROP"]; ok {
 		t.Fatal("empty ExtraEnv value must be dropped")

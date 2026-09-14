@@ -135,7 +135,7 @@ func publishMessageNew(t *testing.T, r *infra.Redis, ctx context.Context, compan
 			"kind": "text", "body": body, "sequence": 1,
 		},
 	})
-	if err := r.Publish(ctx, "cumora:msg.new", string(payload)); err != nil {
+	if err := r.Publish(ctx, "cgpool:msg.new", string(payload)); err != nil {
 		t.Fatalf("publish: %v", err)
 	}
 }
@@ -269,7 +269,7 @@ func TestWakeBusSinkSyntheticReplay(t *testing.T) {
 	// until an actual message lands.
 	deadline := time.Now().Add(3 * time.Second)
 	var got map[string]any
-	sub := r.Subscribe(ctx, "cumora:wake:"+agentID)
+	sub := r.Subscribe(ctx, "cgpool:wake:"+agentID)
 	defer sub.Close()
 	for time.Now().Before(deadline) && got == nil {
 		msg, err := sub.ReceiveTimeout(ctx, 200*time.Millisecond)

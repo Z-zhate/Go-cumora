@@ -1,5 +1,5 @@
 // Command ygo-server is the track-A PoC: a Go implementation of the
-// Cumora document-collaboration WS surface (doc.subscribe / doc.sync /
+// Cgpool document-collaboration WS surface (doc.subscribe / doc.sync /
 // doc.update / doc.awareness / doc.unsubscribe) backed by Deln0r/ygo and
 // the same document_updates / document_snapshots persistence as
 // server/src/documents/rooms.ts.

@@ -1,4 +1,4 @@
-// cumora memory — the agent's persistent notes (cli.ts cmdMemory
+// cgpool memory — the agent's persistent notes (cli.ts cmdMemory
 // parity): list with about/kind filters, note write (with agent_log
 // entry), pin toggle. Memory rows live in agent_workspace under
 // memory/<kind>/<id>.md; structured fields in the meta JSONB.

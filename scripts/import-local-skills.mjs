@@ -1,6 +1,6 @@
 /**
  * Import the local Claude skills (~/.claude/skills/<name>/SKILL.md) into the
- * cumora agent_workspace table so pod agents running the OpenAI/codex engine
+ * cgpool agent_workspace table so pod agents running the OpenAI/codex engine
  * (turn.ts → runtime.loadSkillsIndex) can see them.
  *
  * Usage: node scripts/import-local-skills.mjs [agentId ...]
@@ -21,7 +21,7 @@ const dirs = readdirSync(skillsDir)
     try { return statSync(join(skillsDir, name)).isDirectory() } catch { return false }
   })
 
-const client = new Client({ connectionString: 'postgres://postgres:postgres@127.0.0.1:5432/cumora' })
+const client = new Client({ connectionString: 'postgres://postgres:postgres@127.0.0.1:5432/cgpool' })
 await client.connect()
 
 let imported = 0

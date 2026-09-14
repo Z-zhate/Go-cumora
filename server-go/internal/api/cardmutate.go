@@ -136,7 +136,7 @@ func (s *BoardStore) UpdateCard(ctx context.Context, companyID, userID, boardID,
 			event["mentions"] = mentions
 		}
 		payload, _ := json.Marshal(event)
-		_ = s.Redis.Publish(ctx, "cumora:boards", string(payload))
+		_ = s.Redis.Publish(ctx, "cgpool:boards", string(payload))
 	}
 	out := map[string]any{"ok": true}
 	if proseChanged {
@@ -290,5 +290,5 @@ func (s *BoardStore) publishBoard(ctx context.Context, companyID, kind, boardID,
 		ev["mentions"] = mentions
 	}
 	payload, _ := json.Marshal(ev)
-	_ = s.Redis.Publish(ctx, "cumora:boards", string(payload))
+	_ = s.Redis.Publish(ctx, "cgpool:boards", string(payload))
 }

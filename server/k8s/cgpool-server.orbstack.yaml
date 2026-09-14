@@ -1,18 +1,18 @@
-# cumora-server — OrbStack / local-dev manifest.
+# cgpool-server — OrbStack / local-dev manifest.
 #
-# For production GKE, use `cumora-server.gke.yaml` instead; that one
+# For production GKE, use `cgpool-server.gke.yaml` instead; that one
 # has the Cloud SQL Proxy sidecar, Workload Identity annotation,
 # imagePullSecrets, and PodDisruptionBudget that prod needs.
 #
 # Apply order (Secret first, manifests next):
 #
-#   kubectl create secret generic cumora \
-#     --from-literal=DATABASE_URL='postgres://USER:PASS@host.docker.internal:5432/cumora' \
+#   kubectl create secret generic cgpool \
+#     --from-literal=DATABASE_URL='postgres://USER:PASS@host.docker.internal:5432/cgpool' \
 #     --from-literal=REDIS_URL='redis://host.docker.internal:6379' \
 #     --from-literal=OPENAI_API_KEY='sk-...' \
 #     --from-literal=AGENT_RUNTIME_SECRET="$(openssl rand -hex 32)"
 #
-#   kubectl apply -f server/k8s/cumora-server.orbstack.yaml
+#   kubectl apply -f server/k8s/cgpool-server.orbstack.yaml
 #
 # OrbStack-isms baked in here:
 #   - PG/Redis URLs in the Secret use host.docker.internal
@@ -28,12 +28,12 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: cumora-server
+  name: cgpool-server
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: cumora-server-agent-pods
+  name: cgpool-server-agent-pods
 rules:
 - apiGroups: [""]
   resources: ["pods"]
@@ -45,13 +45,13 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: cumora-server-agent-pods
+  name: cgpool-server-agent-pods
 subjects:
 - kind: ServiceAccount
-  name: cumora-server
+  name: cgpool-server
 roleRef:
   kind: Role
-  name: cumora-server-agent-pods
+  name: cgpool-server-agent-pods
   apiGroup: rbac.authorization.k8s.io
 ---
 # Deployment — init container runs `npm run migrate` (advisory-lock
@@ -61,40 +61,40 @@ roleRef:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: cumora-server
-  labels: { app: cumora-server }
+  name: cgpool-server
+  labels: { app: cgpool-server }
 spec:
   replicas: 1
   selector:
-    matchLabels: { app: cumora-server }
+    matchLabels: { app: cgpool-server }
   template:
     metadata:
-      labels: { app: cumora-server }
+      labels: { app: cgpool-server }
     spec:
-      serviceAccountName: cumora-server
+      serviceAccountName: cgpool-server
       initContainers:
       - name: migrate
-        image: quay.io/yetoneful/cumora-server:dev
+        image: quay.io/yetoneful/cgpool-server:dev
         imagePullPolicy: IfNotPresent
         command: ["npm", "run", "migrate"]
         envFrom:
-        - secretRef: { name: cumora }
+        - secretRef: { name: cgpool }
       containers:
       - name: server
-        image: quay.io/yetoneful/cumora-server:dev
+        image: quay.io/yetoneful/cgpool-server:dev
         imagePullPolicy: IfNotPresent
         ports:
         - { name: http, containerPort: 5181 }
         envFrom:
-        - secretRef: { name: cumora }
+        - secretRef: { name: cgpool }
         env:
         # The agent-computer pod reaches the server via this URL.
         # When server runs IN the cluster, use the service DNS;
         # when server runs on the host, agents reach it via
         # host.docker.internal (orchestrator's default).
         - name: AGENT_RUNTIME_SERVER_URL
-          value: "http://cumora-server.default.svc.cluster.local:5181/runtime"
-        - name: CUMORA_AGENT_NAMESPACE
+          value: "http://cgpool-server.default.svc.cluster.local:5181/runtime"
+        - name: CGPOOL_AGENT_NAMESPACE
           value: "default"
         # In-cluster PG is also reachable via the service URL above
         # for the agent FUSE driver's HTTP traffic; PG itself lives
@@ -118,9 +118,9 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: cumora-server
-  labels: { app: cumora-server }
+  name: cgpool-server
+  labels: { app: cgpool-server }
 spec:
-  selector: { app: cumora-server }
+  selector: { app: cgpool-server }
   ports:
   - { name: http, port: 5181, targetPort: http }

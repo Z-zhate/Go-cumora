@@ -3,24 +3,24 @@
 /** Authenticated production smoke.
  *
  * Required:
- *   CUMORA_SMOKE_TOKEN       bearer session/service token
- *   CUMORA_SMOKE_COMPANY_ID  tenant whose real API surface is exercised
+ *   CGPOOL_SMOKE_TOKEN       bearer session/service token
+ *   CGPOOL_SMOKE_COMPANY_ID  tenant whose real API surface is exercised
  * Optional:
- *   CUMORA_SMOKE_BASE        defaults to https://api.cumora.ai
- *   CUMORA_SMOKE_REQUIRE_SHIPPING defaults to Y; set to N only for the
+ *   CGPOOL_SMOKE_BASE        defaults to https://api.cgpool.ai
+ *   CGPOOL_SMOKE_REQUIRE_SHIPPING defaults to Y; set to N only for the
  *                                 pre-deploy compatibility baseline
  *
  * This intentionally checks more than "the load balancer returns 401": it
  * proves authentication, tenant selection, the core conversation read path,
  * and the shipping/readback path all survive the deployed schema + runtime. */
 
-const base = (process.env.CUMORA_SMOKE_BASE || 'https://api.cumora.ai').replace(/\/+$/, '')
-const token = process.env.CUMORA_SMOKE_TOKEN
-const companyId = process.env.CUMORA_SMOKE_COMPANY_ID
-const requireShipping = (process.env.CUMORA_SMOKE_REQUIRE_SHIPPING || 'Y').toUpperCase() !== 'N'
+const base = (process.env.CGPOOL_SMOKE_BASE || 'https://api.cgpool.ai').replace(/\/+$/, '')
+const token = process.env.CGPOOL_SMOKE_TOKEN
+const companyId = process.env.CGPOOL_SMOKE_COMPANY_ID
+const requireShipping = (process.env.CGPOOL_SMOKE_REQUIRE_SHIPPING || 'Y').toUpperCase() !== 'N'
 
 if (!token || !companyId) {
-  console.error('CUMORA_SMOKE_TOKEN and CUMORA_SMOKE_COMPANY_ID are required')
+  console.error('CGPOOL_SMOKE_TOKEN and CGPOOL_SMOKE_COMPANY_ID are required')
   process.exit(2)
 }
 

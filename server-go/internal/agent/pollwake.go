@@ -81,10 +81,10 @@ func HandlePollUpdated(ctx context.Context, s *Store, r *infra.Redis, sink WakeS
 	}
 
 	isClose := ev.Poll.ClosedAt != ""
-	claimKey := "cumora:poll-vote-wake-claim:" + ev.MessageID
+	claimKey := "cgpool:poll-vote-wake-claim:" + ev.MessageID
 	claimTTL := pollVoteClaimTTL
 	if isClose {
-		claimKey = "cumora:poll-close-wake-claim:" + ev.MessageID
+		claimKey = "cgpool:poll-close-wake-claim:" + ev.MessageID
 		claimTTL = pollCloseClaimTTL
 	}
 	if !r.Claim(ctx, claimKey, claimTTL) {

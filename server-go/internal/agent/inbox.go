@@ -1,4 +1,4 @@
-// cumora inbox — the agent's unread mailbox (cli.ts cmdInbox +
+// cgpool inbox — the agent's unread mailbox (cli.ts cmdInbox +
 // inproc-client.ts loadInbox parity): unread peer messages grouped by
 // conversation, rendered text or JSON, with quoted-original inlining.
 package agent
@@ -215,7 +215,7 @@ func Inbox(ctx context.Context, s *Store, me, filterConvo string, asJSON bool) (
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("when you're done deciding what to do (reply / react / dm / nothing), run `cumora ack <convo_id>` to clear that conversation from your inbox so the next wake-up doesn't see it again. `cumora ack --all` clears everything in your inbox.")
+	b.WriteString("when you're done deciding what to do (reply / react / dm / nothing), run `cgpool ack <convo_id>` to clear that conversation from your inbox so the next wake-up doesn't see it again. `cgpool ack --all` clears everything in your inbox.")
 	return b.String(), nil
 }
 

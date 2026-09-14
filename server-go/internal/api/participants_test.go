@@ -36,7 +36,7 @@ func TestParticipantsList(t *testing.T) {
 		Auth:         &Store{Pool: pool},
 		Agent:        &agent.Store{Pool: pool},
 		Participants: &ParticipantStore{Pool: pool},
-		EmailDomain:  "cumora.test",
+		EmailDomain:  "cgpool.test",
 		Redis:        r,
 	}
 	ts := httptest.NewServer(srv.Handler())

@@ -576,7 +576,7 @@ function FileTree({ nodes, depth, expanded, onToggle, selectedPath, onSelect }: 
 }
 
 /** File-content renderer that picks the right view based on extension.
- *   - `.md` → RichBody (cumora's own markdown-ish renderer)
+ *   - `.md` → RichBody (cgpool's own markdown-ish renderer)
  *   - `.json` / `.ts` / `.py` / etc → CodeBlock (syntax-highlit)
  *   - anything else → wrapped plain text in paper theme */
 function FileViewer({ path, body }: { path: string; body: string }) {
@@ -634,7 +634,7 @@ function PriceMenuTable({ rows }: { rows: { model: string; inPer1M: number; cach
   const isSmall = (m: string) => /haiku|mini/i.test(m)
   return (
     <div className="rounded-[10px] border border-ink-100 bg-paper px-3.5 py-3">
-      <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-300">令牌单价 · 小脑 vs 大脑(每 100 万令牌——均为估算,除非你设置 CUMORA_MODEL_PRICES_JSON)</div>
+      <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-300">令牌单价 · 小脑 vs 大脑(每 100 万令牌——均为估算,除非你设置 CGPOOL_MODEL_PRICES_JSON)</div>
       <table className="mt-2 w-full text-[11.5px]">
         <thead className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink-400">
           <tr>
@@ -744,7 +744,7 @@ function TriageEconomicsPanel(props: {
           <div className="mx-auto max-w-[1100px] space-y-5">
             {/* ALWAYS-ON disclaimer: every $ here is an estimate. */}
             <div className="rounded-[10px] border border-coral-soft bg-coral-soft px-3.5 py-2.5 text-[11.5px] leading-[1.6] text-coral-deep">
-              <b>⚠ 本页的每一美元都是估算</b>,可能与你的实际花费相差很大。原因:我们并不确切掌握每个令牌的单价。云模型别名(gpt-5.*)是<b>猜测</b>;Claude 各档位是凭记忆记下的刊例价,对你的具体模型版本可能已过时或有误;而在包月套餐下,这个 $ 根本不是账单(见下)。令牌数量是真实的——套在它们上面的价格不是。设置 <code className="rounded bg-paper/60 px-1">CUMORA_MODEL_PRICES_JSON</code> 填入你的实际合约费率,即可让这些数字精确。
+              <b>⚠ 本页的每一美元都是估算</b>,可能与你的实际花费相差很大。原因:我们并不确切掌握每个令牌的单价。云模型别名(gpt-5.*)是<b>猜测</b>;Claude 各档位是凭记忆记下的刊例价,对你的具体模型版本可能已过时或有误;而在包月套餐下,这个 $ 根本不是账单(见下)。令牌数量是真实的——套在它们上面的价格不是。设置 <code className="rounded bg-paper/60 px-1">CGPOOL_MODEL_PRICES_JSON</code> 填入你的实际合约费率,即可让这些数字精确。
             </div>
 
             {data.triageCount === 0 ? (
@@ -779,7 +779,7 @@ function TriageEconomicsPanel(props: {
             {/* The actual per-token unit prices the estimates rest on (table). */}
             {(data.unitPrices?.length ?? 0) > 0 && (
               <div className="rounded-[10px] border border-ink-100 bg-paper px-3.5 py-3">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-300">所使用的单价 · 每 100 万令牌(均为估算,除非你设置 CUMORA_MODEL_PRICES_JSON)</div>
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-300">所使用的单价 · 每 100 万令牌(均为估算,除非你设置 CGPOOL_MODEL_PRICES_JSON)</div>
                 <table className="mt-2 w-full text-[11.5px]">
                   <thead className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink-400">
                     <tr>
@@ -820,7 +820,7 @@ function TriageEconomicsPanel(props: {
 
             <div className="rounded-[10px] border border-ink-100 bg-cloud px-3.5 py-2.5 text-[11px] leading-[1.6] text-ink-500">
               <b className="text-ink-700">「节省」的含义与为何是估算:</b>一次 SKIP 会避免一次大脑发言,因此节省额是<b>那次发言本会耗费的大脑令牌成本</b>——我们无法确切知道(它没运行)。我们用各智能体在本窗口内自身的平均有效发言成本来近似:<b>避免额 = Σ(跳过次数 × 该智能体平均发言 $)</b>,然后<b>净额 = 避免额 − 分流花费</b>。注意:跳过也可能让大脑的提示词缓存变冷(5 分钟 TTL),之后真实发言可能要付全额未缓存输入——节省会转移,但不会消失。除避免额外的一切都是实测;已考虑缓存(缓存读取比全新输入便宜约 10 倍)。
-              {data.costEstimated && <> 价格为<b>刊例价估算</b>——设置 <code className="rounded bg-paper px-1">CUMORA_MODEL_PRICES_JSON</code> 填入你的实际合约费率。</>}
+              {data.costEstimated && <> 价格为<b>刊例价估算</b>——设置 <code className="rounded bg-paper px-1">CGPOOL_MODEL_PRICES_JSON</code> 填入你的实际合约费率。</>}
             </div>
 
             {/* Per-agent breakdown. */}

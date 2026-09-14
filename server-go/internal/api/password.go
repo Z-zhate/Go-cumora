@@ -396,7 +396,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 // webBaseURL is the frontend origin used to build reset links.
 func webBaseURL() string {
-	return envOr("CUMORA_WEB_BASE_URL", "http://localhost:5180")
+	return envOr("CGPOOL_WEB_BASE_URL", "http://localhost:5180")
 }
 
 // handleRequestReset mints a password-reset token and emails the link.
@@ -433,9 +433,9 @@ func (s *Server) handleRequestReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	link := webBaseURL() + "/#resetToken=" + raw + "&email=" + email
-	emailBody := "点击以下链接重置你的 Cumora 密码（30 分钟内有效）：\n\n" + link + "\n\n如果这不是你发起的操作，请忽略此邮件。"
-	_, serr := agent.EmailSenderFromEnv().Send(ctx, "Cumora <noreply@cumora.ai>",
-		"重置你的 Cumora 密码", emailBody, []string{email}, nil, "", "", "reset-"+hash[:24])
+	emailBody := "点击以下链接重置你的 Cgpool 密码（30 分钟内有效）：\n\n" + link + "\n\n如果这不是你发起的操作，请忽略此邮件。"
+	_, serr := agent.EmailSenderFromEnv().Send(ctx, "Cgpool <noreply@cgpool.ai>",
+		"重置你的 Cgpool 密码", emailBody, []string{email}, nil, "", "", "reset-"+hash[:24])
 	if serr != nil {
 		log.Printf("[auth] reset email failed user=%s err=%v", userID, serr)
 	}

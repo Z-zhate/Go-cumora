@@ -1,6 +1,6 @@
 # Generic Device Plugin — required for FUSE-without-privileged
 #
-# The agent-computer Pod's `/workspace` is a FUSE mount (cumora-fuse
+# The agent-computer Pod's `/workspace` is a FUSE mount (cgpool-fuse
 # Go binary, see agent-fuse/main.go). FUSE mount needs:
 #   1. CAP_SYS_ADMIN
 #   2. Access to /dev/fuse

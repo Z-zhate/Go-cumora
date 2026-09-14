@@ -1,4 +1,4 @@
-// cumora kanban — boards (cli.ts cmdBoard parity): ls, show
+// cgpool kanban — boards (cli.ts cmdBoard parity): ls, show
 // (columns + cards snapshot), create (seeded with Todo/Doing/Done).
 package agent
 
@@ -142,7 +142,7 @@ func (s *Store) BoardCreate(ctx context.Context, r RedisAccess, me, companyID, t
 		"type": "board.cli", "kind": "board.created",
 		"companyId": companyID, "boardId": id, "actorId": me,
 	})
-	_ = r.Publish(ctx, "cumora:boards", string(payload))
+	_ = r.Publish(ctx, "cgpool:boards", string(payload))
 	return id, nil
 }
 

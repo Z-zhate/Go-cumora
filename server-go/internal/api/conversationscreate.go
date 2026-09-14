@@ -144,7 +144,7 @@ func (s *ConversationStore) SetTopic(ctx context.Context, redis agent.RedisAcces
 			"type": "conversation.updated", "conversationId": convoID,
 			"companyId": companyID, "patch": map[string]any{"topic": topicPtr},
 		})
-		_ = redis.Publish(ctx, "cumora:convo.updated", string(payload))
+		_ = redis.Publish(ctx, "cgpool:convo.updated", string(payload))
 	}
 	return topicPtr, nil
 }

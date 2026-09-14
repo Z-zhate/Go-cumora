@@ -24,10 +24,10 @@ type WorklogEntry struct {
 	StartedAt int64  `json:"startedAt"` // unix ms
 }
 
-// WorklogKey = cumora:worklog:<scopeKey> (scopeKey: tenant:<companyId>
+// WorklogKey = cgpool:worklog:<scopeKey> (scopeKey: tenant:<companyId>
 // or convo:<conversationId>).
 func WorklogKey(scopeKey string) string {
-	return "cumora:worklog:" + scopeKey
+	return "cgpool:worklog:" + scopeKey
 }
 
 // NormalizeWorkSubject makes trivially-different phrasings collide:

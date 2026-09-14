@@ -277,7 +277,7 @@ func (s *Server) handleAgentComputer(w http.ResponseWriter, r *http.Request, age
 		return
 	}
 	if computerID == computer.CloudComputerID(companyID) && s.companyTier(r, companyID) == "free" {
-		writeErr(w, 403, "Free tier agents run on your own computer. Upgrade to Pro to use Cumora Cloud.")
+		writeErr(w, 403, "Free tier agents run on your own computer. Upgrade to Pro to use 全能个人企业云.")
 		return
 	}
 	var engine *string

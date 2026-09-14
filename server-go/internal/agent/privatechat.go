@@ -1,4 +1,4 @@
-// cumora dm — open (or post into) a private 1-on-1 chat
+// cgpool dm — open (or post into) a private 1-on-1 chat
 // (tools.ts tDmWith + private_chat.ts startPrivateChat parity).
 // Conversation creation is idempotent: repeated DMs between the same
 // pair reuse the existing direct conversation. The partner may be an

@@ -68,7 +68,7 @@ func TestInboundEmailPersistsThreadAndPublishes(t *testing.T) {
 	// Valid signature → delivered.
 	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/webhooks/email/inbound", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Cumora-Signature", signInbound(secret, raw))
+	req.Header.Set("X-Cgpool-Signature", signInbound(secret, raw))
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestInboundEmailPersistsThreadAndPublishes(t *testing.T) {
 	}
 
 	// CH_MESSAGE_NEW was published with the recipient agent.
-	sub := r.Subscribe(ctx, "cumora:msg.new")
+	sub := r.Subscribe(ctx, "cgpool:msg.new")
 	payload2 := map[string]any{
 		"messageId": "<reply-456@external.example>",
 		"inReplyTo": "<orig-123@external.example>",
@@ -123,7 +123,7 @@ func TestInboundEmailPersistsThreadAndPublishes(t *testing.T) {
 	raw2, _ := json.Marshal(payload2)
 	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/webhooks/email/inbound", bytes.NewReader(raw2))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Cumora-Signature", signInbound(secret, raw2))
+	req.Header.Set("X-Cgpool-Signature", signInbound(secret, raw2))
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestInboundEmailPersistsThreadAndPublishes(t *testing.T) {
 	// Message-ID dedup: redelivering the same messageId → deduplicated:true, no new row.
 	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/webhooks/email/inbound", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Cumora-Signature", signInbound(secret, raw))
+	req.Header.Set("X-Cgpool-Signature", signInbound(secret, raw))
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ func TestInboundEmailPersistsThreadAndPublishes(t *testing.T) {
 	raw3, _ := json.Marshal(payload3)
 	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/webhooks/email/inbound", bytes.NewReader(raw3))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Cumora-Signature", signInbound(secret, raw3))
+	req.Header.Set("X-Cgpool-Signature", signInbound(secret, raw3))
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +198,7 @@ func TestInboundEmailPersistsThreadAndPublishes(t *testing.T) {
 	// Secret unset → 503.
 	t.Setenv("EMAIL_INBOUND_HMAC_SECRET", "")
 	req, _ = http.NewRequest(http.MethodPost, ts.URL+"/webhooks/email/inbound", bytes.NewReader(raw))
-	req.Header.Set("X-Cumora-Signature", signInbound("poc-test-inbound-secret", raw))
+	req.Header.Set("X-Cgpool-Signature", signInbound("poc-test-inbound-secret", raw))
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

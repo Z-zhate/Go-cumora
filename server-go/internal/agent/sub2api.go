@@ -157,7 +157,7 @@ type ProvisionResult struct {
 
 // ProvisionUser creates the sub2api user + subscription + API key
 // (provisionUser parity, idempotent on email collision).
-func (c *Sub2apiClient) ProvisionUser(ctx context.Context, cumoraUserID, email, displayName string, tier Tier) (*ProvisionResult, error) {
+func (c *Sub2apiClient) ProvisionUser(ctx context.Context, cgpoolUserID, email, displayName string, tier Tier) (*ProvisionResult, error) {
 	groupID := tierToGroupId(tier)
 	// 24 bytes base64url = 32 chars, above sub2api's min. Never stored
 	// or used to authenticate — keys are minted via the admin API.
@@ -171,7 +171,7 @@ func (c *Sub2apiClient) ProvisionUser(ctx context.Context, cumoraUserID, email, 
 	}
 	createBody := map[string]any{
 		"email": email, "password": pw, "username": displayName,
-		"allowed_groups": []int{}, "notes": fmt.Sprintf("cumora user %s", cumoraUserID),
+		"allowed_groups": []int{}, "notes": fmt.Sprintf("cgpool user %s", cgpoolUserID),
 	}
 	if groupID > 0 {
 		createBody["allowed_groups"] = []int{groupID}
@@ -217,7 +217,7 @@ func (c *Sub2apiClient) ProvisionUser(ctx context.Context, cumoraUserID, email, 
 	if groupID > 0 {
 		err := c.adminFetch(ctx, http.MethodPost, "/api/v1/admin/subscriptions/assign", map[string]any{
 			"user_id": created.ID, "group_id": groupID,
-			"validity_days": 3650, "notes": "cumora auto-provision",
+			"validity_days": 3650, "notes": "cgpool auto-provision",
 		}, nil)
 		if err != nil && !conflictish(err) {
 			return nil, err
@@ -227,7 +227,7 @@ func (c *Sub2apiClient) ProvisionUser(ctx context.Context, cumoraUserID, email, 
 	var apiKey struct {
 		Key string `json:"key"`
 	}
-	keyBody := map[string]any{"name": "cumora · " + displayName, "group_id": nil}
+	keyBody := map[string]any{"name": "cgpool · " + displayName, "group_id": nil}
 	if groupID > 0 {
 		keyBody["group_id"] = groupID
 	}
@@ -369,7 +369,7 @@ func (c *Sub2apiClient) SetUserTier(ctx context.Context, sub2apiUserID int64, ti
 	if !hasActiveTarget {
 		if err := c.adminFetch(ctx, http.MethodPost, "/api/v1/admin/subscriptions/assign", map[string]any{
 			"user_id": sub2apiUserID, "group_id": groupID,
-			"validity_days": 3650, "notes": "cumora auto-provision",
+			"validity_days": 3650, "notes": "cgpool auto-provision",
 		}, nil); err != nil {
 			return err
 		}
@@ -405,7 +405,7 @@ func (c *Sub2apiClient) SetUserTier(ctx context.Context, sub2apiUserID int64, ti
 	return nil
 }
 
-// UserAPIKeyCache maps cumora user id → sub2api user-scoped key with a
+// UserAPIKeyCache maps cgpool user id → sub2api user-scoped key with a
 // TTL (getLlmClient per-tenant key caching parity). Zero value is
 // ready to use.
 type UserAPIKeyCache struct {

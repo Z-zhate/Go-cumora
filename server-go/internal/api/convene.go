@@ -176,7 +176,7 @@ func (s *Server) handleConversationConvene(w http.ResponseWriter, r *http.Reques
 	}
 	if s.Redis != nil {
 		payload, _ := json.Marshal(map[string]any{"type": "convene", "sessionId": id, "conversationId": conversationID, "companyId": companyID, "kind": "started", "data": row})
-		_ = s.Redis.Publish(r.Context(), "cumora:convene", string(payload))
+		_ = s.Redis.Publish(r.Context(), "cgpool:convene", string(payload))
 	}
 	// Fire the agent speech loop (convene.ts orchestrate parity): each
 	// agent member speaks once, then the decision classifier runs and the

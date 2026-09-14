@@ -50,7 +50,7 @@ func TestCalendarEvents(t *testing.T) {
 	}
 
 	// Subscribe BEFORE the write so the publish is observed.
-	sub := r.Subscribe(ctx, "cumora:calendar.events")
+	sub := r.Subscribe(ctx, "cgpool:calendar.events")
 	defer sub.Close()
 
 	start := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)

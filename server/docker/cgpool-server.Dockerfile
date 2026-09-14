@@ -1,4 +1,4 @@
-# cumora-server — the API + scheduler + orchestrator process.
+# cgpool-server — the API + scheduler + orchestrator process.
 #
 # Serves THREE surfaces from the same Node process:
 #   /api/*        — JSON API (Express router)
@@ -18,8 +18,8 @@
 #
 # Build (from repo root):
 #   docker build \
-#     -f server/docker/cumora-server.Dockerfile \
-#     -t quay.io/yetoneful/cumora-server:dev \
+#     -f server/docker/cgpool-server.Dockerfile \
+#     -t quay.io/yetoneful/cgpool-server:dev \
 #     .
 #
 # OrbStack auto-loads into its K8s.
@@ -40,17 +40,17 @@ RUN npm ci --omit=dev --no-audit --no-fund --prefer-offline
 # postcss are available. The output (dist/) is copied into the runtime
 # image; nothing from this stage's node_modules makes it through.
 #
-# VITE_CUMORA_API_BASE is intentionally NOT baked here — the SPA serves
-# from the SAME origin as the API in prod (app.cumora.ai → same backend
-# as api.cumora.ai), so relative URLs (`/api/...`) work without any
+# VITE_CGPOOL_API_BASE is intentionally NOT baked here — the SPA serves
+# from the SAME origin as the API in prod (app.cgpool.ai → same backend
+# as api.cgpool.ai), so relative URLs (`/api/...`) work without any
 # baked origin. Builders pointing the SPA at a remote API (e.g. for a
 # separate Cloudflare Pages deploy) should override via --build-arg.
 FROM node:20-bookworm-slim AS spa-build
 WORKDIR /app
-ARG VITE_CUMORA_API_BASE=""
+ARG VITE_CGPOOL_API_BASE=""
 ARG VITE_PUBLIC_POSTHOG_KEY=""
 ARG VITE_PUBLIC_POSTHOG_HOST=""
-ENV VITE_CUMORA_API_BASE=${VITE_CUMORA_API_BASE}
+ENV VITE_CGPOOL_API_BASE=${VITE_CGPOOL_API_BASE}
 ENV VITE_PUBLIC_POSTHOG_KEY=${VITE_PUBLIC_POSTHOG_KEY}
 ENV VITE_PUBLIC_POSTHOG_HOST=${VITE_PUBLIC_POSTHOG_HOST}
 COPY package.json package-lock.json ./
@@ -98,7 +98,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
 COPY server ./server
-# Keep `bin/cumora` available for any in-process CLI calls the server
+# Keep `bin/cgpool` available for any in-process CLI calls the server
 # itself might make (e.g. from the test endpoints).
 COPY bin ./bin
 # Web SPA bundle — read by server/src/index.ts at boot via existsSync().

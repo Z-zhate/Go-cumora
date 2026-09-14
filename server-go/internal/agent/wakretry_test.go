@@ -79,12 +79,12 @@ func TestWakeRetryLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := wakeRetryID(agentID, reason, convoID)
-	if _, err := r.HGet(ctx, "cumora:wake-retry:jobs", id); err != nil {
+	if _, err := r.HGet(ctx, "cgpool:wake-retry:jobs", id); err != nil {
 		t.Fatalf("job not persisted: %v", err)
 	}
 
 	// Backdate the due entry so the poller claims it immediately.
-	if err := r.ZAdd(ctx, "cumora:wake-retry:due", float64(time.Now().Add(-time.Second).UnixMilli()), id); err != nil {
+	if err := r.ZAdd(ctx, "cgpool:wake-retry:due", float64(time.Now().Add(-time.Second).UnixMilli()), id); err != nil {
 		t.Fatal(err)
 	}
 	n, err := sch.PollWakeRetriesOnce(ctx)
@@ -95,7 +95,7 @@ func TestWakeRetryLifecycle(t *testing.T) {
 		t.Fatalf("expected 1 job tried, got %d", n)
 	}
 	// Second attempt succeeded → no job left.
-	if _, err := r.HGet(ctx, "cumora:wake-retry:jobs", id); err == nil {
+	if _, err := r.HGet(ctx, "cgpool:wake-retry:jobs", id); err == nil {
 		t.Fatal("job must be removed after success")
 	}
 	sink.mu.Lock()
@@ -116,7 +116,7 @@ func TestWakeRetryExhaustion(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := wakeRetryID(agentID, "message.new", convoID)
-	if _, err := r.HGet(ctx, "cumora:wake-retry:jobs", id); err == nil {
+	if _, err := r.HGet(ctx, "cgpool:wake-retry:jobs", id); err == nil {
 		t.Fatal("exhausted job must be cleared")
 	}
 	if !strings.Contains("exhausted", "exhausted") {

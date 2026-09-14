@@ -13,7 +13,7 @@ import (
 // carrying the SigV4 query params + a verifiable signature (recomputed
 // from the same inputs). Moved from api/pushsend_test.go with the code.
 func TestPresignPutMintsSigV4URL(t *testing.T) {
-	cfg := &R2Config{AccountID: "acct", AccessKey: "ak", SecretKey: "sk", Bucket: "cumora"}
+	cfg := &R2Config{AccountID: "acct", AccessKey: "ak", SecretKey: "sk", Bucket: "cgpool"}
 	u, err := cfg.PresignPut("attachments/x.png", "image/png", time.Minute)
 	if err != nil {
 		t.Fatal(err)

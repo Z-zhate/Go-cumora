@@ -7,7 +7,7 @@
 范围（用户已选）：A) k3s 烟测 Pod：Pod 内装 `@anthropic-ai/claude-code` CLI，走 Anthropic 协议调 MiniMax；B) 给 Go 受管 Pod 通道 `AgentPodManifest` 增加可选 `ANTHROPIC_*` env 透传（不影响现有 `pod-agent.ts` 的 OpenAI Responses 路径，本任务不改该文件）。
 
 已确认事实（本会话读到）：
-- `server-go/internal/computer/orchestrator.go:61` `AgentPodManifest` 当前 env 仅 `CUMORA_AGENT_*` + `OPENAI_API_KEY`/`OPENAI_BASE_URL`，无任何 `ANTHROPIC_*`。
+- `server-go/internal/computer/orchestrator.go:61` `AgentPodManifest` 当前 env 仅 `CGPOOL_AGENT_*` + `OPENAI_API_KEY`/`OPENAI_BASE_URL`，无任何 `ANTHROPIC_*`。
 - 调用点唯一：`server-go/cmd/server/main.go` 内 `sink.EnsurePodManifest` 闭包（约 132-171 行）。
 - 现有测试 `server-go/internal/computer/orchestrator_test.go` 用 fakeKubectl；live 测试在 `live_k8s_test.go`（`//go:build k8s`），本任务不跑 live。
 
@@ -15,7 +15,7 @@
 
 ### Part A — k3s 烟测（先做，独立可验证）
 
-1. 新建 `server/k8s/claude-minimax-smoke.yaml`：`kind: Pod`，`metadata.name: claude-minimax-smoke`，`labels: {app: cumora-claude-smoke}`，`restartPolicy: Never`。单容器 `claude-smoke`，`image: node:22-bookworm-slim`（`imagePullPolicy: IfNotPresent`），`envFrom: [{secretRef: {name: claude-minimax}}]`，resources requests `{cpu: 50m, memory: 128Mi}` limits `{cpu: "1", memory: 512Mi}`。`command: ["sh","-c"]`，`args` 为一段固定脚本（实现者原样照抄，逻辑如下）：
+1. 新建 `server/k8s/claude-minimax-smoke.yaml`：`kind: Pod`，`metadata.name: claude-minimax-smoke`，`labels: {app: cgpool-claude-smoke}`，`restartPolicy: Never`。单容器 `claude-smoke`，`image: node:22-bookworm-slim`（`imagePullPolicy: IfNotPresent`），`envFrom: [{secretRef: {name: claude-minimax}}]`，resources requests `{cpu: 50m, memory: 128Mi}` limits `{cpu: "1", memory: 512Mi}`。`command: ["sh","-c"]`，`args` 为一段固定脚本（实现者原样照抄，逻辑如下）：
    ```
    set -uo pipefail
    npm i -g @anthropic-ai/claude-code@latest
@@ -27,7 +27,7 @@
    ```
    注意：不要用 `set -e`（第一次调用失败要落到 fallback 模型再试一次）；最后用 `SMOKE_PASS` 行作为脚本级成功标志。
 2. 新建 `scripts/test-k8s-claude-minimax.sh`（`chmod +x`），bash `set -euo pipefail`：
-   - `CTX="${CUMORA_KUBECTL_CONTEXT:-orbstack}"`；`kubectl --context "$CTX" get nodes >/dev/null` 失败即报错退出。
+   - `CTX="${CGPOOL_KUBECTL_CONTEXT:-orbstack}"`；`kubectl --context "$CTX" get nodes >/dev/null` 失败即报错退出。
    - 幂等建 Secret（key 不回显，只打印掩码 `sk-cp-****`）：
      ```
      kubectl --context "$CTX" create secret generic claude-minimax \

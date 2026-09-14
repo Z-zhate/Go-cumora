@@ -1,8 +1,8 @@
 # 本地测试身份登录（跳过 Google / Apple）
 
 > 适用：本地 Go 后端 `http://localhost:8787` + 前端 `http://localhost:5180` 联调，`migrate -fresh` 后的空库快速进入工作区。
-> 原理：前端 `src/components/AuthGate.tsx` 会消费 URL `/#token=...&companyId=...`，写入 `localStorage[cumora.auth.token]` 并以 `Authorization: Bearer <token>` 探测 `GET /api/auth/me`，无需 OAuth。
-> 安全：仅本地 `cumora` 库（`postgres://postgres:postgres@localhost:5432/cumora`），生产库不受影响。Token 有效期 7 天，`migrate -fresh` 后需重建。
+> 原理：前端 `src/components/AuthGate.tsx` 会消费 URL `/#token=...&companyId=...`，写入 `localStorage[cgpool.auth.token]` 并以 `Authorization: Bearer <token>` 探测 `GET /api/auth/me`，无需 OAuth。
+> 安全：仅本地 `cgpool` 库（`postgres://postgres:postgres@localhost:5432/cgpool`），生产库不受影响。Token 有效期 7 天，`migrate -fresh` 后需重建。
 
 ## 0. 用户名/密码登录（新流程，与 OAuth 并存）
 
@@ -25,7 +25,7 @@
 | 字段 | 值 |
 |---|---|
 | userId | `local-test-user` |
-| 邮箱 | `local-test@cumora.local` |
+| 邮箱 | `local-test@cgpool.local` |
 | 显示名 | `Local Test User` |
 | companyId | `personal`（`Personal`） |
 | 角色 | `owner` / `isAdmin: true` |
@@ -57,8 +57,8 @@
 若 URL hash 被拦截，在 `http://localhost:5180` 打开 DevTools Console 执行：
 
 ```js
-localStorage.setItem('cumora.auth.token', 'XWyBT-aqF8P_lhtSjfmJ_6Pj9P24xPya0ma4PHDfBjE')
-localStorage.setItem('cumora.auth.company', 'personal')
+localStorage.setItem('cgpool.auth.token', 'XWyBT-aqF8P_lhtSjfmJ_6Pj9P24xPya0ma4PHDfBjE')
+localStorage.setItem('cgpool.auth.company', 'personal')
 location.reload()
 ```
 
@@ -95,7 +95,7 @@ curl -s -H 'Authorization: Bearer <新token>' -H 'x-company-id: personal' http:/
 GOTOOLCHAIN=auto go run ./cmd/local-seed  # 临时命令，已在上次验证后移除；改用下述 Go 片段或重新配对 computer
 ```
 
-或重新执行一次 computer 配对（`npx cumora@latest agent computer --pair <code> --server http://localhost:8787`），Go 配对成功后会自动触发 free-tier onboarding。
+或重新执行一次 computer 配对（`npx cgpool@latest agent computer --pair <code> --server http://localhost:8787`），Go 配对成功后会自动触发 free-tier onboarding。
 
 ## 5. 常见问题
 

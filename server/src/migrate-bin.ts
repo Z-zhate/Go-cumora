@@ -12,7 +12,7 @@
  *   spec:
  *     initContainers:
  *     - name: migrate
- *       image: ghcr.io/yetoneful/cumora-server:<version>
+ *       image: ghcr.io/yetoneful/cgpool-server:<version>
  *       command: ["node", "/app/migrate-bin.cjs"]
  *       env:
  *       - { name: DATABASE_URL, valueFrom: { secretKeyRef: ... } }

@@ -103,7 +103,7 @@ func (s *BoardStore) Create(ctx context.Context, companyID, userID, title, descr
 			"boardId":   id,
 			"actorId":   userID,
 		})
-		_ = s.Redis.Publish(ctx, "cumora:boards", string(payload))
+		_ = s.Redis.Publish(ctx, "cgpool:boards", string(payload))
 	}
 	return id, nil
 }

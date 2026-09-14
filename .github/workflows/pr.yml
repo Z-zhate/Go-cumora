@@ -124,16 +124,16 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: cumora
-          POSTGRES_PASSWORD: cumora
-          POSTGRES_DB: cumora_test
+          POSTGRES_USER: cgpool
+          POSTGRES_PASSWORD: cgpool
+          POSTGRES_DB: cgpool_test
         ports:
           - 5432:5432
         # Wait until the DB is actually accepting connections before the
         # test runner tries to migrate. The runner has its own ensureSchema
         # but if postgres is still booting it'll see an ECONNREFUSED.
         options: >-
-          --health-cmd "pg_isready -U cumora -d cumora_test"
+          --health-cmd "pg_isready -U cgpool -d cgpool_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -147,13 +147,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      INTEGRATION_DATABASE_URL: postgres://cumora:cumora@localhost:5432/cumora_test
-      DATABASE_URL: postgres://cumora:cumora@localhost:5432/cumora_test
+      INTEGRATION_DATABASE_URL: postgres://cgpool:cgpool@localhost:5432/cgpool_test
+      DATABASE_URL: postgres://cgpool:cgpool@localhost:5432/cgpool_test
       REDIS_URL: redis://localhost:6379
       # Force mock Resend — the runner enforces this too, but doubling
       # up here makes a misconfiguration loud.
       RESEND_API_KEY: ''
-      EMAIL_DOMAIN: cumora.local
+      EMAIL_DOMAIN: cgpool.local
       EMAIL_INBOUND_HMAC_SECRET: ci-test-secret
       # Required by env.ts on boot; values are dummy for CI.
       AUTH_SECRET: ci-test-auth-secret
@@ -169,6 +169,6 @@ jobs:
       # ships the .so; CREATE EXTENSION needs to actually run once per DB.
       - name: Enable pgvector extension
         run: |
-          PGPASSWORD=cumora psql -h localhost -U cumora -d cumora_test -c "CREATE EXTENSION IF NOT EXISTS vector"
+          PGPASSWORD=cgpool psql -h localhost -U cgpool -d cgpool_test -c "CREATE EXTENSION IF NOT EXISTS vector"
       - name: Run integration suite
         run: npm run test:integration

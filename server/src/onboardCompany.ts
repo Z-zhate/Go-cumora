@@ -112,7 +112,7 @@ export async function onboardStarterAgents(
   /** When set, the starter agents are created already assigned to this
    *  computer + engine (used for free-tier BYOA onboarding, where starters
    *  are seeded onto the user's just-paired machine). Omit for the default
-   *  Cumora Cloud behavior. */
+   *  全能个人企业云 behavior. */
   opts?: { computerId?: string | null; engine?: string | null },
 ): Promise<void> {
   const { rows: stamp } = await pool.query<{
@@ -448,7 +448,7 @@ export async function backfillHumanGravatars(): Promise<void> {
  * resolve to the same default as the clean 'atlas'. Idempotent — only
  * touches rows where avatar_url is currently empty.
  *
- * Existing per-agent CDN portraits (set by `cumora avatar regen` from the
+ * Existing per-agent CDN portraits (set by `cgpool avatar regen` from the
  * agent's own turn) are NEVER overwritten — those are intentional and the
  * agent's "voice".
  */
@@ -486,7 +486,7 @@ export async function backfillStarterAgents(): Promise<void> {
   // deferred until the user pairs a computer (seeded onto that computer at
   // POST /api/computers/pair). Without this gate the boot backfill seeded 4
   // starters (NULL computer → repointed to cloud) into every free company on
-  // every boot — the source of thousands of free agents wrongly on Cumora Cloud.
+  // every boot — the source of thousands of free agents wrongly on 全能个人企业云.
   const { rows } = await pool.query<{ id: string }>(
     `SELECT c.id FROM companies c
        JOIN users o ON o.id = c.owner_user_id

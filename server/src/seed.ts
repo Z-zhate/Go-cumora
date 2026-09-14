@@ -82,7 +82,7 @@ interface SeedConvo {
  * Every message rendered is now produced live by the agent loop or the user.
  * Agents with background.scan can pull fresh groups when they detect collisions.
  * Agent-to-agent private chats are created on demand by the agent loop
- * (`cumora dm`).
+ * (`cgpool dm`).
  */
 const SEED_CONVOS: SeedConvo[] = [
   { id: 'aurora', kind: 'group', title: 'Aurora · Q3 Launch', subtitle: 'team · 5', members: ['atlas', 'iris', 'bram', 'nova', 'yetone'], pinned: true, tag: 'team', projectId: 'p-aurora' },
@@ -113,7 +113,7 @@ const SEED_MESSAGES: SeedMsg[] = []
 
 export async function seedIfEmpty(): Promise<void> {
   // Always make sure the dev account exists so login works on a fresh DB.
-  // Email: yetone@dev.local  Password: cumora-dev (DEV ONLY).
+  // Email: yetone@dev.local  Password: cgpool-dev (DEV ONLY).
   await ensureDevUser()
 
   const { rows } = await pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM conversations')

@@ -14,7 +14,7 @@ func seedMemoryFixtureWithUsers(t *testing.T, s *Store, ctx context.Context) (ag
 	userID = "user-" + strings.TrimPrefix(agentID, "agent-")
 	if _, err := s.Pool.Exec(ctx, `
 		INSERT INTO users (id, email, display_name, password_hash) VALUES ($1, $2, $3, 'scrypt:demo:demo')`,
-		userID, userID+"@cumora.invalid", "Test User"); err != nil {
+		userID, userID+"@cgpool.invalid", "Test User"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Pool.Exec(ctx, `
@@ -32,14 +32,14 @@ func seedMemoryFixtureWithUsers(t *testing.T, s *Store, ctx context.Context) (ag
 func TestEmailWhoamiAndContacts(t *testing.T) {
 	s, r, ctx := testStack(t)
 	agentID, companyID, _ := seedMemoryFixtureWithUsers(t, s, ctx)
-	t.Setenv("EMAIL_DOMAIN", "cumora.invalid")
+	t.Setenv("EMAIL_DOMAIN", "cgpool.invalid")
 	env := &CliEnv{Store: s, Redis: r, Sink: nil, AgentID: agentID, CompanyID: companyID}
 
 	res, err := cliEmail(ctx, env, []string{"whoami"})
 	if err != nil || res.ExitCode != 0 {
 		t.Fatalf("whoami: %v %+v", err, res)
 	}
-	if !strings.Contains(res.Text, "cumora.invalid") {
+	if !strings.Contains(res.Text, "cgpool.invalid") {
 		t.Fatalf("whoami: %q", res.Text)
 	}
 

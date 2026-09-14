@@ -1,44 +1,44 @@
-# cumora-server — production GKE manifest.
+# cgpool-server — production GKE manifest.
 #
-# Differs from cumora-server.orbstack.yaml in five places:
+# Differs from cgpool-server.orbstack.yaml in five places:
 #   1. Cloud SQL Proxy sidecar — server connects to PG via 127.0.0.1:5432;
 #      the proxy tunnels to Cloud SQL using Workload Identity.
 #   2. ServiceAccount has the Workload Identity annotation (binds the
 #      K8s SA to a GCP IAM service account).
-#   3. `imagePullSecrets` — for pulling cumora images from a private
+#   3. `imagePullSecrets` — for pulling cgpool images from a private
 #      registry (quay.io, gcr.io with restricted access, etc.).
 #   4. PodDisruptionBudget — rolling updates / node maintenance can't
 #      take all replicas down at once.
 #   5. Slightly bigger resource requests / limits.
 #
 # Before applying, do the GCP-side setup once (see server/k8s/gke.md):
-#   - Create the GCP service account `cumora-server@<project>.iam.gserviceaccount.com`
+#   - Create the GCP service account `cgpool-server@<project>.iam.gserviceaccount.com`
 #   - Grant it `roles/cloudsql.client` on the project (and the Cloud SQL
 #     instance's password-IAM-auth bindings if you use IAM database auth)
-#   - Bind the K8s SA `cumora-server` → that GCP SA via Workload Identity
-#   - Create the `cumora` Secret with DATABASE_URL etc. (DATABASE_URL
+#   - Bind the K8s SA `cgpool-server` → that GCP SA via Workload Identity
+#   - Create the `cgpool` Secret with DATABASE_URL etc. (DATABASE_URL
 #     should point at 127.0.0.1:5432 — the proxy sidecar listens there)
 #   - Create the `quay-pull` Secret with quay.io credentials (or whatever
-#     registry holds the cumora-server / cumora-agent-computer images)
+#     registry holds the cgpool-server / cgpool-agent-computer images)
 #
 # Apply:
-#   kubectl apply -f server/k8s/cumora-server.gke.yaml
+#   kubectl apply -f server/k8s/cgpool-server.gke.yaml
 ---
 # ServiceAccount with Workload Identity annotation binding to the
 # GCP IAM service account that holds Cloud SQL Client (and any
-# other GCP API permissions cumora's tools need).
+# other GCP API permissions cgpool's tools need).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: cumora-server
+  name: cgpool-server
   annotations:
     # REPLACE: project-id + service-account email
-    iam.gke.io/gcp-service-account: cumora-server@REPLACE-WITH-PROJECT-ID.iam.gserviceaccount.com
+    iam.gke.io/gcp-service-account: cgpool-server@REPLACE-WITH-PROJECT-ID.iam.gserviceaccount.com
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: cumora-server-agent-pods
+  name: cgpool-server-agent-pods
 rules:
 - apiGroups: [""]
   resources: ["pods"]
@@ -62,13 +62,13 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: cumora-server-agent-pods
+  name: cgpool-server-agent-pods
 subjects:
 - kind: ServiceAccount
-  name: cumora-server
+  name: cgpool-server
 roleRef:
   kind: Role
-  name: cumora-server-agent-pods
+  name: cgpool-server-agent-pods
   apiGroup: rbac.authorization.k8s.io
 ---
 # Deployment — 2 replicas by default (wake-bus is Redis-pubsub
@@ -77,8 +77,8 @@ roleRef:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: cumora-server
-  labels: { app: cumora-server }
+  name: cgpool-server
+  labels: { app: cgpool-server }
 spec:
   replicas: 2
   strategy:
@@ -87,12 +87,12 @@ spec:
       maxUnavailable: 0
       maxSurge: 1
   selector:
-    matchLabels: { app: cumora-server }
+    matchLabels: { app: cgpool-server }
   template:
     metadata:
-      labels: { app: cumora-server }
+      labels: { app: cgpool-server }
     spec:
-      serviceAccountName: cumora-server
+      serviceAccountName: cgpool-server
       # Image registry credentials. Create the Secret first:
       #   kubectl create secret docker-registry quay-pull \
       #     --docker-server=quay.io \
@@ -101,13 +101,13 @@ spec:
       - name: quay-pull
       initContainers:
       - name: migrate
-        # REPLACE with the cumora-server image you pushed to a real
+        # REPLACE with the cgpool-server image you pushed to a real
         # registry. Tag with git sha or semver in prod, NOT :dev.
-        image: quay.io/yetoneful/cumora-server:REPLACE-TAG
+        image: quay.io/yetoneful/cgpool-server:REPLACE-TAG
         imagePullPolicy: IfNotPresent
         command: ["npm", "run", "migrate"]
         envFrom:
-        - secretRef: { name: cumora }
+        - secretRef: { name: cgpool }
         resources:
           requests: { cpu: "100m", memory: "256Mi" }
           limits:   { cpu: "500m", memory: "512Mi" }
@@ -138,33 +138,33 @@ spec:
           requests: { cpu: "50m",  memory: "64Mi" }
           limits:   { cpu: "500m", memory: "256Mi" }
       - name: server
-        image: quay.io/yetoneful/cumora-server:REPLACE-TAG
+        image: quay.io/yetoneful/cgpool-server:REPLACE-TAG
         imagePullPolicy: IfNotPresent
         ports:
         - { name: http, containerPort: 5181 }
         envFrom:
-        - secretRef: { name: cumora }
+        - secretRef: { name: cgpool }
         env:
         # Agent pods reach the server via cluster-internal DNS.
         # If you deploy to a non-default namespace, change `default`
         # to that namespace below.
         - name: AGENT_RUNTIME_SERVER_URL
-          value: "http://cumora-server.default.svc.cluster.local:5181/runtime"
+          value: "http://cgpool-server.default.svc.cluster.local:5181/runtime"
         # Where agent-computer pods land. Recommended: a dedicated
-        # namespace (`cumora-agents`) with its own RBAC scope. Make
+        # namespace (`cgpool-agents`) with its own RBAC scope. Make
         # sure the Role above is bound in THAT namespace too.
-        - name: CUMORA_AGENT_NAMESPACE
+        - name: CGPOOL_AGENT_NAMESPACE
           value: "default"
         # Image for agent-computer pods. Must be pushed to a registry
         # reachable from the cluster (and pull-secret-able if private).
-        - name: CUMORA_AGENT_COMPUTER_IMAGE
-          value: "quay.io/yetoneful/cumora-agent-computer:REPLACE-TAG"
+        - name: CGPOOL_AGENT_COMPUTER_IMAGE
+          value: "quay.io/yetoneful/cgpool-agent-computer:REPLACE-TAG"
         # Pull secrets the orchestrator attaches to each agent Pod
-        # spec. Comma-separated. Must exist in CUMORA_AGENT_NAMESPACE.
-        - name: CUMORA_AGENT_PULL_SECRETS
+        # spec. Comma-separated. Must exist in CGPOOL_AGENT_NAMESPACE.
+        - name: CGPOOL_AGENT_PULL_SECRETS
           value: "quay-pull"
         # Optional: pin agent pods to a specific node pool / GKE
-        # Workload Identity SA via CUMORA_AGENT_SERVICE_ACCOUNT
+        # Workload Identity SA via CGPOOL_AGENT_SERVICE_ACCOUNT
         # (defaults to namespace `default` SA when unset).
         # `/` now serves the SPA's index.html, so we point probes at the
         # DB-touching /api/health instead.
@@ -183,10 +183,10 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: cumora-server
-  labels: { app: cumora-server }
+  name: cgpool-server
+  labels: { app: cgpool-server }
 spec:
-  selector: { app: cumora-server }
+  selector: { app: cgpool-server }
   ports:
   - { name: http, port: 5181, targetPort: http }
 ---
@@ -197,8 +197,8 @@ spec:
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: cumora-server
+  name: cgpool-server
 spec:
   minAvailable: 1
   selector:
-    matchLabels: { app: cumora-server }
+    matchLabels: { app: cgpool-server }

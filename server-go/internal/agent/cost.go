@@ -47,7 +47,7 @@ var seedPrices = map[string]ModelPrice{
 
 var fallbackPrice = ModelPrice{InPer1M: 3, CachedInPer1M: 0.3, CacheWritePer1M: 3.75, OutPer1M: 15, Verified: false}
 
-// envOverrides is the operator-supplied map (CUMORA_MODEL_PRICES_JSON).
+// envOverrides is the operator-supplied map (CGPOOL_MODEL_PRICES_JSON).
 // Parsed lazily from env.
 var envOverrides *map[string]ModelPrice
 
@@ -60,7 +60,7 @@ func loadEnvOverrides() map[string]ModelPrice {
 		return map[string]ModelPrice{}
 	}
 	m := map[string]ModelPrice{}
-	raw := os.Getenv("CUMORA_MODEL_PRICES_JSON")
+	raw := os.Getenv("CGPOOL_MODEL_PRICES_JSON")
 	if raw != "" {
 		var parsed map[string]PriceRef
 		if err := json.Unmarshal([]byte(raw), &parsed); err == nil {

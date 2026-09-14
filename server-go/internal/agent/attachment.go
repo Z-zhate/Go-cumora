@@ -200,6 +200,6 @@ func createWorkspaceDoc(ctx context.Context, env *CliEnv, convoID, wsPath string
 		"type": "doc.changed", "kind": "document.created",
 		"companyId": env.CompanyID, "documentId": docID, "actorId": env.AgentID,
 	})
-	_ = env.Redis.Publish(ctx, "cumora:docs", string(payload))
+	_ = env.Redis.Publish(ctx, "cgpool:docs", string(payload))
 	return docID, nil
 }

@@ -21,7 +21,7 @@ func onboardTestPool(t *testing.T) *pgxpool.Pool {
 }
 
 func testDSN() string {
-	return "postgres://postgres:postgres@127.0.0.1:5432/cumora?sslmode=disable"
+	return "postgres://postgres:postgres@127.0.0.1:5432/cgpool?sslmode=disable"
 }
 
 // seedOnboardFixture inserts a company + owner user; returns ids.

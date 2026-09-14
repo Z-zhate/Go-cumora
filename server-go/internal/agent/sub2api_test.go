@@ -93,7 +93,7 @@ func (f *fakeSub2api) handler(t *testing.T) http.Handler {
 			f.mu.Lock()
 			f.keyGroup[userID] = &g
 			f.mu.Unlock()
-			respond(map[string]any{"id": 1, "key": "sk-cumora-user"})
+			respond(map[string]any{"id": 1, "key": "sk-cgpool-user"})
 		default:
 			respond(map[string]any{})
 		}
@@ -113,7 +113,7 @@ func TestSub2apiProvisionUserFlow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("provision: %v", err)
 	}
-	if res.APIKey != "sk-cumora-user" || res.Sub2apiUserID != 101 {
+	if res.APIKey != "sk-cgpool-user" || res.Sub2apiUserID != 101 {
 		t.Fatalf("result: %+v", res)
 	}
 	if fake.createdPasswordLen < 32 {

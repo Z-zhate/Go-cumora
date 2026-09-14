@@ -1,4 +1,4 @@
-// Low-frequency cumora CLI commands (cli.ts parity batch): roster /
+// Low-frequency cgpool CLI commands (cli.ts parity batch): roster /
 // conversation introspection, mailbox ack + messages/thread, group
 // membership management (invite/kick/leave/mute list), topic/rename,
 // search, climate read, log note/list, tools-log, participants-status.
@@ -395,7 +395,7 @@ func cliKick(ctx context.Context, env *CliEnv, args []string) (CliResult, error)
 		return CliResult{Text: "usage: kick <conversation_id> <member_id>", ExitCode: 1}, nil
 	}
 	if target == env.AgentID {
-		return CliResult{Text: "use `cumora leave " + id + "` to leave a group yourself", ExitCode: 1}, nil
+		return CliResult{Text: "use `cgpool leave " + id + "` to leave a group yourself", ExitCode: 1}, nil
 	}
 	members, err := env.Store.KickMember(ctx, env.CompanyID, env.AgentID, id, target)
 	if err != nil {
@@ -1132,7 +1132,7 @@ func cliPullGroup(ctx context.Context, env *CliEnv, args []string) (CliResult, e
 		"type": "group.pulled", "companyId": env.CompanyID,
 		"conversationId": convoID, "title": title, "actorId": env.AgentID,
 	})
-	_ = env.Redis.Publish(ctx, "cumora:group.pulled", string(gp))
+	_ = env.Redis.Publish(ctx, "cgpool:group.pulled", string(gp))
 	mn, _ := json.Marshal(map[string]any{
 		"type": "message.new", "companyId": env.CompanyID, "conversationId": convoID,
 		"message": map[string]any{
@@ -1140,7 +1140,7 @@ func cliPullGroup(ctx context.Context, env *CliEnv, args []string) (CliResult, e
 			"kind": "text", "body": opening, "sequence": seq,
 		},
 	})
-	_ = env.Redis.Publish(ctx, "cumora:msg.new", string(mn))
+	_ = env.Redis.Publish(ctx, "cgpool:msg.new", string(mn))
 
 	return CliResult{Text: fmt.Sprintf("pulled %s into %s (members: %s)", title, convoID, strings.Join(members, ",")), ExitCode: 0, Ok: true}, nil
 }

@@ -82,7 +82,7 @@ func (s *Store) SetStatus(ctx context.Context, participantID, status string) err
 			"status":        status,
 			"companyId":     companyID,
 		})
-		_ = s.Redis.Publish(ctx, "cumora:status", string(payload))
+		_ = s.Redis.Publish(ctx, "cgpool:status", string(payload))
 	}
 	return nil
 }

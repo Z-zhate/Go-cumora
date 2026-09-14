@@ -1,7 +1,7 @@
 // run-integration.mjs — track-A end-to-end verification against a live
 // ygo-server. Spawns the Go server, then drives two WS clients that
 // replicate the frontend's yjsClient.ts protocol (Y.Doc + Awareness over
-// the Cumora JSON frame envelopes).
+// the Cgpool JSON frame envelopes).
 //
 // Scenarios (GO_POC.md §2.4):
 //   ① concurrent edits converge (char-level equality both tabs)
@@ -171,7 +171,7 @@ async function main() {
     // that event is lost; after reconnect the doc.sync merge (a subset
     // apply) produces NO event, and the next local edit references the
     // LOST structs — the server parks it as pending and the edit is
-    // silently dropped. The Cumora protocol has no state-vector sync
+    // silently dropped. The Cgpool protocol has no state-vector sync
     // handshake (unlike y-websocket), so Node and Go behave identically.
     // Parity assertions below; see GO_POC.md decision record.
     //

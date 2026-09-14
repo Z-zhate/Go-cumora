@@ -187,7 +187,7 @@ func (c *InProcRuntimeClient) PublishTyping(ctx context.Context, convoID, agentI
 		"done":           done,
 		"ts":             c.Now().UnixMilli(),
 	})
-	return c.Redis.Publish(ctx, "cumora:typing", string(payload))
+	return c.Redis.Publish(ctx, "cgpool:typing", string(payload))
 }
 
 // --- Thinking claim -------------------------------------------------------
@@ -240,7 +240,7 @@ func (c *InProcRuntimeClient) PeekThinking(ctx context.Context, convoID string) 
 
 // thinkingKeyForClient mirrors Server.thinkingKey for the in-proc path.
 func thinkingKeyForClient(conversationID string) string {
-	return "cumora:thinking:" + conversationID
+	return "cgpool:thinking:" + conversationID
 }
 
 // --- Worklog dedup --------------------------------------------------------
@@ -317,7 +317,7 @@ func (c *InProcRuntimeClient) HumanRecentlyActive(ctx context.Context, companyID
 }
 
 func worklogKeyForClient(scopeKey string, t WorkTaskType) string {
-	return "cumora:worklog:" + scopeKey + ":" + string(t)
+	return "cgpool:worklog:" + scopeKey + ":" + string(t)
 }
 
 // --- Observability --------------------------------------------------------
@@ -387,7 +387,7 @@ func (c *InProcRuntimeClient) RecordBusyHeartbeat(ctx context.Context, agentID s
 		ttlSec = 5
 	}
 	ttl := time.Duration(ttlSec) * time.Second
-	key := "cumora:busy:" + agentID
+	key := "cgpool:busy:" + agentID
 	if err := c.Redis.Set(ctx, key, fmt.Sprint(c.Now().UnixMilli()), ttl); err != nil {
 		return err
 	}

@@ -319,7 +319,7 @@ func (s *Server) publishDocumentChanged(ctx context.Context, companyID, id, kind
 		"type": "doc.changed", "kind": kind, "companyId": companyID,
 		"documentId": id, "actorId": actorID,
 	})
-	_ = s.Redis.Publish(ctx, "cumora:docs", string(payload))
+	_ = s.Redis.Publish(ctx, "cgpool:docs", string(payload))
 }
 
 // handleBoards is GET (list) + POST (create with default columns).
@@ -1132,7 +1132,7 @@ func (s *Server) handleConversation(w http.ResponseWriter, r *http.Request) {
 		"message": map[string]any{"id": messageID, "conversationId": convoID, "authorId": userID, "kind": "text", "body": body, "sequence": seq, "at": time.Now().UTC().Format(time.RFC3339), "attachment": req.Attachment, "quotedMessageId": req.QuotedMessageID, "quoted": quotedAny},
 	})
 	if s.Redis != nil {
-		_ = s.Redis.Publish(r.Context(), "cumora:msg.new", string(ev))
+		_ = s.Redis.Publish(r.Context(), "cgpool:msg.new", string(ev))
 	}
 	go s.notifyMessagePush(context.WithoutCancel(r.Context()), convoID, companyID, userID, userID, body, messageID)
 	writeJSON(w, 202, map[string]any{"id": messageID, "sequence": seq})

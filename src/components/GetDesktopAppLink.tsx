@@ -19,8 +19,8 @@ import type { CSSProperties } from 'react'
 // they're never bounced from a Download CTA back to Join Waitlist.
 // WebLanding opts out for anonymous visitors, but opts back in for
 // approved-entry links coming from the welcome email.
-const DOWNLOAD_URL_BYPASS = 'https://cumora.ai/?download=1#download'
-const DOWNLOAD_URL_GATED  = 'https://cumora.ai/#download'
+const DOWNLOAD_URL_BYPASS = 'https://cgpool.ai/?download=1#download'
+const DOWNLOAD_URL_GATED  = 'https://cgpool.ai/#download'
 
 export type GetDesktopAppLinkVariant = 'button-primary' | 'button-secondary' | 'text'
 

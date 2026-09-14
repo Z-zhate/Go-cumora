@@ -76,7 +76,7 @@ func TestConversationCreateAndTopic(t *testing.T) {
 	}
 
 	// Subscribe before the topic write.
-	sub := r.Subscribe(ctx, "cumora:convo.updated")
+	sub := r.Subscribe(ctx, "cgpool:convo.updated")
 	defer sub.Close()
 
 	// Set topic as member.

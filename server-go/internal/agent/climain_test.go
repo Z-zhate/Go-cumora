@@ -407,7 +407,7 @@ func TestReplyAttachWorkspaceDocCard(t *testing.T) {
 		t.Fatalf("title/conversation: %q %v", title, convoRef)
 	}
 	// The workspace content was seeded into the doc room (visible via
-	// the same ReadText surface `cumora doc read` uses).
+	// the same ReadText surface `cgpool doc read` uses).
 	seeded := env.DocRooms.ReadText(ctx, docID)
 	if !strings.Contains(seeded, "Body line") {
 		t.Fatalf("doc body was not seeded: %q", seeded)

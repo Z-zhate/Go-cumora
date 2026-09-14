@@ -281,7 +281,7 @@ func dispatchEvent(ctx context.Context, pool *pgxpool.Pool, redis *infra.Redis, 
 				"authorId": calendarSystemAuthorID, "kind": "system", "body": body, "sequence": seq,
 			},
 		})
-		_ = redis.Publish(ctx, "cumora:msg.new", string(payload))
+		_ = redis.Publish(ctx, "cgpool:msg.new", string(payload))
 	}
 	return true, nil
 }

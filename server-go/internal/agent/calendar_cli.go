@@ -179,7 +179,7 @@ func publishCalendarCLI(ctx context.Context, r RedisAccess, companyID, kind, eve
 		return
 	}
 	b, _ := json.Marshal(map[string]any{"type": "calendar.changed", "kind": kind, "companyId": companyID, "eventId": eventID, "actorId": actorID})
-	_ = r.Publish(ctx, "cumora:calendar.events", string(b))
+	_ = r.Publish(ctx, "cgpool:calendar.events", string(b))
 }
 
 // CalendarRunNow loads a visible event and dispatches its current slot.

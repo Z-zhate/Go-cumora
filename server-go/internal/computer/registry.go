@@ -67,8 +67,9 @@ func CloudComputerID(companyID string) string {
 func (r *Registry) EnsureCloudComputer(ctx context.Context, companyID string) error {
 	_, err := r.Store.Pool.Exec(ctx, `
 		INSERT INTO computers (id, company_id, name, kind, available_engines, status)
-		VALUES ($1, $2, 'Cumora Cloud', 'cloud', '["managed"]'::jsonb, 'online')
-		ON CONFLICT (id) DO NOTHING`, CloudComputerID(companyID), companyID)
+		VALUES ($1, $2, '全能个人企业云', 'cloud', '["managed"]'::jsonb, 'online')
+		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+		 WHERE computers.name = 'Cumora Cloud'`, CloudComputerID(companyID), companyID)
 	return err
 }
 
@@ -265,8 +266,8 @@ func (r *Registry) ListAgentsForComputer(ctx context.Context, computerID string)
 		return nil, err
 	}
 	defer rows.Close()
-	claudeDefault := trimmedEnv("CUMORA_DEFAULT_CLAUDE_MODEL")
-	codexDefault := trimmedEnv("CUMORA_DEFAULT_CODEX_MODEL")
+	claudeDefault := trimmedEnv("CGPOOL_DEFAULT_CLAUDE_MODEL")
+	codexDefault := trimmedEnv("CGPOOL_DEFAULT_CODEX_MODEL")
 	out := []ComputerAgent{}
 	for rows.Next() {
 		var a ComputerAgent
@@ -408,7 +409,7 @@ func (r *Registry) broadcastStatus(ctx context.Context, computerID, companyID, s
 		"companyId":  companyID,
 		"status":     status,
 	})
-	_ = r.Redis.Publish(ctx, "cumora:status", string(body))
+	_ = r.Redis.Publish(ctx, "cgpool:status", string(body))
 }
 
 func advertisedEngines(in []string) []string {

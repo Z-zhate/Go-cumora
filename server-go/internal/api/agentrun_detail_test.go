@@ -66,14 +66,14 @@ func TestAgentRunDetailComposesRunEventsAndLLMUsage(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM participants WHERE id=$1 AND company_id=$2`, agentID, companyID)
 	})
 
-	// Devtools requires owner-admin OR x-cumora-dev-mode=1.
+	// Devtools requires owner-admin OR x-cgpool-dev-mode=1.
 	srv := &Server{Auth: &Store{Pool: pool}, Agent: &agent.Store{Pool: pool}}
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/agents/observability/runs/"+runID, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("x-company-id", companyID)
-	req.Header.Set("x-cumora-dev-mode", "1")
+	req.Header.Set("x-cgpool-dev-mode", "1")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestAgentRunDetailComposesRunEventsAndLLMUsage(t *testing.T) {
 	req, _ = http.NewRequest(http.MethodGet, ts.URL+"/agents/observability/runs/does-not-exist", postBody)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("x-company-id", companyID)
-	req.Header.Set("x-cumora-dev-mode", "1")
+	req.Header.Set("x-cgpool-dev-mode", "1")
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

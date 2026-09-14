@@ -23,9 +23,9 @@ concurrency:
   cancel-in-progress: false  # finish in-flight builds; cheaper than wasted Docker layers
 
 env:
-  GCP_PROJECT: cumora
+  GCP_PROJECT: cgpool
   AR_REGION: us-west2
-  AR_REPO: cumora
+  AR_REPO: cgpool
 
 # WIF requires id-token write to mint the OIDC assertion.
 permissions:
@@ -49,7 +49,7 @@ jobs:
               - 'server/src/scripts/build-agent-bundle.mjs'
               - 'server/docker/agent-computer.Dockerfile'
               - 'server/docker/agent-computer.Dockerfile.dockerignore'
-              - 'server/docker/agent-computer-cumora.sh'
+              - 'server/docker/agent-computer-cgpool.sh'
               - 'server/docker/agent-computer-entrypoint.sh'
               - 'agent-fuse/**'
               - '.github/workflows/build.yml'
@@ -90,13 +90,13 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: cumora
-          POSTGRES_PASSWORD: cumora
-          POSTGRES_DB: cumora_test
+          POSTGRES_USER: cgpool
+          POSTGRES_PASSWORD: cgpool
+          POSTGRES_DB: cgpool_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U cumora -d cumora_test"
+          --health-cmd "pg_isready -U cgpool -d cgpool_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -110,11 +110,11 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      INTEGRATION_DATABASE_URL: postgres://cumora:cumora@localhost:5432/cumora_test
-      DATABASE_URL: postgres://cumora:cumora@localhost:5432/cumora_test
+      INTEGRATION_DATABASE_URL: postgres://cgpool:cgpool@localhost:5432/cgpool_test
+      DATABASE_URL: postgres://cgpool:cgpool@localhost:5432/cgpool_test
       REDIS_URL: redis://localhost:6379
       RESEND_API_KEY: ''
-      EMAIL_DOMAIN: cumora.local
+      EMAIL_DOMAIN: cgpool.local
       EMAIL_INBOUND_HMAC_SECRET: ci-test-secret
       AUTH_SECRET: ci-test-auth-secret
       OPENAI_API_KEY: ci-test-openai-key
@@ -134,7 +134,7 @@ jobs:
       - name: Unit tests
         run: npm test --silent
       - name: Enable pgvector extension
-        run: PGPASSWORD=cumora psql -h localhost -U cumora -d cumora_test -c "CREATE EXTENSION IF NOT EXISTS vector"
+        run: PGPASSWORD=cgpool psql -h localhost -U cgpool -d cgpool_test -c "CREATE EXTENSION IF NOT EXISTS vector"
       - name: Integration tests
         run: npm run test:integration
 
@@ -173,7 +173,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: server/docker/cumora-server.Dockerfile
+          file: server/docker/cgpool-server.Dockerfile
           platforms: linux/amd64
           push: true
           build-args: |

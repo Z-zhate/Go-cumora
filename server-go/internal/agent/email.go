@@ -63,12 +63,12 @@ func (s *Store) EmailReply(ctx context.Context, r RedisAccess, sender EmailSende
 	_ = json.Unmarshal(toRaw, &p.ToAddrs)
 	_ = json.Unmarshal(ccRaw, &p.CCAddrs)
 
-	// The cumora address: <id>.<slug>@<domain> (GO_MIGRATION §6.3).
+	// The cgpool address: <id>.<slug>@<domain> (GO_MIGRATION §6.3).
 	slug, err := s.companySlug(ctx, companyID)
 	if err != nil {
 		return "", 0, "", false, err
 	}
-	fromAddr := fmt.Sprintf("%s.%s@%s", authorID, slug, "cumora.app")
+	fromAddr := fmt.Sprintf("%s.%s@%s", authorID, slug, "cgpool.app")
 	selfAddrs := map[string]bool{strings.ToLower(fromAddr): true}
 
 	// Reply-all semantics vs continue-thread (parent from self).
@@ -162,13 +162,13 @@ func (s *Store) EmailReply(ctx context.Context, r RedisAccess, sender EmailSende
 }
 
 // EmailWhoami returns the agent's synthesized email address (cli.ts
-// emailWhoami parity: "<agent>@<company-slug>.cumora.invalid").
+// emailWhoami parity: "<agent>@<company-slug>.cgpool.invalid").
 func (s *Store) EmailWhoami(ctx context.Context, companyID, agentID string) (string, error) {
 	slug, err := s.companySlug(ctx, companyID)
 	if err != nil {
 		return "", err
 	}
-	return agentID + "@" + slug + ".cumora.invalid", nil
+	return agentID + "@" + slug + ".cgpool.invalid", nil
 }
 
 // EmailInboxRow is one email conversation in the inbox list.
@@ -318,7 +318,7 @@ func (s *Store) EmailSendNew(ctx context.Context, r RedisAccess, sender EmailSen
 	if err != nil {
 		return "", "", 0, "", err
 	}
-	fromAddr := fmt.Sprintf("%s.%s@%s", authorID, slug, "cumora.app")
+	fromAddr := fmt.Sprintf("%s.%s@%s", authorID, slug, "cgpool.app")
 	subject = strings.TrimSpace(subject)
 	if subject == "" {
 		subject = "(no subject)"
@@ -399,6 +399,6 @@ func (s *Store) EmailSendNew(ctx context.Context, r RedisAccess, sender EmailSen
 	payload, _ := json.Marshal(map[string]any{
 		"type": "message.new", "companyId": companyID, "conversationId": convoID,
 	})
-	_ = r.Publish(ctx, "cumora:msg.new", string(payload))
+	_ = r.Publish(ctx, "cgpool:msg.new", string(payload))
 	return messageID, convoID, seq, transportStatus, nil
 }

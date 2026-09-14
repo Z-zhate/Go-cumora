@@ -1,6 +1,6 @@
 # Security Policy
 
-We take the security of Cumora seriously. Thank you for helping keep it and
+We take the security of Cgpool seriously. Thank you for helping keep it and
 its users safe.
 
 ## Reporting a vulnerability
@@ -14,7 +14,7 @@ Report privately through either channel:
    [Security tab](https://github.com/yetone/cumora/security) of this
    repository and click **Report a vulnerability**. This opens a private
    advisory visible only to you and the maintainers.
-2. **Email** — [privacy@cumora.ai](mailto:privacy@cumora.ai) with enough
+2. **Email** — [privacy@cgpool.ai](mailto:privacy@cgpool.ai) with enough
    detail to reproduce.
 
 Please include:
@@ -63,7 +63,7 @@ isolated in SQL, not in the client. If you find a place where the server
 trusts the client for any of these, that's a vulnerability we want to hear
 about.
 
-## Deploying Cumora securely
+## Deploying Cgpool securely
 
 If you self-host, at minimum:
 

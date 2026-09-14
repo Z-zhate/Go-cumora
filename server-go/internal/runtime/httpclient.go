@@ -1,7 +1,7 @@
 // HttpRuntimeClient — AgentRuntimeClient impl that talks to the
-// cumora server's /runtime/* endpoints over HTTP (http-client.ts
+// cgpool server's /runtime/* endpoints over HTTP (http-client.ts
 // parity). Used inside agent-runner pods: the process gets
-// CUMORA_AGENT_RUNTIME_URL + CUMORA_AGENT_RUNTIME_TOKEN (JWT pinning
+// CGPOOL_AGENT_RUNTIME_URL + CGPOOL_AGENT_RUNTIME_TOKEN (JWT pinning
 // agentId + companyId) and has NO direct DB/Redis access.
 //
 // Failure semantics mirror the Node client exactly: UX-only calls
@@ -411,12 +411,12 @@ func (h *HttpRuntimeClient) ClearBusyHeartbeat(ctx context.Context, _ string) er
 }
 
 // SelectRuntimeClient picks the client mode from env: RUNTIME_MODE=http
-// (or CUMORA_AGENT_RUNTIME_URL set) → HTTP, else the InProc impl
+// (or CGPOOL_AGENT_RUNTIME_URL set) → HTTP, else the InProc impl
 // (pod-agent.ts select parity).
 func SelectRuntimeClient(inproc AgentRuntimeClient) AgentRuntimeClient {
 	mode := strings.TrimSpace(strings.ToLower(envOr("RUNTIME_MODE", "")))
-	baseURL := strings.TrimSpace(envOr("CUMORA_AGENT_RUNTIME_URL", ""))
-	token := strings.TrimSpace(envOr("CUMORA_AGENT_RUNTIME_TOKEN", ""))
+	baseURL := strings.TrimSpace(envOr("CGPOOL_AGENT_RUNTIME_URL", ""))
+	token := strings.TrimSpace(envOr("CGPOOL_AGENT_RUNTIME_TOKEN", ""))
 	if mode == "http" || (baseURL != "" && token != "") {
 		if baseURL != "" && token != "" {
 			return NewHttpRuntimeClient(HttpClientOptions{BaseURL: baseURL, Token: token})

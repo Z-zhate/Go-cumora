@@ -6,7 +6,7 @@
 
 ```bash
 # 依赖（Homebrew / OrbStack 已提供 Postgres+Redis）
-docker ps  # cumora-postgres :5432 / cumora-redis :6380 需 Up
+docker ps  # cgpool-postgres :5432 / cgpool-redis :6380 需 Up
 kubectl config get-contexts  # 需含 orbstack
 node -v # >=20
 go version # 1.24 (GOTOOLCHAIN=auto)
@@ -15,7 +15,7 @@ go version # 1.24 (GOTOOLCHAIN=auto)
 `.env` 在仓库根，关键键：
 ```
 PORT=5181                # Node 默认，Go 用 ADDR=:8787
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/cumora
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/cgpool
 REDIS_URL=redis://localhost:6380
 OPENAI_API_KEY / OPENAI_BASE_URL / OPENAI_MODEL
 ANTHROPIC_BASE_URL=https://api.minimaxi.com/anthropic
@@ -25,7 +25,7 @@ ANTHROPIC_SMALL_FAST_MODEL=minimax-m2.5
 RUNTIME_JWT_SECRET=dev-agent-runtime-secret-do-not-use-in-prod
 ```
 
-首次建库：`createdb -h localhost cumora`，表由 `npm run migrate` 或 Go `EnsureSchema` 幂等创建。
+首次建库：`createdb -h localhost cgpool`，表由 `npm run migrate` 或 Go `EnsureSchema` 幂等创建。
 
 ## 1. 后端
 
@@ -69,7 +69,7 @@ npm install
 npm run dev          # vite --port 5180 --strictPort -> http://localhost:5180
 # vite.config.ts:8 默认 proxy http://localhost:5181
 # 切 Go 时必须：
-CUMORA_DEV_API_TARGET=http://localhost:8787 npm run dev
+CGPOOL_DEV_API_TARGET=http://localhost:8787 npm run dev
 ```
 
 常见错：`[vite] http proxy error: /api/auth/* ECONNREFUSED` 即前端指 `5181` 而后端在 `8787`。`lsof -i :5181 -i :8787` + `curl -i http://localhost:8787/api/auth/me`（401 为正常）自检。
@@ -94,23 +94,23 @@ kubectl --context orbstack get pods -A    # 仅 kube-system 3 Pod 为干净
 
 | 镜像 | 用途 | 构建 |
 |---|---|---|
-| `quay.io/yetoneful/cumora-agent-computer:dev` | 1Agent1Pod 全功能（FUSE / Chromium/Xvfb/OpenCLI / workspace） `server/docker/agent-computer.Dockerfile` | `docker build -f server/docker/agent-computer.Dockerfile -t quay.io/yetoneful/cumora-agent-computer:dev .` OrbStack 自动同步到 k3s |
+| `quay.io/yetoneful/cgpool-agent-computer:dev` | 1Agent1Pod 全功能（FUSE / Chromium/Xvfb/OpenCLI / workspace） `server/docker/agent-computer.Dockerfile` | `docker build -f server/docker/agent-computer.Dockerfile -t quay.io/yetoneful/cgpool-agent-computer:dev .` OrbStack 自动同步到 k3s |
 | `node:22-bookworm-slim + claude-code` | 烟测轻量，仅对话 `server/k8s/claude-minimax-smoke.yaml` | 无需构建，`kubectl apply` 时拉取 |
 
-选型：每用户 AI 对话用轻量；需 Kanban/日历/浏览器/记忆协作用重镜像。当前默认重镜像（`cmd/server/main.go:177 CUMORA_AGENT_COMPUTER_IMAGE`）。
+选型：每用户 AI 对话用轻量；需 Kanban/日历/浏览器/记忆协作用重镜像。当前默认重镜像（`cmd/server/main.go:177 CGPOOL_AGENT_COMPUTER_IMAGE`）。
 
 ### 1Agent1Pod 三段式（Go 已复刻 Node）
 
 1. **唤醒才建** `agent/scheduler.WakeOne -> computer.Orchestrator.EnsurePod` (`cmd/server/main.go:132-196`)，`kubectl apply Pod` 幂等，`SafePodName(agent-xxx)`。
-2. **Pod 内自退出** `CUMORA_AGENT_IDLE_MS=3min` / `CUMORA_AGENT_NO_WORK_MS=90s`（`orchestrator.go:79` 注入），`entrypoint.sh + pod-agent.ts` 判 `no-work-exit / idle-exit` 后 `exit 0` 进 `Succeeded`，`PVC chrome-profile 500Mi` 保留。
+2. **Pod 内自退出** `CGPOOL_AGENT_IDLE_MS=3min` / `CGPOOL_AGENT_NO_WORK_MS=90s`（`orchestrator.go:79` 注入），`entrypoint.sh + pod-agent.ts` 判 `no-work-exit / idle-exit` 后 `exit 0` 进 `Succeeded`，`PVC chrome-profile 500Mi` 保留。
 3. **GC 才删** `DefaultPodGCOptions{OlderThan:5min, MaxAge:24h}` (`orchestrator.go:572`)，`RunPodGC` 删 `Succeeded/Failed/Unknown`；`PVC 30天` (`RunPVCGC`)。`POST /auth/logout` 不删 Pod。
 
 启用：
 ```bash
 # .env 或 launch.json
 ENABLE_AGENT_PODS=true
-CUMORA_AGENT_NAMESPACE=default
-CUMORA_CHROME_PROFILE_PVC=true
+CGPOOL_AGENT_NAMESPACE=default
+CGPOOL_CHROME_PROFILE_PVC=true
 ```
 
 ### ANTHROPIC 注入（统一）
@@ -124,7 +124,7 @@ CUMORA_CHROME_PROFILE_PVC=true
 bash scripts/test-k8s-claude-minimax.sh  # 需 Secret claude-minimax，输出 SMOKE_PASS
 
 # 触发真 Agent Pod：前端发一条消息给任意 Agent
-kubectl --context orbstack get pods -l app=cumora-agent -w
+kubectl --context orbstack get pods -l app=cgpool-agent -w
 kubectl --context orbstack logs -f agent-<agentId>  # 看 [boot] / wake
 
 # 清理
@@ -138,17 +138,17 @@ kubectl --context orbstack delete pod -A --field-selector=status.phase=Succeeded
 
 | 现象 | 查 |
 |---|---|
-| `vite proxy ECONNREFUSED :5181` | 前端未带 `CUMORA_DEV_API_TARGET=http://localhost:8787` |
-| `pair invalid pairing token` | `npx cumora agent computer --pair <code>` 未带 `--server http://localhost:8787`，打到线上库 |
-| `Pod Pending PVC not found` | 先 `kubectl apply` PVC，`Role cumora-server-agent-pods` 缺 `persistentvolumeclaims` 权限 |
+| `vite proxy ECONNREFUSED :5181` | 前端未带 `CGPOOL_DEV_API_TARGET=http://localhost:8787` |
+| `pair invalid pairing token` | `npx cgpool agent computer --pair <code>` 未带 `--server http://localhost:8787`，打到线上库 |
+| `Pod Pending PVC not found` | 先 `kubectl apply` PVC，`Role cgpool-server-agent-pods` 缺 `persistentvolumeclaims` 权限 |
 | `Pod 一直 Completed 不删` | `ENABLE_AGENT_POD_GC=false` 时不扫，设 `true` 或手动删 |
 
 ## 4. 一键启动清单
 
 ```bash
-docker start cumora-postgres cumora-redis 2>/dev/null; \
+docker start cgpool-postgres cgpool-redis 2>/dev/null; \
 kubectl --context orbstack get nodes >/dev/null && echo "k3s ok" && \
-CUMORA_DEV_API_TARGET=http://localhost:8787 npm run dev & \
+CGPOOL_DEV_API_TARGET=http://localhost:8787 npm run dev & \
 cd server-go && ANTHROPIC_BASE_URL=https://api.minimaxi.com/anthropic \
   ANTHROPIC_AUTH_TOKEN=sk-cp-... ENABLE_AGENT_PODS=true go run ./cmd/server
 # 浏览器 http://localhost:5180

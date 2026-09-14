@@ -11,16 +11,16 @@ values, both stored as repo secrets:
 Run the steps below **once**, in your terminal (not in CI).
 
 ```sh
-PROJECT=cumora
+PROJECT=cgpool
 PROJECT_NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
 POOL=github-pool
 PROVIDER=github-provider
-REPO=yetone/cumora                  # owner/name as it appears on github.com
-SA=cumora-ci@$PROJECT.iam.gserviceaccount.com
+REPO=yetone/cgpool                  # owner/name as it appears on github.com
+SA=cgpool-ci@$PROJECT.iam.gserviceaccount.com
 
 # 1. Create the service account GH Actions will impersonate.
-gcloud iam service-accounts create cumora-ci --project=$PROJECT \
-  --display-name="Cumora CI/CD"
+gcloud iam service-accounts create cgpool-ci --project=$PROJECT \
+  --display-name="Cgpool CI/CD"
 
 # 2. Grant it the minimal roles it needs:
 #    - artifactregistry.writer: push images to AR
@@ -71,7 +71,7 @@ Or do it via the web UI: https://github.com/yetone/cumora/settings/secrets/actio
 
 ### Tightening later
 
-The `attribute-condition` above restricts to the cumora repo. To restrict
+The `attribute-condition` above restricts to the cgpool repo. To restrict
 further to only main-branch pushes (so a feature branch can't dispatch
 Deploy), add `attribute.ref` to the condition:
 

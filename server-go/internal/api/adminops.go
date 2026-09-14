@@ -222,7 +222,7 @@ func (s *Server) approveAdminWaitlist(w http.ResponseWriter, r *http.Request, wa
 	if companyID != "" && s.Agent != nil {
 		_ = s.Agent.JoinAllHands(ctx, s.Redis, companyID, userID)
 	}
-	_, _ = agent.EmailSenderFromEnv().Send(ctx, "Cumora <noreply@cumora.ai>", "You're in — welcome to Cumora", "Your Cumora workspace is ready.", []string{email}, nil, "", "", "")
+	_, _ = agent.EmailSenderFromEnv().Send(ctx, "Cgpool <noreply@cgpool.ai>", "You're in — welcome to Cgpool", "Your Cgpool workspace is ready.", []string{email}, nil, "", "", "")
 	if agent.Sub2apiConfigured() {
 		if result, provisionErr := (&agent.Sub2apiClient{}).ProvisionUser(ctx, userID, email, displayName, agent.TierFree); provisionErr == nil {
 			_, _ = s.Auth.Pool.Exec(ctx, `UPDATE users SET sub2api_user_id=$1, sub2api_api_key=$2 WHERE id=$3`, result.Sub2apiUserID, result.APIKey, userID)

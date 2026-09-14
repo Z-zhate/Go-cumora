@@ -209,7 +209,7 @@ body.native .mobile-chrome {
    "feels native" tweak for an iOS WKWebView app: the moment a user
    sees SF Pro instead of a custom web font, the cognitive frame
    flips from "this is a website" to "this is an iOS app".
-   Desktop / browser surfaces keep Manrope for Cumora's brand
+   Desktop / browser surfaces keep Manrope for Cgpool's brand
    identity — the override is `body.native`-scoped. */
 body.native,
 body.native .font-display,
@@ -429,7 +429,7 @@ body {
   border-radius: 12px;
 }
 
-/* ─── Cumora code-block syntax theme ─────────────────────────────────────
+/* ─── Cgpool code-block syntax theme ─────────────────────────────────────
  * Token colors mapped onto the brand palette (sky / coral / gold / wisteria
  * / ink) so highlighted code never visually fights the surrounding chat.
  * Used by `<CodeBlock>` in Message.tsx. Designed for a light paper-toned

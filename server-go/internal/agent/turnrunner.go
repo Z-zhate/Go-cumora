@@ -273,7 +273,7 @@ func (tr *TurnRunner) RunTurn(ctx context.Context, agentID, convoID, companyID s
 	}
 
 	// Auto-relay (turn.ts + auto-relay.ts parity): plain assistant text
-	// is not visible in Cumora; when the model declared
+	// is not visible in Cgpool; when the model declared
 	// assistantTextAction='reply' targeting one of the conversations that
 	// woke this turn — and did NOT already post via a reply tool — relay
 	// the text there. A rejected target fails the turn loudly.
@@ -361,7 +361,7 @@ func (tr *TurnRunner) renderSteerBatch(batch []SteerItem) []string {
 		return fmt.Sprintf("@%s (in conversation %s):\n%s", author, convo, body)
 	}
 	header := fmt.Sprintf("[Mid-turn update — %d new messages received while you were working]", len(batch))
-	tail := "Re-assess your current plan in light of these and continue. CRITICAL — each new message above is tagged \"(in conversation <id>)\". When you reply, use `cumora reply <that exact id> ...` so the response lands in the conversation it came FROM."
+	tail := "Re-assess your current plan in light of these and continue. CRITICAL — each new message above is tagged \"(in conversation <id>)\". When you reply, use `cgpool reply <that exact id> ...` so the response lands in the conversation it came FROM."
 
 	if len(batch) <= SteerSummarizeThreshold || tr.Summarizer == nil {
 		lines := []string{header, ""}

@@ -411,7 +411,7 @@ async function sendReminder(event: CalendarEventRow, occurrence: Date, now: Date
       for (const r of emailRecipients) {
         try {
           const res = await sendViaProvider({
-            from: formatAddress(fromAddr, 'Cumora Calendar'),
+            from: formatAddress(fromAddr, 'Cgpool Calendar'),
             to: [r.email as string],
             subject,
             text,
@@ -462,7 +462,7 @@ function renderReminderText(event: CalendarEventRow, occurrence: Date, leadMinut
   if (event.kind === 'agent_task' && event.assignee_id) {
     lines.push('', `Will be handed off to: @${event.assignee_id}`)
   }
-  lines.push('', '—', 'Cumora Calendar')
+  lines.push('', '—', 'Cgpool Calendar')
   return lines.join('\n')
 }
 
@@ -484,7 +484,7 @@ function renderReminderHtml(event: CalendarEventRow, occurrence: Date, leadMinut
       ${desc}
       ${assign}
       <hr style="border:none;border-top:1px solid #E5ECF2;margin:24px 0 12px"/>
-      <p style="color:#94A8BC;font-size:11px;margin:0">Cumora Calendar</p>
+      <p style="color:#94A8BC;font-size:11px;margin:0">Cgpool Calendar</p>
     </div></body></html>`
 }
 

@@ -825,7 +825,7 @@ export function ConversationsPane({ onResizeStart }: { onResizeStart?: (e: React
             className="inline-block ml-2 text-skype-deep align-[-0.18em]"
             aria-hidden="true"
           >
-            {/* Two soft overlapping chat bubbles — Cumora's mark of "this is where talking happens". */}
+            {/* Two soft overlapping chat bubbles — Cgpool's mark of "this is where talking happens". */}
             <path d="M3.2 5.5a3 3 0 0 1 3-3h8.6a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3h-2.4l-3.6 3.4v-3.4H6.2a3 3 0 0 1-3-3v-5z" fill="currentColor" opacity="0.95"/>
             <path d="M14 11.4h3.5a3 3 0 0 1 3 3v3.4a3 3 0 0 1-3 3h-1.1v2.6l-2.7-2.6h-1.6a3 3 0 0 1-3-3" fill="currentColor" opacity="0.42"/>
           </svg>

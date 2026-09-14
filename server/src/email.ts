@@ -41,7 +41,7 @@ function safeLocalPart(id: string): string {
 
 /** Compute an agent's email address from id + companySlug.
  *  Format: `<sanitized id>.<sanitized slug>@<EMAIL_DOMAIN>`, e.g.
- *  `aurora.acme@cumora.ai`. Apex domain on purpose — keeps Resend's
+ *  `aurora.acme@cgpool.ai`. Apex domain on purpose — keeps Resend's
  *  per-domain DKIM/verification at one-time-setup cost no matter how many
  *  tenants the system grows to. (Earlier iterations used a per-tenant
  *  subdomain; we moved off it because each new company would have needed
@@ -65,7 +65,7 @@ interface ParticipantAddrRow {
   kind: string
 }
 
-/** Read or mint a participant's cumora email address (works for both
+/** Read or mint a participant's cgpool email address (works for both
  *  agents AND humans — the address scheme is the same:
  *  `<participantId>.<companySlug>@<EMAIL_DOMAIN>`). Idempotent — once
  *  written to participants.email we just return what's there. Returns
@@ -73,12 +73,12 @@ interface ParticipantAddrRow {
  *    - the participant doesn't exist OR has no company slug, OR
  *    - EMAIL_DOMAIN isn't set (feature disabled).
  *
- *  Why humans need a cumora address (and not their auth gmail / outlook):
+ *  Why humans need a cgpool address (and not their auth gmail / outlook):
  *  Resend will refuse outbound from any domain we haven't verified, so a
- *  human "send via cumora" can't put their personal gmail in the From
- *  line. The cumora address solves both directions — Resend accepts it
- *  (we own cumora.ai), and replies route back through the inbound webhook
- *  so the conversation lives in cumora. The user's auth email becomes a
+ *  human "send via cgpool" can't put their personal gmail in the From
+ *  line. The cgpool address solves both directions — Resend accepts it
+ *  (we own cgpool.ai), and replies route back through the inbound webhook
+ *  so the conversation lives in cgpool. The user's auth email becomes a
  *  secondary identifier (still used for /participants display + the
  *  inbound resolver's "is this incoming sender a known workspace
  *  member?" check). */
@@ -254,7 +254,7 @@ export function sanitizeEmailHtml(raw: string): string {
  *  attention is required vs. who's merely informed.
  *
  *  selfAddresses are lowercased addresses that identify the replier (their
- *  cumora address AND, for humans, their auth email — both can appear in
+ *  cgpool address AND, for humans, their auth email — both can appear in
  *  the original headers, and either marks "this is me, drop me"). */
 export function splitReplyAddresses(args: {
   originalFrom: string
@@ -291,7 +291,7 @@ function mintLocalMessageId(): string {
  *  can land before the provider call returns. The provider's id (if
  *  different) overwrites this on success. */
 export function mintMessageId(): string {
-  const dom = env.EMAIL_DOMAIN || 'cumora.local'
+  const dom = env.EMAIL_DOMAIN || 'cgpool.local'
   return `${mintLocalMessageId()}@${dom}`
 }
 
@@ -318,7 +318,7 @@ export interface ProviderSendResult {
 }
 
 interface SendArgs {
-  /** Full From line: e.g. "Aurora <aurora.acme@cumora.ai>" */
+  /** Full From line: e.g. "Aurora <aurora.acme@cgpool.ai>" */
   from: string
   to: string[]
   cc?: string[]
@@ -571,7 +571,7 @@ export async function findUserInCompanyByAuthEmail(
  *  every recipient agent's pod gets a chance to react.
  *
  *  This is the SHARED write path for both directions — outbound (CLI:
- *  `cumora email send/reply`) and inbound (webhook). Centralizing it
+ *  `cgpool email send/reply`) and inbound (webhook). Centralizing it
  *  keeps the threading invariants in one spot:
  *    - one messages.id per email message; same id is the email_messages PK
  *    - the conversation already exists; caller decides which one
@@ -845,14 +845,14 @@ export async function recordExternalContact(args: {
 
 /** Auto-promote a chat-style reply in an email conversation into a real
  *  email reply. Shared by the HTTP /conversations/:id/messages handler and
- *  the agent CLI's `cumora reply` — both need to detect kind='email'
+ *  the agent CLI's `cgpool reply` — both need to detect kind='email'
  *  conversations and route the body through Resend instead of writing a
  *  plain text message that the external recipient never sees.
  *
  *  Builds the reply context from the latest email_messages row in the
  *  conversation: subject (with Re: prefix), In-Reply-To, References,
  *  recipient list (splitReplyAddresses minus self). Sender's From line
- *  uses the caller's cumora-domain address — lazy-minted if it wasn't
+ *  uses the caller's cgpool-domain address — lazy-minted if it wasn't
  *  there yet, matching the resolver used by /participants. */
 export async function replyInEmailConversation(args: {
   conversationId: string
@@ -890,10 +890,10 @@ export async function replyInEmailConversation(args: {
 
   const sender = await ensureParticipantAddress(args.authorId, args.companyId)
   if (!sender) {
-    throw new Error(`replyInEmailConversation: no cumora address for participant ${args.authorId} in ${args.companyId}`)
+    throw new Error(`replyInEmailConversation: no cgpool address for participant ${args.authorId} in ${args.companyId}`)
   }
   // For human authors, ALSO consider their auth email as "self" — the
-  // original may have me listed under either my cumora address or my
+  // original may have me listed under either my cgpool address or my
   // real Gmail. Agents don't have an auth email, query is a no-op.
   const { rows: authUser } = await pool.query<{ email: string | null }>(
     `SELECT email FROM users WHERE id = $1 LIMIT 1`,

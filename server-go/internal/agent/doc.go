@@ -1,4 +1,4 @@
-// cumora doc — ls + create with tenant-scoped anti-duplicate claims
+// cgpool doc — ls + create with tenant-scoped anti-duplicate claims
 // (cli.ts cmdDoc parity). create dedups by normalized title: an
 // in-flight peer claim or a same-title doc created in the last 15
 // minutes → HELD (exit 2) unless --force is armed by a prior hold.
@@ -108,7 +108,7 @@ func DocCreate(ctx context.Context, s *Store, rooms *document.Manager, r RedisAc
 	// Body seeding: parse the Markdown-ish body into blocks and insert
 	// each as a paragraph in the room's default fragment (rooms.ts
 	// docCreate parity — the doc is born WITH its content, so a followup
-	// `cumora doc read` shows the seed text immediately).
+	// `cgpool doc read` shows the seed text immediately).
 	if strings.TrimSpace(body) != "" {
 		if m := rooms; m != nil {
 			var ops []document.AgentEditOp
@@ -129,7 +129,7 @@ func DocCreate(ctx context.Context, s *Store, rooms *document.Manager, r RedisAc
 		"type": "doc.changed", "kind": "document.created",
 		"companyId": companyID, "documentId": docID, "actorId": me,
 	})
-	_ = r.Publish(ctx, "cumora:docs", string(payload))
+	_ = r.Publish(ctx, "cgpool:docs", string(payload))
 
 	return &DocCreateResult{DocID: docID, Title: title}, nil
 }

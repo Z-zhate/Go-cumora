@@ -1,4 +1,4 @@
-// cumora glance — the agent's "what's happening" read (cli.ts
+// cgpool glance — the agent's "what's happening" read (cli.ts
 // cmdGlance parity): last 12 messages, seen-cursor advanced (shown ⇒
 // seen), text or --json output. Deliberately exposes only the posted
 // message stream + a private seen cursor — no composing/claim roster

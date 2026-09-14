@@ -1,4 +1,4 @@
-# Roll the cumora-server Deployment to a specific image tag.
+# Roll the cgpool-server Deployment to a specific image tag.
 #
 # Production has one ignition path: an explicit workflow_dispatch. Build and
 # deploy are intentionally separate so green CI produces a candidate, not a
@@ -17,7 +17,7 @@ on:
         required: false
         default: 'latest'
       include_agent:
-        description: 'Also update CUMORA_AGENT_COMPUTER_IMAGE (Y/N)'
+        description: 'Also update CGPOOL_AGENT_COMPUTER_IMAGE (Y/N)'
         required: false
         default: 'Y'
 
@@ -26,20 +26,20 @@ permissions:
   id-token: write
 
 env:
-  GCP_PROJECT: cumora
+  GCP_PROJECT: cgpool
   AR_REGION: us-west2
-  AR_REPO: cumora
-  CLUSTER: cumora-prod-z
+  AR_REPO: cgpool
+  CLUSTER: cgpool-prod-z
   CLUSTER_LOCATION: us-west2-a
 
 jobs:
   deploy:
-    name: Roll cumora-server
+    name: Roll cgpool-server
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
       name: production
-      url: https://api.cumora.ai
+      url: https://api.cgpool.ai
     steps:
       - uses: actions/checkout@v4
 
@@ -67,13 +67,13 @@ jobs:
 
       - name: Preflight current production API
         env:
-          CUMORA_SMOKE_TOKEN: ${{ secrets.CUMORA_SMOKE_TOKEN }}
-          CUMORA_SMOKE_COMPANY_ID: ${{ secrets.CUMORA_SMOKE_COMPANY_ID }}
-          CUMORA_SMOKE_BASE: https://api.cumora.ai
+          CGPOOL_SMOKE_TOKEN: ${{ secrets.CGPOOL_SMOKE_TOKEN }}
+          CGPOOL_SMOKE_COMPANY_ID: ${{ secrets.CGPOOL_SMOKE_COMPANY_ID }}
+          CGPOOL_SMOKE_BASE: https://api.cgpool.ai
           # The currently deployed release may predate the candidate's new
           # Shipping endpoints. Preflight proves auth + core reads; the
           # post-rollout smoke below is the strict Shipping contract gate.
-          CUMORA_SMOKE_REQUIRE_SHIPPING: N
+          CGPOOL_SMOKE_REQUIRE_SHIPPING: N
         run: node scripts/release-smoke.mjs
 
       - name: Resolve image to digest
@@ -111,8 +111,8 @@ jobs:
         run: |
           SERVER="${{ steps.digest.outputs.server }}"
 
-          PREVIOUS_SERVER=$(kubectl get deployment cumora-server -o jsonpath='{.spec.template.spec.containers[?(@.name=="server")].image}')
-          PREVIOUS_AGENT=$(kubectl get deployment cumora-server -o jsonpath='{.spec.template.spec.containers[?(@.name=="server")].env[?(@.name=="CUMORA_AGENT_COMPUTER_IMAGE")].value}')
+          PREVIOUS_SERVER=$(kubectl get deployment cgpool-server -o jsonpath='{.spec.template.spec.containers[?(@.name=="server")].image}')
+          PREVIOUS_AGENT=$(kubectl get deployment cgpool-server -o jsonpath='{.spec.template.spec.containers[?(@.name=="server")].env[?(@.name=="CGPOOL_AGENT_COMPUTER_IMAGE")].value}')
           echo "previous_server=$PREVIOUS_SERVER" >> $GITHUB_OUTPUT
           echo "previous_agent=$PREVIOUS_AGENT" >> $GITHUB_OUTPUT
           echo "→ rollback baseline server: $PREVIOUS_SERVER"
@@ -133,16 +133,16 @@ jobs:
           # path is already /api/livez. This keeps the fix durable even if the
           # Deployment is ever recreated from a base manifest that still has
           # the old /api/health liveness path.
-          kubectl set image deployment/cumora-server server="$SERVER"
-          kubectl patch deployment cumora-server --type=json -p="[
+          kubectl set image deployment/cgpool-server server="$SERVER"
+          kubectl patch deployment cgpool-server --type=json -p="[
             {\"op\":\"replace\",\"path\":\"/spec/template/spec/initContainers/1/image\",\"value\":\"$SERVER\"},
             {\"op\":\"replace\",\"path\":\"/spec/template/spec/containers/0/livenessProbe/httpGet/path\",\"value\":\"/api/livez\"}
           ]"
 
           AGENT="${{ steps.digest.outputs.agent }}"
           if [ -n "$AGENT" ]; then
-            kubectl set env deployment/cumora-server -c server \
-              CUMORA_AGENT_COMPUTER_IMAGE="$AGENT"
+            kubectl set env deployment/cgpool-server -c server \
+              CGPOOL_AGENT_COMPUTER_IMAGE="$AGENT"
           fi
 
       - name: Wait for rollout
@@ -153,7 +153,7 @@ jobs:
           # the job fails, otherwise GHA just shows "Process completed
           # with exit code 1" and we have to manually kubectl-investigate.
           set +e
-          kubectl rollout status deployment/cumora-server --timeout=5m
+          kubectl rollout status deployment/cgpool-server --timeout=5m
           RC=$?
           set -e
           echo "rc=$RC" >> $GITHUB_OUTPUT
@@ -164,35 +164,35 @@ jobs:
         if: steps.rollout.outputs.rc != '0'
         run: |
           echo "::group::Pods"
-          kubectl get pods -l app=cumora-server -o wide
+          kubectl get pods -l app=cgpool-server -o wide
           echo "::endgroup::"
           echo "::group::Pod descriptions (events)"
           # Per-pod describe; tail keeps the output focused on Events
-          for POD in $(kubectl get pods -l app=cumora-server -o name); do
+          for POD in $(kubectl get pods -l app=cgpool-server -o name); do
             echo "==== $POD ===="
             kubectl describe "$POD" | sed -n '/Events:/,$p' | head -40
           done
           echo "::endgroup::"
           echo "::group::Deployment status"
-          kubectl describe deployment cumora-server | grep -A 10 'Replicas:\|Conditions:\|StrategyType:'
+          kubectl describe deployment cgpool-server | grep -A 10 'Replicas:\|Conditions:\|StrategyType:'
           echo "::endgroup::"
           echo "::group::Recent cluster events"
           kubectl get events --sort-by=.lastTimestamp 2>&1 | tail -30
           echo "::endgroup::"
           echo "::group::Migrate init container logs (each pod)"
-          for POD in $(kubectl get pods -l app=cumora-server -o jsonpath='{.items[*].metadata.name}'); do
+          for POD in $(kubectl get pods -l app=cgpool-server -o jsonpath='{.items[*].metadata.name}'); do
             echo "==== $POD ===="
             kubectl logs "$POD" -c migrate --tail=100 2>&1 || true
           done
           echo "::endgroup::"
           echo "::group::Server container logs (current run)"
-          for POD in $(kubectl get pods -l app=cumora-server -o jsonpath='{.items[*].metadata.name}'); do
+          for POD in $(kubectl get pods -l app=cgpool-server -o jsonpath='{.items[*].metadata.name}'); do
             echo "==== $POD ===="
             kubectl logs "$POD" -c server --tail=100 2>&1 || true
           done
           echo "::endgroup::"
           echo "::group::Server container logs (previous run, if crashloop)"
-          for POD in $(kubectl get pods -l app=cumora-server -o jsonpath='{.items[*].metadata.name}'); do
+          for POD in $(kubectl get pods -l app=cgpool-server -o jsonpath='{.items[*].metadata.name}'); do
             echo "==== $POD ===="
             kubectl logs "$POD" -c server --previous --tail=100 2>&1 || true
           done
@@ -208,17 +208,17 @@ jobs:
         id: smoke
         continue-on-error: true
         env:
-          CUMORA_SMOKE_TOKEN: ${{ secrets.CUMORA_SMOKE_TOKEN }}
-          CUMORA_SMOKE_COMPANY_ID: ${{ secrets.CUMORA_SMOKE_COMPANY_ID }}
-          CUMORA_SMOKE_BASE: https://api.cumora.ai
+          CGPOOL_SMOKE_TOKEN: ${{ secrets.CGPOOL_SMOKE_TOKEN }}
+          CGPOOL_SMOKE_COMPANY_ID: ${{ secrets.CGPOOL_SMOKE_COMPANY_ID }}
+          CGPOOL_SMOKE_BASE: https://api.cgpool.ai
         run: node scripts/release-smoke.mjs
 
       - name: Automatic rollback when smoke evidence fails
         if: steps.smoke.outcome == 'failure'
         run: |
           echo "::warning::Authenticated smoke failed; rolling deployment back to the previous revision."
-          kubectl rollout undo deployment/cumora-server
-          kubectl rollout status deployment/cumora-server --timeout=5m
+          kubectl rollout undo deployment/cgpool-server
+          kubectl rollout status deployment/cgpool-server --timeout=5m
           echo "::error::Candidate was rolled back. Previous server was ${{ steps.patch.outputs.previous_server }}."
 
       - name: Fail release after rollback

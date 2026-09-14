@@ -113,7 +113,7 @@ export function ShippingWorkspace({ compact = false }: { compact?: boolean }) {
               )
             })}
             {overview.features.length === 0 && (
-              <div className="px-6 py-16 text-center"><IShip className="mx-auto h-9 w-9 text-ink-300" /><div className="mt-3 text-[13px] font-semibold text-ink-700">还没有交付契约</div><p className="mt-1 text-[11px] leading-relaxed text-ink-400">先写清问题、期望结果与构建者，Cumora 会预置不可妥协的证据格子。</p></div>
+              <div className="px-6 py-16 text-center"><IShip className="mx-auto h-9 w-9 text-ink-300" /><div className="mt-3 text-[13px] font-semibold text-ink-700">还没有交付契约</div><p className="mt-1 text-[11px] leading-relaxed text-ink-400">先写清问题、期望结果与构建者，Cgpool 会预置不可妥协的证据格子。</p></div>
             )}
           </div>
         </aside>

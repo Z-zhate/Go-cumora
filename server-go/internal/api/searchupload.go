@@ -324,7 +324,7 @@ func (s *Server) handleUploadRefreshURL(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if key == "" || strings.Contains(key, "/") || strings.Contains(key, "..") {
-		writeErr(w, 400, "not a Cumora storage URL")
+		writeErr(w, 400, "not a Cgpool storage URL")
 		return
 	}
 	writeJSON(w, 200, map[string]any{"key": key, "url": "/uploads/" + key})

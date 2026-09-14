@@ -11,18 +11,26 @@ import (
 	"os"
 	"time"
 
+	"github.com/cuczhangyi/go-cumora/server-go/internal/config"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 func main() {
-	dsn := flag.String("dsn", envOr("MIGRATE_DATABASE_URL", "postgres://root:root@192.168.10.241:5432/cumora_poc?sslmode=disable"), "postgres DSN")
+	configPath := flag.String("config", os.Getenv("CONFIG_FILE"), "yaml config path (default: config.yaml)")
+	dsnFlag := flag.String("dsn", "", "postgres DSN (overrides config / MIGRATE_DATABASE_URL)")
 	want := flag.Int("want", 61, "expected table count")
 	flag.Parse()
+
+	cfg, _, err := config.Load(*configPath)
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	dsn := config.ResolveDSN(*dsnFlag, cfg)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	db, err := sql.Open("pgx", *dsn)
+	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		log.Fatalf("open: %v", err)
 	}
@@ -55,9 +63,4 @@ func main() {
 	fmt.Println("SCHEMA OK")
 }
 
-func envOr(k, def string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return def
-}
+

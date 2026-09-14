@@ -66,7 +66,7 @@ func main() {
 	fmt.Println("Redis PING:", pong)
 
 	// Non-destructive probe on a PoC-prefixed key with short TTL.
-	probeKey := "cumora:poc:probe"
+	probeKey := "cgpool:poc:probe"
 	if err := rdb.Set(ctx, probeKey, "ok", 60*time.Second).Err(); err != nil {
 		fmt.Fprintf(os.Stderr, "Redis SET failed: %v\n", err)
 		os.Exit(1)
@@ -79,7 +79,7 @@ func main() {
 	fmt.Println("Redis SET/GET roundtrip: ok")
 
 	// Report pub/sub capability (used by the scheduler/doc fanout).
-	sub := rdb.Subscribe(ctx, "cumora:poc:probe")
+	sub := rdb.Subscribe(ctx, "cgpool:poc:probe")
 	_, err = sub.Receive(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Redis SUBSCRIBE failed: %v\n", err)

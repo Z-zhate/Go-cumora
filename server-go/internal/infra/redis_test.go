@@ -142,7 +142,7 @@ func TestClaimAndRateBudget(t *testing.T) {
 
 	// Rate budget: consume up to the limit, then reject.
 	agent := fmt.Sprintf("poc-test-rate-%d", time.Now().UnixNano())
-	t.Cleanup(func() { r.rdb.Del(ctx, fmt.Sprintf("cumora:agent-turn-rate:%s", agent)) })
+	t.Cleanup(func() { r.rdb.Del(ctx, fmt.Sprintf("cgpool:agent-turn-rate:%s", agent)) })
 	for range TurnRatePerMin {
 		if !r.ConsumeTurnToken(ctx, agent, TurnRatePerMin) {
 			t.Fatalf("token %d should be granted within limit", TurnRatePerMin)

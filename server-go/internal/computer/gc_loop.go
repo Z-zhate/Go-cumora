@@ -108,7 +108,7 @@ func ParsePVCInfos(raw []byte) ([]PVCInfo, error) {
 		if item.Metadata.Name == "" {
 			continue
 		}
-		agentID := item.Metadata.Annotations["cumora.dev/agent-id"]
+		agentID := item.Metadata.Annotations["cgpool.dev/agent-id"]
 		if agentID == "" {
 			agentID = strings.TrimSuffix(strings.TrimPrefix(item.Metadata.Name, "agent-"), "-chrome")
 		}

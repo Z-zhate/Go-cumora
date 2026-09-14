@@ -96,7 +96,7 @@ func (s *BoardStore) CreateCard(ctx context.Context, companyID, userID, boardID,
 			"mentions":  mentions,
 			"actorId":   userID,
 		})
-		_ = s.Redis.Publish(ctx, "cumora:boards", string(payload))
+		_ = s.Redis.Publish(ctx, "cgpool:boards", string(payload))
 	}
 	return &CreatedCard{ID: id, Position: position, Mentions: mentions}, nil
 }

@@ -15,7 +15,7 @@ func TestBoardsListCreate(t *testing.T) {
 	pool, r, ctx := testStack(t)
 	_, companyID, _, token := seedRestFixture(t, pool, ctx)
 
-	sub := r.Subscribe(ctx, "cumora:boards")
+	sub := r.Subscribe(ctx, "cgpool:boards")
 	defer sub.Close()
 
 	srv := &Server{

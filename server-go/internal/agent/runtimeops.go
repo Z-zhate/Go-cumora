@@ -178,7 +178,7 @@ func (s *Store) SetParticipantStatus(ctx context.Context, r RedisAccess, agentID
 			"type": "participants.status", "participantId": agentID,
 			"status": status, "companyId": companyID,
 		})
-		_ = r.Publish(ctx, "cumora:status", string(payload))
+		_ = r.Publish(ctx, "cgpool:status", string(payload))
 	}
 	return nil
 }
@@ -249,7 +249,7 @@ func (s *Store) PostSystemNotice(ctx context.Context, r RedisAccess, convoID, co
 				"sequence": seq, "at": time.Now().UTC().Format(time.RFC3339),
 			},
 		})
-		_ = r.Publish(ctx, "cumora:msg.new", string(payload))
+		_ = r.Publish(ctx, "cgpool:msg.new", string(payload))
 	}
 	return true, nil
 }
@@ -406,7 +406,7 @@ func (s *Store) WorkspaceWrite(ctx context.Context, agentID, path, body, company
 	return nil
 }
 
-// WorkspaceDelete removes a workspace file (used by `cumora workspace rm`).
+// WorkspaceDelete removes a workspace file (used by `cgpool workspace rm`).
 func (s *Store) WorkspaceDelete(ctx context.Context, agentID, path string) error {
 	_, err := s.Pool.Exec(ctx,
 		`DELETE FROM agent_workspace WHERE agent_id = $1 AND path = $2`,

@@ -1,4 +1,4 @@
-// cumora status — tenant-scoped agent status roster (cli.ts cmdStatus
+// cgpool status — tenant-scoped agent status roster (cli.ts cmdStatus
 // parity). Scoped to the caller's own company (the cross-tenant leak
 // was fixed in the Node version — kept here).
 package agent
@@ -83,7 +83,7 @@ func (s *Store) BuildTeamRosterText(ctx context.Context, companyID, selfID strin
 		return "", nil
 	}
 	var b strings.Builder
-	b.WriteString("YOUR TEAMMATES — every id below is a valid target for `cumora dm <id> …` and `cumora pull-group … --members <id,…>` (people and agents are equally first-class members):\n")
+	b.WriteString("YOUR TEAMMATES — every id below is a valid target for `cgpool dm <id> …` and `cgpool pull-group … --members <id,…>` (people and agents are equally first-class members):\n")
 	if len(humans) > 0 {
 		b.WriteString("People (human teammates — answer them first):\n")
 		for _, m := range humans {

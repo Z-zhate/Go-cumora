@@ -14,7 +14,7 @@
 //     (fingerprintOf parity). Two layers, mirroring the ticket:
 //     1. in-process Map<fingerprint,lastSentAt> dropped inside
 //     ALERT_DEDUPE_MS (shouldSuppressAlert parity);
-//     2. a Redis `SET NX EX cumora:alert:<sha256(fp)[:16]>` claim so
+//     2. a Redis `SET NX EX cgpool:alert:<sha256(fp)[:16]>` claim so
 //     replicas share one window instead of N identical webhooks.
 //     The Redis layer is additive; unset/errored Redis degrades to
 //     in-process-only, matching the original behavior.
@@ -103,7 +103,7 @@ func FingerprintOf(ctx AlertContext) string {
 
 func alertClaimKey(fingerprint string) string {
 	sum := sha256.Sum256([]byte(fingerprint))
-	return "cumora:alert:" + hex.EncodeToString(sum[:])[:16]
+	return "cgpool:alert:" + hex.EncodeToString(sum[:])[:16]
 }
 
 // FormatAlertContent pins the webhook body shape (formatAlertContent,

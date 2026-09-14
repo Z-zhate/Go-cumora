@@ -57,7 +57,7 @@ func TestRenderAgendaBrief(t *testing.T) {
 		"Your active Kanban cards (1)",
 		"assigned to you",
 		"ship it fast",
-		"cumora kanban show",
+		"cgpool kanban show",
 		"Calendar events in your current slot (1)",
 		"standup",
 	} {

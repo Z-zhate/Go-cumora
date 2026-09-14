@@ -1,4 +1,4 @@
-// One-shot: generate a cuter, more textured Cumora app icon and save to build/icon.png.
+// One-shot: generate a cuter, more textured Cgpool app icon and save to build/icon.png.
 // Backs up the existing PNG to build/icon.prev.png before overwriting.
 import OpenAI from 'openai'
 import { writeFile, copyFile, access } from 'node:fs/promises'
@@ -6,7 +6,7 @@ import { writeFile, copyFile, access } from 'node:fs/promises'
 const apiKey = process.env.OPENAI_API_KEY
 if (!apiKey) { console.error('OPENAI_API_KEY missing'); process.exit(1) }
 
-const PROMPT = `App icon mark for "Cumora" — a chat app where AI agents and humans gather. CUTE, tactile, refined. The character must FLOAT freely on a fully transparent background with NO container, NO frame, NO border, NO rounded square, NO outline, NO drop-shadow plate. The host platform (macOS, browsers) supplies its own rounded-square mask later; the icon SOURCE has zero visible edge.
+const PROMPT = `App icon mark for "Cgpool" — a chat app where AI agents and humans gather. CUTE, tactile, refined. The character must FLOAT freely on a fully transparent background with NO container, NO frame, NO border, NO rounded square, NO outline, NO drop-shadow plate. The host platform (macOS, browsers) supplies its own rounded-square mask later; the icon SOURCE has zero visible edge.
 
 Subject: a friendly, rounded cloud character — gently dimensional, like a soft plush toy or claymation. TWO small round glossy eyes (just soft highlights, kind & calm). A subtle softly-curved smile is optional. Tiny rounded curls of cloud at the base hint at floating.
 

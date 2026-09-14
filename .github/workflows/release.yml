@@ -1,7 +1,7 @@
 name: Release
 
 # Fires when a `v*` tag is pushed (or manually via workflow_dispatch).
-# Hand off to yetone/cumora-releases which has the matrix runners that
+# Hand off to yetone/cgpool-releases which has the matrix runners that
 # build + sign + publish the Electron app for every platform.
 #
 # The existing deploy.yml ALSO triggers on `v*` — it handles the GKE
@@ -38,19 +38,19 @@ jobs:
           echo "ref=$REF" >> $GITHUB_OUTPUT
           echo "Triggering release for version: $VERSION (ref: $REF)"
 
-      - name: Trigger release workflow in cumora-releases
+      - name: Trigger release workflow in cgpool-releases
         uses: peter-evans/repository-dispatch@v3
         with:
-          # PAT with `repo` + `workflow` scope on yetone/cumora-releases.
-          # Stored as RELEASES_REPO_TOKEN in yetone/cumora secrets.
+          # PAT with `repo` + `workflow` scope on yetone/cgpool-releases.
+          # Stored as RELEASES_REPO_TOKEN in yetone/cgpool secrets.
           token: ${{ secrets.RELEASES_REPO_TOKEN }}
-          repository: yetone/cumora-releases
+          repository: yetone/cgpool-releases
           event-type: release
           client-payload: '{"ref": "${{ steps.version.outputs.ref }}", "version": "${{ steps.version.outputs.version }}"}'
 
       - name: Output status
         run: |
-          echo "Successfully triggered release workflow in cumora-releases"
+          echo "Successfully triggered release workflow in cgpool-releases"
           echo "Version: ${{ steps.version.outputs.version }}"
           echo "Ref: ${{ steps.version.outputs.ref }}"
           echo ""

@@ -49,7 +49,7 @@ if alpha_bbox:
     print('[mac-icon] wrote public/logo.png (transparent standalone logo)')
 
 # 2. Pale sky-blue tile background — sky-50 → sky-100 vertical gradient.
-# Matches Cumora's palette tokens so the icon feels of-a-piece with the
+# Matches Cgpool's palette tokens so the icon feels of-a-piece with the
 # app chrome instead of generic-white. No elliptical sheen or shadow
 # blobs — those read as cloud shapes and clash with the cloud subject.
 ys = np.arange(TILE_SIZE).reshape(-1, 1) / (TILE_SIZE - 1)

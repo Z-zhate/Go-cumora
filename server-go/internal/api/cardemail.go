@@ -3,7 +3,7 @@
 // GET /cards/:id resolves a card → its board + column so an agent that
 // only knows "card-123" can open the right peek without also naming the
 // board in prose (agents/cli.ts often only outputs the card id).
-// POST /email/send fires an outbound email from the caller's cumora
+// POST /email/send fires an outbound email from the caller's cgpool
 // identity; GET /email/:id/html returns the sanitized iframe srcdoc body.
 package api
 

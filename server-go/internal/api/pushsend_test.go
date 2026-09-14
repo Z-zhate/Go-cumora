@@ -81,7 +81,7 @@ func TestSendPushDeliversToEnabledDevices(t *testing.T) {
 // TestFetchOGPreviewExtractsTitleAndDescription: a mock HTML page
 // yields title + meta description; a non-http URL is rejected.
 func TestFetchOGPreviewExtractsTitleAndDescription(t *testing.T) {
-	html := `<html><head><title>  Cumora Docs  </title>
+	html := `<html><head><title>  Cgpool Docs  </title>
 	<meta name="description" content="The best team chat">
 	</head><body>hi</body></html>`
 	mux := http.NewServeMux()
@@ -99,7 +99,7 @@ func TestFetchOGPreviewExtractsTitleAndDescription(t *testing.T) {
 
 	ctx := context.Background()
 	p := fetchOGPreview(ctx, ts.URL+"/page")
-	if strings.TrimSpace(p["title"].(string)) != "Cumora Docs" {
+	if strings.TrimSpace(p["title"].(string)) != "Cgpool Docs" {
 	}
 	if p["description"] != "The best team chat" {
 		t.Fatalf("description = %q", p["description"])

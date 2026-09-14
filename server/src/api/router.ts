@@ -254,7 +254,7 @@ async function requireCompany(req: Request & AuthedRequest): Promise<{ userId: s
   return { userId, companyId: rows[0].company_id }
 }
 
-const DEVTOOLS_HEADER = 'x-cumora-dev-mode'
+const DEVTOOLS_HEADER = 'x-cgpool-dev-mode'
 const DEVTOOLS_ROLES = new Set(['owner', 'admin'])
 /** Privileged role set used for owner/admin gates on agent + project mutations
  *  and any other "shared workspace resource" write paths. Kept as a Set so
@@ -517,7 +517,7 @@ api.post('/uploads/refresh-url', safe(async (req, res) => {
   const url = String(req.body?.url ?? '').trim()
   const requestedKey = String(req.body?.key ?? '').trim()
   const key = normalizeStorageKey(requestedKey) ?? (url ? storageKeyFromPublicUrl(url) : null)
-  if (!key) throw new HttpError(400, 'not a Cumora storage URL')
+  if (!key) throw new HttpError(400, 'not a Cgpool storage URL')
   res.json({ key, url: await storage.publicUrl(key) })
 }))
 
@@ -583,7 +583,7 @@ api.get('/og', async (req, res) => {
 })
 
 /* GET /api/public/signup-config — unauthenticated read of the bits of
- * app_settings that govern what the marketing page (cumora.ai) should
+ * app_settings that govern what the marketing page (cgpool.ai) should
  * offer brand-new visitors. Today that's just `waitlist_enabled`: when
  * true, the landing page hides the desktop download buttons and shows
  * a "Join Waitlist" CTA instead, so visitors don't install an app they
@@ -644,7 +644,7 @@ api.get('/metrics', async (req, res) => {
  *  callback to defend against CSRF + cross-provider mixups.
  *
  *  `?return=<url>` is the post-callback redirect target. Must startsWith
- *  one of CUMORA_AUTH_RETURN_ALLOWLIST entries; otherwise rejected so we
+ *  one of CGPOOL_AUTH_RETURN_ALLOWLIST entries; otherwise rejected so we
  *  can't be turned into an open redirect. Omit to use AUTH_DONE_URL. */
 api.get('/auth/start/:provider', safe(async (req, res) => {
   const provider = req.params.provider as Provider
@@ -790,7 +790,7 @@ api.delete('/me/account', safe(async (req, res) => {
     const email = pre[0].email
 
     // 1. Stamp deleted_at + scrub PII fields. We move email to a
-    //    sentinel `deleted+<userid>@cumora.invalid` so the UNIQUE
+    //    sentinel `deleted+<userid>@cgpool.invalid` so the UNIQUE
     //    constraint stays satisfied (NULL would too, but a sentinel
     //    keeps the audit trail showing "an account existed here").
     await client.query(
@@ -802,7 +802,7 @@ api.delete('/me/account', safe(async (req, res) => {
               avatar_url = NULL,
               email_verified_at = NULL
         WHERE id = $1`,
-      [userId, `deleted+${userId}@cumora.invalid`, 'Deleted user'],
+      [userId, `deleted+${userId}@cgpool.invalid`, 'Deleted user'],
     )
 
     // 2. Burn all sessions immediately. CASCADE would handle this on
@@ -907,7 +907,7 @@ api.use('/admin', adminRouter)
  * Surfaces the same daily/weekly/monthly used + limit numbers that
  * sub2api enforces at the gateway. Returns `{ configured: false }` when
  * the deployment doesn't talk to sub2api, and `{ configured: true,
- * snapshot: null }` when the user exists in cumora but was never
+ * snapshot: null }` when the user exists in cgpool but was never
  * provisioned (or sub2api lost their subscription). Either case is fine
  * — the client shows an "unavailable" affordance rather than erroring. */
 api.get('/me/quota', safe(async (req, res) => {
@@ -989,9 +989,9 @@ api.post('/companies', async (req, res) => {
          ON CONFLICT (id, company_id) DO NOTHING`,
         [me, displayName, displayName.charAt(0).toUpperCase(), gravatarUrl, id],
       )
-      // Paid companies get a built-in managed "Cumora Cloud" computer their
+      // Paid companies get a built-in managed "全能个人企业云" computer their
       // starters run on. Free tier is BYOA-only: NO managed cloud computer
-      // (the UI shows a locked "Cumora Cloud (Pro)" upsell instead) and its
+      // (the UI shows a locked "全能个人企业云 (Pro)" upsell instead) and its
       // starters are deferred until the first computer is paired
       // (POST /api/computers/pair). Best-effort.
       try {
@@ -1019,9 +1019,9 @@ api.post('/companies', async (req, res) => {
   res.status(500).json({ error: 'failed to create company after retries' })
 })
 
-/* ============== Computers (agent hosts: Cumora Cloud + BYOA) ============== */
+/* ============== Computers (agent hosts: 全能个人企业云 + BYOA) ============== */
 
-// List computers visible in the active company (Cumora Cloud + paired ones).
+// List computers visible in the active company (全能个人企业云 + paired ones).
 api.get('/computers', safe(async (req, res) => {
   const { companyId } = await requireCompany(req)
   res.json(await listComputers(companyId))
@@ -1052,15 +1052,15 @@ api.delete('/computers/:id', safe(async (req, res) => {
   res.json({ ok: true })
 }))
 
-// Assign an agent to a computer (move between Cumora Cloud and a paired
+// Assign an agent to a computer (move between 全能个人企业云 and a paired
 // machine), choosing its engine (owner/admin).
 api.post('/agents/:id/computer', safe(async (req, res) => {
   const { companyId } = await requireCompanyRole(req)
   const computerId = String(req.body?.computerId ?? '').trim()
   if (!computerId) throw new HttpError(400, 'computerId required')
-  // Free tier is BYOA-only — it can't put agents on the managed Cumora Cloud.
+  // Free tier is BYOA-only — it can't put agents on the managed 全能个人企业云.
   if (computerId === cloudComputerId(companyId) && (await companyTier(companyId)) === 'free') {
-    throw new HttpError(403, 'Free tier agents run on your own computer. Upgrade to Pro to use Cumora Cloud.')
+    throw new HttpError(403, 'Free tier agents run on your own computer. Upgrade to Pro to use 全能个人企业云.')
   }
   const engine = typeof req.body?.engine === 'string' ? req.body.engine : undefined
   const out = await assignAgentToComputer({ agentId: String(req.params.id), companyId, computerId, engine })
@@ -1087,13 +1087,13 @@ api.post('/computers/pair', safe(async (req, res) => {
   const paired = await pairComputer({ code, hostName, engines, version, supervised, deferBroadcast: true })
   if (!paired) throw new HttpError(400, 'invalid pairing token')
   // Free-tier BYOA onboarding on pair. The daemon sends the engines list with
-  // the user's CHOSEN engine first (`cumora agent computer --pair … --engine X`),
+  // the user's CHOSEN engine first (`cgpool agent computer --pair … --engine X`),
   // so engines[0] is this computer's default engine — it's what the starter team
   // and any adopted agent are created with. Fall back to Claude if unreported.
   try {
     if ((await companyTier(paired.companyId)) === 'free') {
       const engine = (engines[0] === 'claude' || engines[0] === 'codex') ? engines[0] : 'claude'
-      // Adopt only agents that are stranded on the managed Cumora Cloud (or
+      // Adopt only agents that are stranded on the managed 全能个人企业云 (or
       // unassigned) onto the just-paired machine — earlier builds' boot backfill
       // wrongly seeded free starters on cloud, where free can't run them. Agents
       // already living on a real (non-cloud) computer are left ALONE: re-running
@@ -1261,11 +1261,11 @@ async function requireCompanyAdmin(req: Request & AuthedRequest, companyId: stri
 }
 
 /** Build the public-facing accept URL for an invite — always an https web
- *  origin (e.g. https://app.cumora.ai/invite/<token>). The web bundle hosted
- *  there has its API origin baked in at build time (VITE_CUMORA_API_BASE), so
+ *  origin (e.g. https://app.cgpool.ai/invite/<token>). The web bundle hosted
+ *  there has its API origin baked in at build time (VITE_CGPOOL_API_BASE), so
  *  the link is self-routing: any recipient who opens it lands on the right
  *  API automatically, even from Electron (the OS hands https URLs to the
- *  default browser). We deliberately do NOT mint cumora:// deep links — each
+ *  default browser). We deliberately do NOT mint cgpool:// deep links — each
  *  API server is tied to exactly one web origin, so an `?api=` query param
  *  would be redundant. */
 function buildInviteUrl(token: string): string {
@@ -1500,7 +1500,7 @@ api.get('/invitations/:token', safe(async (req, res) => {
 }))
 
 /** Accept an invitation. Auth required — the joiner must already have a
- *  Cumora account (sign in / sign up via OAuth first). Atomically:
+ *  Cgpool account (sign in / sign up via OAuth first). Atomically:
  *    1. Re-checks the invite state under FOR UPDATE so two simultaneous
  *       redemptions on a single-use invite can't both win.
  *    2. Inserts a company_members row (idempotent on conflict).
@@ -3339,7 +3339,7 @@ api.post('/conversations/:id/messages', async (req, res) => {
 
   // Email conversations: auto-promote a "chat-style" reply into a real
   // email reply. Without this, typing in the chat input of an email
-  // thread (or an agent calling `cumora reply` from its CLI) would just
+  // thread (or an agent calling `cgpool reply` from its CLI) would just
   // write a kind='text' row that the external recipient never sees.
   if (convo.kind === 'email') {
     if (!body) {
@@ -3487,7 +3487,7 @@ api.post('/conversations/:id/messages', async (req, res) => {
 /* ============== Polls ====================================================
  * A poll is a kind='poll' messages row with a structured payload + a
  * separate poll_votes table for tallies. Both humans (via this HTTP API)
- * and agents (via `cumora poll …` in agents/cli.ts) share the same core
+ * and agents (via `cgpool poll …` in agents/cli.ts) share the same core
  * in ../polls.ts so the WS broadcast + validation stay in lockstep. */
 
 function pollHttpError(res: Response, e: unknown): void {
@@ -3562,7 +3562,7 @@ api.post('/polls/:messageId/close', async (req, res) => {
 })
 
 /* ============== Email send / reply (human → external & in-tenant) ============
- * Mirror of the agent CLI's `cumora email send/reply` so a human in the
+ * Mirror of the agent CLI's `cgpool email send/reply` so a human in the
  * UI's compose drawer can write real email. The server-side flow is the
  * same shared pipeline (resolve recipient → mintMessageId → sendViaProvider
  * → persistEmailMessage) — the only difference is `authorId = caller user`
@@ -3618,9 +3618,9 @@ async function resolveHttpRecipient(raw: string, ctx: EmailRecipientResolveCtx):
   const direct = parseAddress(raw)
   if (direct) return direct
   // Treat raw as a participant id. Two delivery targets depending on kind:
-  //   - agent  → their cumora address (only place an agent exists)
+  //   - agent  → their cgpool address (only place an agent exists)
   //   - human  → their personal auth email (so the message lands in their
-  //              real inbox; they ALSO see it in cumora because they're
+  //              real inbox; they ALSO see it in cgpool because they're
   //              already a conversation member, so the SSE wake covers
   //              the in-app notification)
   const { rows: pa } = await pool.query<{ name: string; email: string | null; kind: string }>(
@@ -3679,7 +3679,7 @@ api.post('/email/send', async (req, res) => {
     }
 
     // Sender = the calling human as a participant of THIS company.
-    // We need a cumora-domain address (Resend won't accept From: yourgmail
+    // We need a cgpool-domain address (Resend won't accept From: yourgmail
     // because we don't own gmail.com). ensureParticipantAddress mints
     // <userId>.<slug>@<EMAIL_DOMAIN> if the column was still null.
     const sender = await ensureParticipantAddress(me, tenant)
@@ -3851,7 +3851,7 @@ api.post('/email/reply/:messageId', async (req, res) => {
       persistEmailMessage, mintMessageId, normalizeMessageId,
       ensureParticipantAddress, sanitizeSubject, splitReplyAddresses,
     } = await import('../email.js')
-    // Sender must use a cumora-domain From line (Resend won't accept
+    // Sender must use a cgpool-domain From line (Resend won't accept
     // user's gmail/outlook). Same scheme as agents.
     const sender = await ensureParticipantAddress(me, tenant)
     if (!sender) { res.status(400).json({ error: 'no email address available for your account in this workspace' }); return }
@@ -3863,7 +3863,7 @@ api.post('/email/reply/:messageId', async (req, res) => {
     const userAuthEmail = ue[0]?.email ?? null
 
     // Reply-all split: TO = original From, CC = original To+Cc minus self.
-    // Self is identified by EITHER the cumora address OR the auth email —
+    // Self is identified by EITHER the cgpool address OR the auth email —
     // the original may list me under either (or both, if I CC'd myself
     // externally).
     const selfAddrs = [sender.email.toLowerCase()]
@@ -4718,7 +4718,7 @@ api.get('/agents/autonomy', async (req, res) => {
 /* ============== Kanban boards ==============
  *
  * AI-native: every endpoint here is just as useful from the desktop
- * client as it is from an agent's `cumora board` / `cumora card` CLI
+ * client as it is from an agent's `cgpool board` / `cgpool card` CLI
  * subcommand. Auth + tenant scoping is the same shape as the rest of
  * this file — `requireCompany(req)` gates the caller into a single
  * workspace, and every row already carries `company_id` (boards) or is

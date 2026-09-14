@@ -98,7 +98,7 @@ func (s *ReactionStore) Toggle(ctx context.Context, companyID, userID, messageID
 			"type": "message.reactions", "conversationId": conversationID,
 			"companyId": companyID, "messageId": messageID, "reactions": agg,
 		})
-		_ = s.Redis.Publish(ctx, "cumora:reactions", string(payload))
+		_ = s.Redis.Publish(ctx, "cgpool:reactions", string(payload))
 	}
 	return agg, conversationID, nil
 }

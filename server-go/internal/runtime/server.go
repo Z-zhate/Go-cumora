@@ -322,7 +322,7 @@ type RedisOps interface {
 	Del(ctx context.Context, keys ...string) error
 }
 
-// CliRunner executes a cumora subcommand for the pinned agent (the
+// CliRunner executes a cgpool subcommand for the pinned agent (the
 // cloud-side action surface). Satisfied by the StoreAdapter.
 type CliRunner interface {
 	RunCli(ctx context.Context, agentID string, argv []string) (CliResult, error)

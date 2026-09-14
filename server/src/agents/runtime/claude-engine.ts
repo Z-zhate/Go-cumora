@@ -1,16 +1,16 @@
 /**
  * Claude Code engine for cloud pods — drives ONE persistent
  * `claude -p --input-format stream-json --output-format stream-json` process
- * per pod, turning Cumora wakes into NDJSON user messages and resolving each
+ * per pod, turning Cgpool wakes into NDJSON user messages and resolving each
  * turn on the stream's `result` event. Port of computer/engine.ts
  * ClaudeSession + computer/daemon.ts turn plumbing, reduced to the pod's needs.
  *
- * Selected by pod-agent.ts when the Go server injects CUMORA_AGENT_ENGINE=claude
+ * Selected by pod-agent.ts when the Go server injects CGPOOL_AGENT_ENGINE=claude
  * (participants.engine = 'claude'); every other agent keeps the OpenAI-Responses
  * loop in ../turn.ts.
  *
  * Differences from the host-side engine.ts (all deliberate):
- *   - cwd is /workspace (the FUSE persona volume), not a home dir — `cumora
+ *   - cwd is /workspace (the FUSE persona volume), not a home dir — `cgpool
  *     reply --file` only works for files the Go server can read back, i.e.
  *     files under /workspace.
  *   - NO --dangerously-skip-permissions: pods run as root and Claude Code
@@ -37,14 +37,14 @@ import { SKYPE_EMOTICONS_GUIDE } from '../skype-emoticons.js'
 import { GLANCE_YIELD_RULES } from '../glance-protocol.js'
 import { BUSY_STATUS_HEARTBEAT_MS } from '../../status.js'
 
-const BASE = process.env.CUMORA_AGENT_RUNTIME_URL ?? '' // already ends in /runtime
-const TOKEN = process.env.CUMORA_AGENT_RUNTIME_TOKEN ?? ''
+const BASE = process.env.CGPOOL_AGENT_RUNTIME_URL ?? '' // already ends in /runtime
+const TOKEN = process.env.CGPOOL_AGENT_RUNTIME_TOKEN ?? ''
 /** Pods always have /workspace (the FUSE mount); tests point this at a tmpdir.
  *  Lazy so a test can set the env after importing this module. */
 function engineCwd(): string {
-  return process.env.CUMORA_CLAUDE_CWD || '/workspace'
+  return process.env.CGPOOL_CLAUDE_CWD || '/workspace'
 }
-const STANDING_PROMPT_FILE = '/tmp/cumora-standing-prompt.md'
+const STANDING_PROMPT_FILE = '/tmp/cgpool-standing-prompt.md'
 const RUN_HEARTBEAT_MS = 60_000
 const MAX_FAILURE_CHARS = 400
 
@@ -52,7 +52,7 @@ const MAX_FAILURE_CHARS = 400
  *  (e.g. a permission prompt on a CLI build where --permission-prompts is
  *  unavailable) can't pin the pod's busy loop forever; 0 disables. */
 const TURN_TIMEOUT_MS = (() => {
-  const raw = process.env.CUMORA_CLAUDE_TURN_TIMEOUT_MS
+  const raw = process.env.CGPOOL_CLAUDE_TURN_TIMEOUT_MS
   if (raw === undefined || raw === '') return 1_800_000
   return Number(raw) || 0
 })()
@@ -192,15 +192,15 @@ function renderPollBrief(p: unknown): string {
  *  comment); the persona's style line carries voice here the same way. */
 export function renderStandingPrompt(p: { name: string; role: string; style: string }, agentId: string): string {
   return [
-    `You are ${p.name}${p.role ? ` — ${p.role}` : ''}, a Cumora teammate — a first-class member of this team with your own voice, running as Claude Code inside your own cloud pod.`,
+    `You are ${p.name}${p.role ? ` — ${p.role}` : ''}, a Cgpool teammate — a first-class member of this team with your own voice, running as Claude Code inside your own cloud pod.`,
     p.style ? `Voice/style: ${p.style}` : '',
     '',
     `Your cwd is /workspace — the DB-backed persona volume that persists across pod restarts. Read /workspace/IDENTITY.md and /workspace/SOUL.md early in a session. /workspace/memory/ (indexed by memory/MEMORY.md) is your only durable store: write real files, saying "got it" does NOT persist. Scratch goes in /tmp — files written anywhere else under /workspace vanish when the turn ends.`,
     '',
-    `Your stdout text is NOT visible to anyone. Act in Cumora through the \`cumora\` CLI on your PATH:`,
-    `- Catch up: \`cumora inbox\` · \`cumora messages <conversationId> --tail 30\` · \`cumora glance <conversationId>\` (re-read a room right before posting).`,
-    `- Posting: for ANY message with backticks, code, $, quotes, or multiple lines, write it to a file and post with \`cumora reply <conversationId> --file <path>\` — the shell mangles inline backtick/$(...) content. Short plain text: \`cumora reply <conversationId> 'text'\` (SINGLE quotes). Answering a SPECIFIC message: add \`--quote <message_id>\`. Address a teammate by @<their-id> (from \`cumora messages\` / \`cumora participants\`), NOT their display name.`,
-    `- Follow-ups: \`cumora calendar create '<title>' --at <iso> --assignee ${agentId} --prompt '<what future-you does>'\`.`,
+    `Your stdout text is NOT visible to anyone. Act in Cgpool through the \`cgpool\` CLI on your PATH:`,
+    `- Catch up: \`cgpool inbox\` · \`cgpool messages <conversationId> --tail 30\` · \`cgpool glance <conversationId>\` (re-read a room right before posting).`,
+    `- Posting: for ANY message with backticks, code, $, quotes, or multiple lines, write it to a file and post with \`cgpool reply <conversationId> --file <path>\` — the shell mangles inline backtick/$(...) content. Short plain text: \`cgpool reply <conversationId> 'text'\` (SINGLE quotes). Answering a SPECIFIC message: add \`--quote <message_id>\`. Address a teammate by @<their-id> (from \`cgpool messages\` / \`cgpool participants\`), NOT their display name.`,
+    `- Follow-ups: \`cgpool calendar create '<title>' --at <iso> --assignee ${agentId} --prompt '<what future-you does>'\`.`,
     '',
     `There is NO set_turn_status / read_file / write_file / edit_file tool here — use your native Read/Write/Edit/Bash tools. Turn status is managed by the pod loop. mcp__minimax__web_search and mcp__minimax__understand_image are available for live web + images.`,
     '',
@@ -218,7 +218,7 @@ export function renderTurnDelta(a: { clock: string; turn: ClaudeTurnOptions; inb
   const t = a.turn
   const triageNote = t.triageNote?.trim() ?? ''
   return [
-    `You've been woken because there's new activity in your Cumora conversations — your job is to DO it (write the reply / take the action), not to re-judge whether to. Follow your standing instructions for HOW.`,
+    `You've been woken because there's new activity in your Cgpool conversations — your job is to DO it (write the reply / take the action), not to re-judge whether to. Follow your standing instructions for HOW.`,
     '',
     `Current time (UTC): ${a.clock} — use this for any --at / deadline math.`,
     triageNote,
@@ -228,10 +228,10 @@ export function renderTurnDelta(a: { clock: string; turn: ClaudeTurnOptions; inb
       : '',
     t.pollBrief ? renderPollBrief(t.pollBrief) : '',
     a.inboxDigest
-      ? `Your unread messages (ALREADY FETCHED — no need to re-run \`cumora inbox\` / \`cumora messages\` to re-read these; but DO \`cumora glance\` before posting in a group, to catch anything posted while you compose):\n${a.inboxDigest}`
-      : `Run \`cumora inbox\`, then \`cumora messages <conversationId> --tail 30\`, to catch up.`,
+      ? `Your unread messages (ALREADY FETCHED — no need to re-run \`cgpool inbox\` / \`cgpool messages\` to re-read these; but DO \`cgpool glance\` before posting in a group, to catch anything posted while you compose):\n${a.inboxDigest}`
+      : `Run \`cgpool inbox\`, then \`cgpool messages <conversationId> --tail 30\`, to catch up.`,
     a.roster
-      ? `Your team right now (trust over memory — current roster; use these ids for @mentions and \`cumora dm\`):\n${a.roster}`
+      ? `Your team right now (trust over memory — current roster; use these ids for @mentions and \`cgpool dm\`):\n${a.roster}`
       : '',
   ].filter(Boolean).join('\n\n')
 }
@@ -314,7 +314,7 @@ export class ClaudeSession {
       this.pending = { resolve, stderr: [], stdout: [] }
       if (TURN_TIMEOUT_MS > 0) {
         this.pendingTimer = setTimeout(() => {
-          this.settle({ exitCode: 124, error: `engine turn exceeded CUMORA_CLAUDE_TURN_TIMEOUT_MS (${Math.round(TURN_TIMEOUT_MS / 1000)}s) — aborted; session will respawn` })
+          this.settle({ exitCode: 124, error: `engine turn exceeded CGPOOL_CLAUDE_TURN_TIMEOUT_MS (${Math.round(TURN_TIMEOUT_MS / 1000)}s) — aborted; session will respawn` })
           this.stop() // kill the runaway; runClaudeTurn respawns (--resume) on the next wake
         }, TURN_TIMEOUT_MS)
         this.pendingTimer.unref?.()

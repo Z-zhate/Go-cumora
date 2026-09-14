@@ -1,6 +1,6 @@
-# Deploy the marketing site (cumora.ai) to Cloudflare Pages.
+# Deploy the marketing site (cgpool.ai) to Cloudflare Pages.
 #
-# The Pages project `cumora` is NOT git-connected on Cloudflare's side —
+# The Pages project `cgpool` is NOT git-connected on Cloudflare's side —
 # we ship from CI so the deploy is reproducible and gated on `main`.
 # Requires two repo secrets:
 #   CLOUDFLARE_API_TOKEN     — Pages:Edit + Account:Read scope
@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 5
     environment:
       name: production
-      url: https://cumora.ai
+      url: https://cgpool.ai
     permissions:
       contents: read
       deployments: write
@@ -39,10 +39,10 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy website --project-name=cumora --branch=main --commit-hash=${{ github.sha }}
+          command: pages deploy website --project-name=cgpool --branch=main --commit-hash=${{ github.sha }}
 
       - name: Summary
         run: |
-          echo "### cumora.ai" >> $GITHUB_STEP_SUMMARY
+          echo "### cgpool.ai" >> $GITHUB_STEP_SUMMARY
           echo "- commit: \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- live: https://cumora.ai" >> $GITHUB_STEP_SUMMARY
+          echo "- live: https://cgpool.ai" >> $GITHUB_STEP_SUMMARY

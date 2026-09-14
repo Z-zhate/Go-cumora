@@ -72,7 +72,7 @@ type Scheduler struct {
 	Ready chan struct{}
 }
 
-const chMessageNew = "cumora:msg.new"
+const chMessageNew = "cgpool:msg.new"
 
 // Run blocks consuming CH_MESSAGE_NEW until ctx is cancelled.
 func (s *Scheduler) Run(ctx context.Context) error {
@@ -113,7 +113,7 @@ func (s *Scheduler) handleRaw(ctx context.Context, raw string) {
 	if ttl == 0 {
 		ttl = 60 * time.Second
 	}
-	if !s.Redis.Claim(ctx, "cumora:wake-claim:"+payload.Message.ID, ttl) {
+	if !s.Redis.Claim(ctx, "cgpool:wake-claim:"+payload.Message.ID, ttl) {
 		return // another replica owns this wake
 	}
 	go func() {
@@ -253,7 +253,7 @@ func shouldDeliverToMutedAgent(agentID, conversationKind, body string, quotedAut
 }
 
 // WakeBusSink is the production WakeSink: publishes each wake onto
-// cumora:wake:<agent> so the pod's SSE stream (attachWakeStream parity)
+// cgpool:wake:<agent> so the pod's SSE stream (attachWakeStream parity)
 // forwards it. When the agent holds a busy lease, the message body is
 // ALSO delivered as a steer event (scheduler.ts steering branch) — rate
 // limited per-agent, additive to the wake — plus a typing indicator on
@@ -297,7 +297,7 @@ func PublishWake(ctx context.Context, r *infra.Redis, agentID, kind string, payl
 	payload["id"] = fmt.Sprintf("w-%d", time.Now().UnixNano())
 	payload["at"] = time.Now().UnixMilli()
 	b, _ := json.Marshal(payload)
-	return r.Publish(ctx, "cumora:wake:"+agentID, string(b))
+	return r.Publish(ctx, "cgpool:wake:"+agentID, string(b))
 }
 
 func (w *WakeBusSink) consumeSteerToken(ctx context.Context, agentID string) bool {
@@ -305,7 +305,7 @@ func (w *WakeBusSink) consumeSteerToken(ctx context.Context, agentID string) boo
 	if limit <= 0 {
 		limit = 30
 	}
-	key := "cumora:steer-rate:" + agentID
+	key := "cgpool:steer-rate:" + agentID
 	now := time.Now()
 	window := now.Unix() / 60 // rolling 60s bucket key
 	bucket := fmt.Sprintf("%s:%d", key, window)
@@ -331,7 +331,7 @@ func (w *WakeBusSink) Wake(ctx context.Context, agentID, reason, convoID string,
 		payload["triageNote"] = triageNote
 	}
 	b, _ := json.Marshal(payload)
-	subs, err := w.Redis.PublishCount(ctx, "cumora:wake:"+agentID, string(b))
+	subs, err := w.Redis.PublishCount(ctx, "cgpool:wake:"+agentID, string(b))
 	if err != nil {
 		return err
 	}
@@ -358,7 +358,7 @@ func (w *WakeBusSink) Wake(ctx context.Context, agentID, reason, convoID string,
 			if err := w.Ensurer.EnsurePod(ctx, agentID, manifest); err != nil {
 				return err
 			}
-			if _, err := w.Redis.PublishCount(ctx, "cumora:wake:"+agentID, string(b)); err != nil {
+			if _, err := w.Redis.PublishCount(ctx, "cgpool:wake:"+agentID, string(b)); err != nil {
 				return err
 			}
 			// Synthetic wakes carry no inbox row — replay until the
@@ -397,7 +397,7 @@ func (w *WakeBusSink) replayRepliableWake(ctx context.Context, agentID string, p
 		if ctx.Err() != nil {
 			return
 		}
-		n, err := w.Redis.PublishCount(ctx, "cumora:wake:"+agentID, string(payload))
+		n, err := w.Redis.PublishCount(ctx, "cgpool:wake:"+agentID, string(payload))
 		if err == nil && n > 0 {
 			return
 		}
@@ -416,7 +416,7 @@ func steerCompany(steer *SteerWakePayload) string {
 }
 
 func (w *WakeBusSink) publishSteer(ctx context.Context, agentID, convoID string, steer *SteerWakePayload) error {
-	busy, _ := w.Redis.Get(ctx, "cumora:busy:"+agentID)
+	busy, _ := w.Redis.Get(ctx, "cgpool:busy:"+agentID)
 	if busy == "" {
 		return nil
 	}
@@ -429,12 +429,12 @@ func (w *WakeBusSink) publishSteer(ctx context.Context, agentID, convoID string,
 		"body": steer.Body, "authorName": steer.AuthorName, "companyId": steer.CompanyID,
 		"kind": "steer", "id": fmt.Sprintf("w-%d", time.Now().UnixNano()), "at": time.Now().UnixMilli(),
 	})
-	if err := w.Redis.Publish(ctx, "cumora:wake:"+agentID, string(b)); err != nil {
+	if err := w.Redis.Publish(ctx, "cgpool:wake:"+agentID, string(b)); err != nil {
 		return err
 	}
 	typing, _ := json.Marshal(map[string]any{
 		"type": "typing", "conversationId": convoID, "companyId": steer.CompanyID,
 		"agentId": agentID, "done": false, "ts": time.Now().UnixMilli(),
 	})
-	return w.Redis.Publish(ctx, "cumora:typing", string(typing))
+	return w.Redis.Publish(ctx, "cgpool:typing", string(typing))
 }

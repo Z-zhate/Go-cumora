@@ -1,6 +1,6 @@
-# Cumora server-go — Go 后端运行手册
+# Cgpool server-go — Go 后端运行手册
 
-Cumora 后端的 Go 迁移版（`dev_go` 分支）。与 Node 版（`server/`，同仓库）共享同一套 PostgreSQL schema 与 Redis 总线，可同库并行运行做影子验证。
+Cgpool 后端的 Go 迁移版（`dev_go` 分支）。与 Node 版（`server/`，同仓库）共享同一套 PostgreSQL schema 与 Redis 总线，可同库并行运行做影子验证。
 
 ---
 
@@ -9,22 +9,54 @@ Cumora 后端的 Go 迁移版（`dev_go` 分支）。与 Node 版（`server/`，
 | 依赖 | 版本 | 说明 |
 |---|---|---|
 | Go | ≥ 1.25.7 | 本机 `go1.25.0` 时所有 go 命令须加 `GOTOOLCHAIN=auto` 自动拉取工具链 |
-| PostgreSQL | 任意近期版本 | 默认指向 `192.168.10.241:5432/cumora_poc`（root/root） |
-| Redis | 6.x+ | 默认 `192.168.10.241:6379`，密码 `redis6379` |
+| PostgreSQL | 任意近期版本 | 默认读 `config.yaml`（`192.168.10.138:5432/cumora_poc`，root/root） |
+| Redis | 6.x+ | 默认读 `config.yaml`（`192.168.10.138:6379`，密码 `redis6379`） |
 
-> 零 schema 变更原则：Go 侧只读写 Node 版的 61 张表，不改 DDL。迁移由 goose 管理（见 §3）。
+> 零 schema 变更原则：Go 侧只读写 Node 版的 61 张表，不改 DDL。迁移由 goose 管理（见 §4）。
 
-## 2. 环境变量
+## 2. 配置文件
 
-全部可选——不设即用内置默认值（本地 PoC 拓扑）。生产部署按需覆盖：
+Postgres / Redis 连接优先从 `server-go/config.yaml` 读取（也可用 `-config` 或 `CONFIG_FILE` 指定路径）：
+
+```yaml
+listen: ":8787"
+postgres:
+  host: "192.168.10.138"
+  port: 5432
+  user: "root"
+  password: "root"
+  database: "cumora_poc"
+  sslmode: "disable"
+redis:
+  host: "192.168.10.138"
+  port: 6379
+  password: "redis6379"
+  db: 0
+```
+
+覆盖顺序：命令行 `-dsn`/`-redis`/`-addr` → 环境变量 → `config.yaml` → 代码内置默认值。
+
+也可以写完整 URL（设置了 `url` 就忽略 host/port 等字段）：
+
+```yaml
+postgres:
+  url: "postgres://root:root@192.168.10.138:5432/cumora_poc?sslmode=disable"
+redis:
+  url: "redis://:redis6379@192.168.10.138:6379/0"
+```
+
+## 3. 环境变量
+
+全部可选——不设即用配置文件 / 内置默认值。生产部署按需覆盖：
 
 ### 核心
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `MIGRATE_DATABASE_URL` | `postgres://root:root@192.168.10.241:5432/cumora_poc?sslmode=disable` | Postgres DSN |
-| `REDIS_URL` | `redis://:redis6379@192.168.10.241:6379/0` | Redis URL |
-| `ADDR` | `:8787` | 主服务监听地址 |
+| `CONFIG_FILE` | `config.yaml`（cwd / `server-go/`） | YAML 配置路径 |
+| `MIGRATE_DATABASE_URL` | 来自 `config.yaml` | Postgres DSN（覆盖配置文件） |
+| `REDIS_URL` | 来自 `config.yaml` | Redis URL（覆盖配置文件） |
+| `ADDR` | 来自 `config.yaml`（`:8787`） | 主服务监听地址 |
 | `RUNTIME_JWT_SECRET` | （空） | agent runtime JWT 签名密钥；BYOA/pod 模式必设 |
 
 ### OAuth（不配则 /auth/start 返回 503）
@@ -36,7 +68,7 @@ Cumora 后端的 Go 迁移版（`dev_go` 分支）。与 Node 版（`server/`，
 - `POST /auth/register` / `POST /auth/login`（用户名或邮箱）/ `POST /auth/request-reset` / `POST /auth/reset-password` / `POST /me/password`
 - 密码 bcrypt 存储（`bcrypt:` 前缀）；登录节流走 `auth_attempts`，审计走 `audit_events`
 - 重置邮件经 `EmailSender`（Resend；未配 key 时 mock，链接打服务日志）
-- `CUMORA_WEB_BASE_URL`：重置链接里的前端基址（默认 `http://localhost:5180`）
+- `CGPOOL_WEB_BASE_URL`：重置链接里的前端基址（默认 `http://localhost:5180`）
 - `ALLOWLISTED_ADMIN_EMAILS`：注册时自动授予 `users.is_admin` 的邮箱列表（管理台 `/admin`）
 
 ### 存储（R2 四件套齐 → presign 模式，否则本地磁盘）
@@ -51,12 +83,12 @@ Cumora 后端的 Go 迁移版（`dev_go` 分支）。与 Node 版（`server/`，
 | `IDLE_MIN_QUIET_MIN` | 25 | idle 心跳静默阈值（分钟） |
 | `ALLOWLISTED_ADMIN_EMAILS` | （空） | waitlist 开启时的管理员豁免名单（逗号分隔） |
 | `EMAIL_INBOUND_HMAC_SECRET` | （空） | 入站邮件 webhook HMAC 校验 |
-| `CUMORA_MODEL_PRICES_JSON` | （空） | LLM 单价覆盖（JSON） |
+| `CGPOOL_MODEL_PRICES_JSON` | （空） | LLM 单价覆盖（JSON） |
 | `METRICS_BEARER_TOKEN`* | （空） | /metrics 门禁 token |
 
-\* 见 §5 metrics 说明。
+\* 见 §6 metrics 说明。
 
-## 3. 数据库迁移
+## 4. 数据库迁移
 
 ```bash
 cd server-go
@@ -65,13 +97,15 @@ GOTOOLCHAIN=auto go run ./cmd/migrate -fresh     # 危险：先 drop 全部表�
 GOTOOLCHAIN=auto go run ./cmd/schemacheck        # 校验 61 表 / 174 索引齐全
 ```
 
-## 4. 启动服务
+## 5. 启动服务
 
-### 4.1 主服务（REST + WS + runtime + 全部后台 worker）
+### 5.1 主服务（REST + WS + runtime + 全部后台 worker）
 
 ```bash
 cd server-go
 GOTOOLCHAIN=auto go run ./cmd/server
+# 默认读 ./config.yaml；也可显式指定：
+# GOTOOLCHAIN=auto go run ./cmd/server -config /path/to/config.yaml
 # [boot] go server listening on :8787
 ```
 
@@ -92,7 +126,7 @@ GOTOOLCHAIN=auto go run ./cmd/server
 
 优雅退出：`SIGTERM` / `SIGINT`。
 
-### 4.2 文档协同 WS 服务（独立进程，Yjs CRDT）
+### 5.2 文档协同 WS 服务（独立进程，Yjs CRDT）
 
 ```bash
 GOTOOLCHAIN=auto go run ./cmd/documents        # :5183
@@ -100,7 +134,7 @@ GOTOOLCHAIN=auto go run ./cmd/documents        # :5183
 
 主服务的 `/ws` 已内置 doc.subscribe/update/awareness 合流；此独立进程用于文档专用端口部署形态。
 
-### 4.3 BYOA daemon（本机 sidecar，可选）
+### 5.3 BYOA daemon（本机 sidecar，可选）
 
 daemon 通过 SSE 订阅主服务 `/runtime/wake-stream`，收到 wake 后驱动本地 Claude/Codex 引擎执行 turn：
 
@@ -110,7 +144,7 @@ GOTOOLCHAIN=auto go test ./internal/computer -run TestBYOADaemonClosedLoop -v   
 
 生产启动入口（pair/run/service 安装）在 daemon.ts 对应的 CLI 形态中，当前以库形式（`internal/computer.NewBYOADaemon`）暴露，`cmd/server` 不含该角色。
 
-## 5. 验证
+## 6. 验证
 
 ```bash
 # 全量测试（真实 PG + Redis 集成测试）
@@ -129,30 +163,30 @@ curl -s "http://127.0.0.1:8787/metrics?token=<METRICS_BEARER_TOKEN>"
 
 已知抖动：`TestRESTP99BaselineSmoke` 走远程 PG，全量套件负载下偶发 p99 > 2s；单跑通常 1.2s 内通过。非代码回归。
 
-## 6. Agent CLI（cumora 命令）
+## 7. Agent CLI（cgpool 命令）
 
 Agent 通过 `/runtime/cli`（JWT 锁定身份）或本地 shim 调用同一命令面：
 
 ```
-cumora reply <convo_id> "<body>" [--quote <msg_id>] [--attach ...]
-cumora inbox | glance | ack --all
-cumora messages <convo_id> [--tail N] [--thread <root_id>] | thread <convo> <root>
-cumora conversations | groups | directs | members <id> | topic <id> | topic-set <id> "..."
-cumora rename <id> "..." | invite <id> <member> | kick <id> <member> | leave <id> | mute list | follow <id>
-cumora kanban ls|show|create|rename|columns|add-column|delete-column|delete|mentions
-cumora card ls|show|add|claim|unclaim|move|assign|rename|comment|delete-comment|delete
-cumora doc create|read|append|prepend|replace|image|image-delete|rename|delete|rm
-cumora memory list|note|pin|delete
-cumora email whoami|inbox|show|send|reply|contacts      cumora contacts [query]
-cumora calendar (list)                                   cumora poll create|vote|close|show
-cumora tasks list|add|done|drop                          cumora ship list|show
-cumora skills list                                       cumora workspace ls|cat|write|rm
-cumora participants | participants-status | whoami | climate | log note|list | tools-log
-cumora search <query> | convening <convo_id> | avatar show|set | pull-group ...
-cumora dm <partner> <opening> | react <message_id> <emoji> | poll create|vote|close
+cgpool reply <convo_id> "<body>" [--quote <msg_id>] [--attach ...]
+cgpool inbox | glance | ack --all
+cgpool messages <convo_id> [--tail N] [--thread <root_id>] | thread <convo> <root>
+cgpool conversations | groups | directs | members <id> | topic <id> | topic-set <id> "..."
+cgpool rename <id> "..." | invite <id> <member> | kick <id> <member> | leave <id> | mute list | follow <id>
+cgpool kanban ls|show|create|rename|columns|add-column|delete-column|delete|mentions
+cgpool card ls|show|add|claim|unclaim|move|assign|rename|comment|delete-comment|delete
+cgpool doc create|read|append|prepend|replace|image|image-delete|rename|delete|rm
+cgpool memory list|note|pin|delete
+cgpool email whoami|inbox|show|send|reply|contacts      cgpool contacts [query]
+cgpool calendar (list)                                   cgpool poll create|vote|close|show
+cgpool tasks list|add|done|drop                          cgpool ship list|show
+cgpool skills list                                       cgpool workspace ls|cat|write|rm
+cgpool participants | participants-status | whoami | climate | log note|list | tools-log
+cgpool search <query> | convening <convo_id> | avatar show|set | pull-group ...
+cgpool dm <partner> <opening> | react <message_id> <emoji> | poll create|vote|close
 ```
 
-## 7. 目录导览
+## 8. 目录导览
 
 ```
 server-go/
@@ -174,7 +208,7 @@ server-go/
 └── migrations/         # goose SQL（61 表）
 ```
 
-## 8. 与 Node 版的关系
+## 9. 与 Node 版的关系
 
 - **同库并行**：两边可同时连同一 PG/Redis 做灰度对照；schema 兼容由 `cmd/schemacheck` 保证。
 - **行为 parity**：详细对比结论见 `docs/GO_HANDOFF_FINAL.md` §8（六轮逐项对比 + 修复记录）。

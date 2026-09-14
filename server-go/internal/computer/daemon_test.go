@@ -128,7 +128,7 @@ func TestBYOADaemonClosedLoop(t *testing.T) {
 	// Publish a wake after the SSE attaches.
 	time.Sleep(500 * time.Millisecond)
 	payload := `{"kind":"wake","id":"w-1","reason":"message.new","conversationId":"` + convoID + `","at":123}`
-	_ = r.Publish(ctx, "cumora:wake:"+agentID, payload)
+	_ = r.Publish(ctx, "cgpool:wake:"+agentID, payload)
 
 	// Wait for the reply to land (daemon: wake → triage → claude → post).
 	deadline := time.Now().Add(15 * time.Second)
@@ -293,7 +293,7 @@ func TestBYOADaemonStateMachine(t *testing.T) {
 	}
 
 	// Fire a wake; the turn should run and succeed.
-	_ = r.Publish(ctx, "cumora:wake:"+agentID, `{"kind":"wake","reason":"message.new","conversationId":"`+convoID+`"}`)
+	_ = r.Publish(ctx, "cgpool:wake:"+agentID, `{"kind":"wake","reason":"message.new","conversationId":"`+convoID+`"}`)
 	deadline = time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		if _, fails, _ := daemon.Stats(); fails == 0 {

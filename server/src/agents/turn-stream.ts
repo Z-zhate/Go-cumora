@@ -153,7 +153,7 @@ export async function consumeResponseStream(
  *    the `completed` entry for the SAME call can arrive under different
  *    keys (added keyed by one id shape, completed by another). Without
  *    the merge the executor runs the call twice — observed in prod as
- *    duplicated `cumora reply` posts (empty quote-only bubbles) and
+ *    duplicated `cgpool reply` posts (empty quote-only bubbles) and
  *    doubled agent_events rows. `call_id` is the stable identity (it's
  *    what `function_call_output` matching uses), so same `call_id` under
  *    a different key is always the same call, never a new one.

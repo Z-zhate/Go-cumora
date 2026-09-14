@@ -1,4 +1,4 @@
-// cumora skills — per-agent skill files under agent_workspace
+// cgpool skills — per-agent skill files under agent_workspace
 // (cli.ts cmdSkills + skills.ts parity): list (frontmatter-parsed),
 // read (SKILL.md or bundled sub-file), create (validated name +
 // template scaffold).
@@ -117,14 +117,14 @@ func SkillList(ctx context.Context, s *Store, agentID string, asJSON bool) (stri
 		return string(out), nil
 	}
 	if len(skills) == 0 {
-		return "(no skills installed — use `cumora skills create <name> \"<description>\"` to scaffold one)", nil
+		return "(no skills installed — use `cgpool skills create <name> \"<description>\"` to scaffold one)", nil
 	}
 	var b strings.Builder
 	for i, sk := range skills {
 		if i > 0 {
 			b.WriteString("\n\n")
 		}
-		fmt.Fprintf(&b, "  %s\n    %s\n    → cumora skills read %s", sk.Name, sk.Description, sk.Name)
+		fmt.Fprintf(&b, "  %s\n    %s\n    → cgpool skills read %s", sk.Name, sk.Description, sk.Name)
 	}
 	return b.String(), nil
 }
@@ -162,7 +162,7 @@ func (s *Store) SkillCreate(ctx context.Context, agentID, companyID, name, descr
 		`SELECT path FROM agent_workspace WHERE agent_id = $1 AND path = $2 LIMIT 1`,
 		agentID, path).Scan(&existing)
 	if err == nil {
-		return "", fmt.Errorf("skill %q already exists — use `cumora workspace edit %s` to modify it, or `cumora skills delete %s` first", name, path, name)
+		return "", fmt.Errorf("skill %q already exists — use `cgpool workspace edit %s` to modify it, or `cgpool skills delete %s` first", name, path, name)
 	}
 	if err.Error() != "no rows in result set" {
 		return "", err
@@ -177,7 +177,7 @@ description: %s
 _Write the skill instructions here. Recommended sections: overview,
 step-by-step, examples, edge cases. Keep this file under ~500 lines —
 move long reference material into `+"`references/`"+` files and load them
-on demand via `+"`cumora skills read %s references/<file>`"+`._
+on demand via `+"`cgpool skills read %s references/<file>`"+`._
 `, name, description, name, name)
 	_, err = s.Pool.Exec(ctx, `
 		INSERT INTO agent_workspace (agent_id, path, body, company_id, updated_at)
@@ -310,7 +310,7 @@ func (s *Store) SkillInstall(ctx context.Context, agentID, idOrURL, hubURL strin
 	root := "skills/" + m.Name + "/SKILL.md"
 	var existing string
 	if err := s.Pool.QueryRow(ctx, `SELECT path FROM agent_workspace WHERE agent_id=$1 AND path=$2 LIMIT 1`, agentID, root).Scan(&existing); err == nil {
-		return "", 0, fmt.Errorf("skill %q already installed — `cumora skills delete %s` first if you want to reinstall", m.Name, m.Name)
+		return "", 0, fmt.Errorf("skill %q already installed — `cgpool skills delete %s` first if you want to reinstall", m.Name, m.Name)
 	}
 	company, err := s.AgentCompany(ctx, agentID)
 	if err != nil {

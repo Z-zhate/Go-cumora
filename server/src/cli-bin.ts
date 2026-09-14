@@ -1,7 +1,7 @@
 /**
- * Cumora CLI binary entry point.
+ * Cgpool CLI binary entry point.
  *
- * Invoked via the `cumora` shell command (see ./bin/cumora) or directly:
+ * Invoked via the `cgpool` shell command (see ./bin/cgpool) or directly:
  *   npx tsx server/src/cli-bin.ts <args...>
  */
 

@@ -41,8 +41,8 @@ export function AgentEditor({ agent, onClose }: Props) {
   const [repairCopied, setRepairCopied] = useState(false)
 
   // "Runs on" — which Computer hosts this agent. Cloud = managed engine.
-  // Free tier is BYOA-only: it has no real Cumora Cloud computer; we show a
-  // LOCKED "Cumora Cloud (Pro)" upsell instead and never default/select it.
+  // Free tier is BYOA-only: it has no real 全能个人企业云 computer; we show a
+  // LOCKED "全能个人企业云 (Pro)" upsell instead and never default/select it.
   const activeTier = useAuth((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.tier)
   const isFreeTier = activeTier === 'free'
   const computersById = useComputers((s) => s.byId)
@@ -50,7 +50,7 @@ export function AgentEditor({ agent, onClose }: Props) {
     .sort((a, b) => (a.kind === 'cloud' ? 0 : 1) - (b.kind === 'cloud' ? 0 : 1) || a.name.localeCompare(b.name))
   const cloud = computers.find((c) => c.kind === 'cloud')
   const firstByoa = computers.find((c) => c.kind !== 'cloud')
-  // Default for a NEW agent: paid → Cumora Cloud; free → first paired computer.
+  // Default for a NEW agent: paid → 全能个人企业云; free → first paired computer.
   const [computerId, setComputerId] = useState(agent?.computerId ?? (isFreeTier ? firstByoa?.id : cloud?.id) ?? '')
   const [engine, setEngine] = useState<EngineId>((agent?.engine as EngineId) ?? 'managed')
   const selectedComputer = computerId ? computersById[computerId] : undefined
@@ -58,7 +58,7 @@ export function AgentEditor({ agent, onClose }: Props) {
   const selectedComputerOffline = isByoa && selectedComputer.status !== 'online'
   const origin = getServerOrigin()
   const repairCommand = repairCode
-    ? `npx cumora@latest agent computer --pair ${repairCode}${origin ? ` --server ${origin}` : ''}`
+    ? `npx cgpool@latest agent computer --pair ${repairCode}${origin ? ` --server ${origin}` : ''}`
     : ''
 
   useEffect(() => { void useComputers.getState().refresh() }, [])
@@ -81,7 +81,7 @@ export function AgentEditor({ agent, onClose }: Props) {
     const t = window.setTimeout(() => setRepairCopied(false), 1600)
     return () => window.clearTimeout(t)
   }, [repairCopied])
-  // Default selection once the list loads (new agents): paid → Cumora Cloud,
+  // Default selection once the list loads (new agents): paid → 全能个人企业云,
   // free → the first paired computer (never cloud).
   useEffect(() => {
     if (computerId) return
@@ -279,7 +279,7 @@ export function AgentEditor({ agent, onClose }: Props) {
               value={computerId}
               onValueChange={changeComputer}
               options={[
-                // Free tier has no real Cumora Cloud computer — filter any out
+                // Free tier has no real 全能个人企业云 computer — filter any out
                 // (defensive) and append a locked Pro upsell entry instead.
                 // NOT on native: App Store Guideline 3.1.1 forbids referencing
                 // a paid tier that isn't purchasable in-app via IAP, so the

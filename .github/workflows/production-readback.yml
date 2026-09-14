@@ -23,7 +23,7 @@ jobs:
           node-version: '24'
       - name: Run authenticated readback
         env:
-          CUMORA_SMOKE_TOKEN: ${{ secrets.CUMORA_SMOKE_TOKEN }}
-          CUMORA_SMOKE_COMPANY_ID: ${{ secrets.CUMORA_SMOKE_COMPANY_ID }}
-          CUMORA_SMOKE_BASE: https://api.cumora.ai
+          CGPOOL_SMOKE_TOKEN: ${{ secrets.CGPOOL_SMOKE_TOKEN }}
+          CGPOOL_SMOKE_COMPANY_ID: ${{ secrets.CGPOOL_SMOKE_COMPANY_ID }}
+          CGPOOL_SMOKE_BASE: https://api.cgpool.ai
         run: node scripts/release-smoke.mjs

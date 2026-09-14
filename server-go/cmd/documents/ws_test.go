@@ -25,7 +25,7 @@ func testServer(t *testing.T) (*httptest.Server, func()) {
 		dsn = os.Getenv("DATABASE_URL")
 	}
 	if dsn == "" {
-		dsn = "postgres://postgres:postgres@localhost:5432/cumora?sslmode=disable"
+		dsn = "postgres://postgres:postgres@localhost:5432/cgpool?sslmode=disable"
 	}
 	if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
 		t.Fatalf("refusing non-postgres URL shape: %q", dsn)

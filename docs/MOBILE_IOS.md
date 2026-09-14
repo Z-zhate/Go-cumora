@@ -1,7 +1,7 @@
-# Cumora Mobile — iOS build & App Store submission
+# Cgpool Mobile — iOS build & App Store submission
 
 This document walks the end-to-end flow for building, testing and
-submitting the Cumora iOS app via Capacitor. It assumes a clean macOS
+submitting the Cgpool iOS app via Capacitor. It assumes a clean macOS
 machine with Xcode 15+ and Ruby/CocoaPods installed.
 
 ## Architecture summary
@@ -15,7 +15,7 @@ machine with Xcode 15+ and Ruby/CocoaPods installed.
   `capacitor.config.ts`. Plugins wired through `src/lib/native.ts`:
   status bar, splash screen, keyboard, app (back button), haptics.
 - **Backend**: same API as the desktop app — the committed
-  `.env.production` sets `VITE_CUMORA_API_BASE=https://api.cumora.ai`,
+  `.env.production` sets `VITE_CGPOOL_API_BASE=https://api.cgpool.ai`,
   so the bundled WKWebView talks to prod. Point it at your own
   deployment when self-hosting.
 
@@ -47,13 +47,13 @@ npm run mobile:ios:run
 ```
 
 To run against a remote dev API, temporarily uncomment a `server.url`
-in capacitor.config.ts (don't commit) or set `cumora.serverUrl` via
+in capacitor.config.ts (don't commit) or set `cgpool.serverUrl` via
 localStorage in the in-WebView devtools.
 
 ## Release build for App Store / TestFlight
 
 1. **Check the production API endpoint** — the committed
-   `.env.production` must point `VITE_CUMORA_API_BASE` at the API this
+   `.env.production` must point `VITE_CGPOOL_API_BASE` at the API this
    build should talk to.
 
 2. **Bump the version.** `Info.plist` reads `$(MARKETING_VERSION)` /
@@ -99,13 +99,13 @@ defaults are too minimal for App Review):
 
 ```xml
 <key>NSCameraUsageDescription</key>
-<string>Cumora uses the camera to share photos in conversations.</string>
+<string>Cgpool uses the camera to share photos in conversations.</string>
 <key>NSPhotoLibraryUsageDescription</key>
-<string>Cumora needs access to your photo library to attach images to messages.</string>
+<string>Cgpool needs access to your photo library to attach images to messages.</string>
 <key>NSMicrophoneUsageDescription</key>
-<string>Cumora can record short voice notes for your conversations.</string>
+<string>Cgpool can record short voice notes for your conversations.</string>
 <key>NSUserTrackingUsageDescription</key>
-<string>Cumora does not track you across other apps and websites.</string>
+<string>Cgpool does not track you across other apps and websites.</string>
 <key>ITSAppUsesNonExemptEncryption</key>
 <false/>
 ```
@@ -130,7 +130,7 @@ App Store Connect.
 
 ## Privacy — App Privacy questionnaire
 
-Cumora collects the following per-user data (be explicit when answering
+Cgpool collects the following per-user data (be explicit when answering
 the questionnaire):
 
 | Category              | Items                  | Linked to user | Tracking | Reason             |

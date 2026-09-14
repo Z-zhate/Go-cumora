@@ -1,7 +1,7 @@
 // Package runtime's client side: the AgentRuntimeClient surface the
 // agent loop talks to. Mirrors server/src/agents/runtime/client.ts —
 // shape-for-shape parity so the same Go agent loop can run in-process
-// (against the same DB / Redis) or over HTTP (against the cumora-server
+// (against the same DB / Redis) or over HTTP (against the cgpool-server
 // `/runtime/*` endpoints, JWT-pinned).
 package runtime
 

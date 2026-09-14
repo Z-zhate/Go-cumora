@@ -1,4 +1,4 @@
-// cumora calendar — events (cli.ts cmdCalendar parity): list
+// cgpool calendar — events (cli.ts cmdCalendar parity): list
 // (tenant + visibility scope) and create (validation, the same two-layer
 // anti-duplicate shape as doc create: tenant claim + 15-minute same-
 // title gate, private rows exempt).
@@ -162,7 +162,7 @@ func CalendarCreate(ctx context.Context, s *Store, r RedisAccess, me, companyID 
 		"type": "calendar.changed", "kind": "event.created",
 		"companyId": companyID, "eventId": id, "actorId": me,
 	})
-	_ = r.Publish(ctx, "cumora:calendar.events", string(payload))
+	_ = r.Publish(ctx, "cgpool:calendar.events", string(payload))
 	return id, nil
 }
 

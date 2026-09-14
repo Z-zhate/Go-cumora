@@ -1,5 +1,5 @@
 // Busy heartbeat (turn.ts parity): while an agent is mid-turn it holds
-// a cumora:busy:<agent> lease (TTL 5s, renewed every 2s). The scheduler
+// a cgpool:busy:<agent> lease (TTL 5s, renewed every 2s). The scheduler
 // reads it to route a new message either as a fresh wake (idle agent)
 // or a steer injection (busy agent). A hard crash auto-clears via TTL;
 // turn end clears it explicitly so the gap between turn-end and lease
@@ -21,7 +21,7 @@ const (
 )
 
 func busyKey(agentID string) string {
-	return "cumora:busy:" + agentID
+	return "cgpool:busy:" + agentID
 }
 
 // RecordBusyHeartbeat writes/renews the busy lease (SET EX ttl).

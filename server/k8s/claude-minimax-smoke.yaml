@@ -7,7 +7,7 @@ kind: Pod
 metadata:
   name: claude-minimax-smoke
   labels:
-    app: cumora-claude-smoke
+    app: cgpool-claude-smoke
 spec:
   restartPolicy: Never
   containers:

@@ -19,7 +19,7 @@ type CompletionVerification struct {
 }
 
 // VerifierInstructions is the fixed verifier prompt (turn.ts).
-const VerifierInstructions = `You are Cumora's turn-completion verifier. Decide whether agent completion may safely end this turn.
+const VerifierInstructions = `You are Cgpool's turn-completion verifier. Decide whether agent completion may safely end this turn.
 
 Use semantic judgment, not keyword rules. Read the actual conversation and the actual side effects. A reaction can be a valid lightweight response only when the human did not ask for a deliverable, answer, artifact, image, file, external action, or status report that remains missing. If the human asked for work and the side effects only acknowledge it, completion is false.
 

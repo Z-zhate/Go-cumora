@@ -1,4 +1,4 @@
-// cumora CLI — unified command dispatch (cli.ts cmd* parity, minimal
+// cgpool CLI — unified command dispatch (cli.ts cmd* parity, minimal
 // cloud-side surface). Every subcommand renders the same text/exit-code
 // contract the Node CLI produces so the agent prompt behavior is
 // identical. The full 6000-line cli.ts surface is a documented P0 gap;
@@ -83,7 +83,7 @@ func cliGenericClaim(args []string, mode string) CliResult {
 		return CliResult{Text: fmt.Sprintf("usage: %s \"<what you're claiming>\" [--in <conversation_id>]", mode), ExitCode: 1}
 	}
 	if mode == "unclaim" {
-		return CliResult{Text: "ok — nothing to release. Cumora no longer uses generic claims; just post, the server settles races.", ExitCode: 0, Ok: true}
+		return CliResult{Text: "ok — nothing to release. Cgpool no longer uses generic claims; just post, the server settles races.", ExitCode: 0, Ok: true}
 	}
 	return CliResult{Text: "Claiming a turn / game slot / activity is not a thing anymore. Do NOT reserve a position and wait for it.", ExitCode: 1}
 }
@@ -93,7 +93,7 @@ func cliGenericClaim(args []string, mode string) CliResult {
 // agent sees.
 func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) {
 	if len(argv) == 0 {
-		return CliResult{Text: "usage: cumora <command> [args]", ExitCode: 1}, nil
+		return CliResult{Text: "usage: cgpool <command> [args]", ExitCode: 1}, nil
 	}
 	cmd := argv[0]
 	args := argv[1:]
@@ -385,14 +385,14 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		// in the Go tier it maps to the same workspace surface.
 		return cliWorkspace(ctx, env, args)
 	default:
-		log("unknown cumora subcommand %q", cmd)
-		return CliResult{Text: fmt.Sprintf("unknown subcommand: %s\nrun \"cumora help\" for usage", cmd), ExitCode: 1}, nil
+		log("unknown cgpool subcommand %q", cmd)
+		return CliResult{Text: fmt.Sprintf("unknown subcommand: %s\nrun \"cgpool help\" for usage", cmd), ExitCode: 1}, nil
 	}
-	return CliResult{Text: fmt.Sprintf("unknown subcommand: %s\nrun \"cumora help\" for usage", cmd), ExitCode: 1}, nil
+	return CliResult{Text: fmt.Sprintf("unknown subcommand: %s\nrun \"cgpool help\" for usage", cmd), ExitCode: 1}, nil
 }
 
 func cliHelp() CliResult {
-	return CliResult{Text: "cumora — introspect the whole app + manage your private workspace, memory, tasks, log\n\ncommands: whoami participants conversations groups directs members messages thread convening search tools-log participants-status memory climate log workspace ws tasks calendar inbox glance ack mute follow ship reply leave kick invite topic topic-set rename avatar skills email poll contacts claim unclaim kanban card doc react dm pull-group palette image", ExitCode: 0, Ok: true}
+	return CliResult{Text: "cgpool — introspect the whole app + manage your private workspace, memory, tasks, log\n\ncommands: whoami participants conversations groups directs members messages thread convening search tools-log participants-status memory climate log workspace ws tasks calendar inbox glance ack mute follow ship reply leave kick invite topic topic-set rename avatar skills email poll contacts claim unclaim kanban card doc react dm pull-group palette image", ExitCode: 0, Ok: true}
 }
 func cliSkills(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	op := first(args)
@@ -431,7 +431,7 @@ func cliSkills(ctx context.Context, env *CliEnv, args []string) (CliResult, erro
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
-		text := fmt.Sprintf("created skill %q at %s\n\nflesh it out: cumora workspace edit %s \"<old>\" \"<new>\"\nadd scripts:  cumora workspace write skills/%s/scripts/<file>.py \"<body>\"\nread it back: cumora skills read %s", name, path, path, name, name)
+		text := fmt.Sprintf("created skill %q at %s\n\nflesh it out: cgpool workspace edit %s \"<old>\" \"<new>\"\nadd scripts:  cgpool workspace write skills/%s/scripts/<file>.py \"<body>\"\nread it back: cgpool skills read %s", name, path, path, name, name)
 		return cliWithSideEffect(CliResult{Text: text, ExitCode: 0, Ok: true}, "skill.created", "skills create", map[string]any{"agentId": env.AgentID, "skillName": name, "path": path}), nil
 	case "delete":
 		name := second(args)
@@ -470,7 +470,7 @@ func cliSkills(ctx context.Context, env *CliEnv, args []string) (CliResult, erro
 			if tag == "" {
 				tag = h.Name
 			}
-			lines = append(lines, fmt.Sprintf("  %s%s\n    %s\n    → cumora skills install %s", h.Name, func() string {
+			lines = append(lines, fmt.Sprintf("  %s%s\n    %s\n    → cgpool skills install %s", h.Name, func() string {
 				if meta == "" {
 					return ""
 				}
@@ -487,7 +487,7 @@ func cliSkills(ctx context.Context, env *CliEnv, args []string) (CliResult, erro
 		if err != nil {
 			return CliResult{Text: "skills install failed: " + err.Error(), ExitCode: 1}, nil
 		}
-		text := fmt.Sprintf("installed skill %q (%d files)\nread it with: cumora skills read %s", name, count, name)
+		text := fmt.Sprintf("installed skill %q (%d files)\nread it with: cgpool skills read %s", name, count, name)
 		return cliWithSideEffect(CliResult{Text: text, ExitCode: 0, Ok: true}, "skill.installed", "skills install", map[string]any{"agentId": env.AgentID, "skillName": name, "fileCount": count, "source": id}), nil
 	default:
 		return CliResult{Text: "usage: skills list|read|create|search|install|delete", ExitCode: 1}, nil
@@ -903,7 +903,7 @@ func readDocText(ctx context.Context, env *CliEnv, docID string) (title, body st
 	return title, body, nil
 }
 
-// publishDocChanged fires the cumora:docs event so live WS clients refresh.
+// publishDocChanged fires the cgpool:docs event so live WS clients refresh.
 func publishDocChanged(ctx context.Context, r RedisAccess, companyID, docID, kind string) {
 	if r == nil {
 		return
@@ -911,7 +911,7 @@ func publishDocChanged(ctx context.Context, r RedisAccess, companyID, docID, kin
 	payload, _ := json.Marshal(map[string]any{
 		"type": kind, "companyId": companyID, "documentId": docID,
 	})
-	_ = r.Publish(ctx, "cumora:docs", string(payload))
+	_ = r.Publish(ctx, "cgpool:docs", string(payload))
 }
 
 func cliDM(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
@@ -1452,7 +1452,7 @@ func cliKanbanEditColumn(ctx context.Context, env *CliEnv, args []string) (CliRe
 		"type": "board.cli", "kind": "column.updated",
 		"companyId": env.CompanyID, "boardId": boardID, "columnId": columnID, "actorId": env.AgentID,
 	})
-	_ = env.Redis.Publish(ctx, "cumora:boards", string(payload))
+	_ = env.Redis.Publish(ctx, "cgpool:boards", string(payload))
 	return CliResult{Text: fmt.Sprintf("updated column %s: %s (pos=%d)", columnID, res.Title, res.Position), ExitCode: 0, Ok: true}, nil
 }
 

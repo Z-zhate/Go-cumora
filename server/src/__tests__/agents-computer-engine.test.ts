@@ -18,7 +18,7 @@ afterEach(async () => {
 })
 
 test('local engine failure returns stderr tail for observability', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cumora-engine-'))
+  const root = await mkdtemp(join(tmpdir(), 'cgpool-engine-'))
   tempDirs.push(root)
   const binDir = join(root, 'bin')
   const home = join(root, 'home')
@@ -51,7 +51,7 @@ test('local engine failure returns stderr tail for observability', async () => {
 })
 
 test('persistent Claude startup failure keeps stderr for first send', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cumora-engine-session-'))
+  const root = await mkdtemp(join(tmpdir(), 'cgpool-engine-session-'))
   tempDirs.push(root)
   const binDir = join(root, 'bin')
   const home = join(root, 'home')

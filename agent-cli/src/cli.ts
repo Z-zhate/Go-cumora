@@ -1,9 +1,9 @@
 /**
- * `cumora` — the published, standalone BYOA agent-daemon CLI.
+ * `cgpool` — the published, standalone BYOA agent-daemon CLI.
  *
- * This is the entry point for the public npm package (`npx cumora …`). It is
+ * This is the entry point for the public npm package (`npx cgpool …`). It is
  * intentionally tiny: it only knows how to run the BYOA "agent computer"
- * daemon, which talks to a Cumora server purely over HTTP (no DB/Redis, no
+ * daemon, which talks to a Cgpool server purely over HTTP (no DB/Redis, no
  * repo). The daemon source lives in the main repo
  * (server/src/agents/computer/) and is bundled in by agent-cli/build.mjs, so
  * there's a single source of truth.
@@ -17,18 +17,18 @@ async function main(): Promise<void> {
     return
   }
   process.stderr.write(
-    'cumora — run your Cumora agents on this machine (BYOA)\n\n' +
+    'cgpool — run your Cgpool agents on this machine (BYOA)\n\n' +
     'Usage:\n' +
-    '  npx cumora@latest agent computer --pair <code> [--server <url>]   pair this machine\n' +
-    '  npx cumora@latest agent computer [--server <url>]                 start the daemon\n\n' +
+    '  npx cgpool@latest agent computer --pair <code> [--server <url>]   pair this machine\n' +
+    '  npx cgpool@latest agent computer [--server <url>]                 start the daemon\n\n' +
     'Needs `claude` (Claude Code) or `codex` on PATH. Get a pairing code from\n' +
-    'Cumora → You → Computers → Add a computer.\n',
+    'Cgpool → You → Computers → Add a computer.\n',
   )
   process.exit(argv.length ? 1 : 0)
 }
 
 void main().catch((err) => {
   const message = err instanceof Error ? err.message : String(err)
-  process.stderr.write(`cumora: ${message}\n`)
+  process.stderr.write(`cgpool: ${message}\n`)
   process.exit(70)
 })

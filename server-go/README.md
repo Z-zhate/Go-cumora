@@ -9,8 +9,8 @@ Cgpool 后端的 Go 迁移版（`dev_go` 分支）。与 Node 版（`server/`，
 | 依赖 | 版本 | 说明 |
 |---|---|---|
 | Go | ≥ 1.25.7 | 本机 `go1.25.0` 时所有 go 命令须加 `GOTOOLCHAIN=auto` 自动拉取工具链 |
-| PostgreSQL | 任意近期版本 | 默认读 `config.yaml`（`192.168.10.138:5432/cumora_poc`，root/root） |
-| Redis | 6.x+ | 默认读 `config.yaml`（`192.168.10.138:6379`，密码 `redis6379`） |
+| PostgreSQL | 任意近期版本 | 默认读 `config.yaml`（`localhost:5432/cgpool`，postgres/postgres） |
+| Redis | 6.x+ | 默认读 `config.yaml`（`localhost:6380`，无密码） |
 
 > 零 schema 变更原则：Go 侧只读写 Node 版的 61 张表，不改 DDL。迁移由 goose 管理（见 §4）。
 
@@ -21,16 +21,16 @@ Postgres / Redis 连接优先从 `server-go/config.yaml` 读取（也可用 `-co
 ```yaml
 listen: ":8787"
 postgres:
-  host: "192.168.10.138"
+  host: "localhost"
   port: 5432
-  user: "root"
-  password: "root"
-  database: "cumora_poc"
+  user: "postgres"
+  password: "postgres"
+  database: "cgpool"
   sslmode: "disable"
 redis:
-  host: "192.168.10.138"
-  port: 6379
-  password: "redis6379"
+  host: "localhost"
+  port: 6380
+  password: ""
   db: 0
 ```
 
@@ -40,9 +40,9 @@ redis:
 
 ```yaml
 postgres:
-  url: "postgres://root:root@192.168.10.138:5432/cumora_poc?sslmode=disable"
+  url: "postgres://postgres:postgres@localhost:5432/cgpool?sslmode=disable"
 redis:
-  url: "redis://:redis6379@192.168.10.138:6379/0"
+  url: "redis://localhost:6380/0"
 ```
 
 ## 3. 环境变量

@@ -4,7 +4,7 @@
 //  1. CLI flags (-dsn / -redis)
 //  2. Environment (MIGRATE_DATABASE_URL / REDIS_URL)
 //  3. config.yaml fields
-//  4. Built-in defaults (192.168.10.138 lab topology)
+//  4. Built-in defaults (local docker: PG localhost:5432/cgpool, Redis localhost:6380)
 package config
 
 import (
@@ -21,15 +21,15 @@ import (
 
 const (
 	DefaultListen         = ":8787"
-	DefaultPostgresHost   = "192.168.10.138"
+	DefaultPostgresHost   = "localhost"
 	DefaultPostgresPort   = 5432
-	DefaultPostgresUser   = "root"
-	DefaultPostgresPass   = "root"
-	DefaultPostgresDB     = "cumora_poc"
+	DefaultPostgresUser   = "postgres"
+	DefaultPostgresPass   = "postgres"
+	DefaultPostgresDB     = "cgpool"
 	DefaultPostgresSSL    = "disable"
-	DefaultRedisHost      = "192.168.10.138"
-	DefaultRedisPort      = 6379
-	DefaultRedisPassword  = "redis6379"
+	DefaultRedisHost      = "localhost"
+	DefaultRedisPort      = 6380
+	DefaultRedisPassword  = ""
 	DefaultRedisDB        = 0
 	DefaultConfigFileName = "config.yaml"
 )
@@ -59,7 +59,7 @@ type RedisConfig struct {
 	DB       int    `yaml:"db"`
 }
 
-// Default returns the lab topology (192.168.10.138).
+// Default returns the local-docker topology (localhost PG :5432/cgpool, Redis :6380).
 func Default() *File {
 	return &File{
 		Listen: DefaultListen,

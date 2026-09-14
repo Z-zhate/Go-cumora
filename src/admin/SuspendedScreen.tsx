@@ -38,21 +38,21 @@ export function SuspendedScreen({ email, reason }: { email: string | null; reaso
     return null
   }
   return (
-    <div className="cumora-waitlist-screen">
-      <div className="cumora-waitlist-card">
-        <div className="cumora-waitlist-emoji" aria-hidden>🔒</div>
-        <div className="cumora-waitlist-title">你的账号已被暂停</div>
-        <div className="cumora-waitlist-sub" style={{ marginBottom: reason ? 16 : 24 }}>
-          <span className="cumora-waitlist-email">{email ?? '你的账号'}</span> 已被管理员暂时
+    <div className="cgpool-waitlist-screen">
+      <div className="cgpool-waitlist-card">
+        <div className="cgpool-waitlist-emoji" aria-hidden>🔒</div>
+        <div className="cgpool-waitlist-title">你的账号已被暂停</div>
+        <div className="cgpool-waitlist-sub" style={{ marginBottom: reason ? 16 : 24 }}>
+          <span className="cgpool-waitlist-email">{email ?? '你的账号'}</span> 已被管理员暂时
           停用。
         </div>
         {reason ? (
-          <div className="cumora-suspended-reason" role="note">
-            <div className="cumora-suspended-reason-label">管理员给出的原因</div>
-            <div className="cumora-suspended-reason-body">{reason}</div>
+          <div className="cgpool-suspended-reason" role="note">
+            <div className="cgpool-suspended-reason-label">管理员给出的原因</div>
+            <div className="cgpool-suspended-reason-body">{reason}</div>
           </div>
         ) : null}
-        <div className="cumora-waitlist-sub" style={{ marginTop: 16, marginBottom: 24 }}>
+        <div className="cgpool-waitlist-sub" style={{ marginTop: 16, marginBottom: 24 }}>
           如果你认为这是误判，请回复我们最近发给你的消息，或联系你的工作区所有者。
         </div>
         <button className="btn-ghost" onClick={() => setDismissed(true)}>

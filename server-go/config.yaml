@@ -4,26 +4,26 @@
 #   1. 命令行 -dsn / -redis / -addr
 #   2. 环境变量 MIGRATE_DATABASE_URL / REDIS_URL / ADDR
 #   3. 本文件
-#   4. 代码内置默认值（与下面相同）
+#   4. 代码内置默认值（本地 docker，与下面相同）
 #
 # 也可以直接写完整 URL，写了 url 就忽略下面的 host/port 等字段：
 #   postgres:
-#     url: "postgres://root:root@192.168.10.138:5432/cumora_poc?sslmode=disable"
+#     url: "postgres://postgres:postgres@localhost:5432/cgpool?sslmode=disable"
 #   redis:
-#     url: "redis://:redis6379@192.168.10.138:6379/0"
+#     url: "redis://localhost:6380/0"
 
 listen: ":8787"
 
 postgres:
-  host: "192.168.10.138"
+  host: "localhost"
   port: 5432
-  user: "root"
-  password: "root"
-  database: "cumora_poc"
+  user: "postgres"
+  password: "postgres"
+  database: "cgpool"
   sslmode: "disable"
 
 redis:
-  host: "192.168.10.138"
-  port: 6379
-  password: "redis6379"
+  host: "localhost"
+  port: 6380
+  password: ""
   db: 0

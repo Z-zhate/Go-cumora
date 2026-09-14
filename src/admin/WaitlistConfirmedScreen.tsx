@@ -40,12 +40,12 @@ export function WaitlistConfirmedScreen({ email }: { email: string | null }) {
     return null
   }
   return (
-    <div className="cumora-waitlist-screen">
-      <div className="cumora-waitlist-card">
-        <div className="cumora-waitlist-emoji">⏳</div>
-        <div className="cumora-waitlist-title">你已进入候补名单</div>
-        <div className="cumora-waitlist-sub" style={{ marginBottom: 18 }}>
-          已保存 <span className="cumora-waitlist-email">{email ?? '你的邮箱'}</span>，账号就绪后会第一时间通知你。无需其他操作。
+    <div className="cgpool-waitlist-screen">
+      <div className="cgpool-waitlist-card">
+        <div className="cgpool-waitlist-emoji">⏳</div>
+        <div className="cgpool-waitlist-title">你已进入候补名单</div>
+        <div className="cgpool-waitlist-sub" style={{ marginBottom: 18 }}>
+          已保存 <span className="cgpool-waitlist-email">{email ?? '你的邮箱'}</span>，账号就绪后会第一时间通知你。无需其他操作。
         </div>
         <div style={{ marginBottom: 24, fontSize: 12.5, color: 'var(--ink-400)', fontStyle: 'italic' }}>
           想抢先一步？ <GetDesktopAppLink variant="text" /> ——审批一通过，一键即可进入你的工作区。

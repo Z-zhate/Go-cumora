@@ -228,7 +228,7 @@ export function CodeBlock({ lang, code }: { lang: string; code: string }) {
         </button>
       </div>
       <pre
-        className="cumora-code overflow-x-auto py-2.5 px-3.5 text-[12.5px] leading-[1.6]"
+        className="cgpool-code overflow-x-auto py-2.5 px-3.5 text-[12.5px] leading-[1.6]"
         style={{ color: 'var(--ink-700)', margin: 0, whiteSpace: 'pre' }}
       >
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: `html` is

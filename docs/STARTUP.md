@@ -94,7 +94,7 @@ kubectl --context orbstack get pods -A    # 仅 kube-system 3 Pod 为干净
 
 | 镜像 | 用途 | 构建 |
 |---|---|---|
-| `quay.io/yetoneful/cgpool-agent-computer:dev` | 1Agent1Pod 全功能（FUSE / Chromium/Xvfb/OpenCLI / workspace） `server/docker/agent-computer.Dockerfile` | `docker build -f server/docker/agent-computer.Dockerfile -t quay.io/yetoneful/cgpool-agent-computer:dev .` OrbStack 自动同步到 k3s |
+| `quay.io/yetoneful/cgpool-agent-computer:dev` | 1Agent1Pod 全功能（FUSE / Chromium/Xvfb/OpenCLI / workspace） `server/docker/agent-computer.Dockerfile` | `bash server/docker/build-agent-image.sh`（必经此脚本：先重打 `dist/agent` 包再 `docker build`，直接 `docker build` 会装入过期包） OrbStack 自动同步到 k3s |
 | `node:22-bookworm-slim + claude-code` | 烟测轻量，仅对话 `server/k8s/claude-minimax-smoke.yaml` | 无需构建，`kubectl apply` 时拉取 |
 
 选型：每用户 AI 对话用轻量；需 Kanban/日历/浏览器/记忆协作用重镜像。当前默认重镜像（`cmd/server/main.go:177 CGPOOL_AGENT_COMPUTER_IMAGE`）。

@@ -584,7 +584,7 @@ function FileViewer({ path, body }: { path: string; body: string }) {
   if (!body) return <div className="text-[13px] italic text-ink-400">(空文件)</div>
   if (ext === 'md' || ext === 'markdown') {
     return (
-      <div className="cumora-prose font-display text-[14px] leading-[1.7] text-ink-900">
+      <div className="cgpool-prose font-display text-[14px] leading-[1.7] text-ink-900">
         <RichBody body={body} />
       </div>
     )

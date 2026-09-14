@@ -363,7 +363,7 @@ function ToastCard({ toast, onClick, onDismiss }: { toast: Toast; onClick: () =>
           height: 2,
           background: 'linear-gradient(90deg, var(--skype), var(--sky-glow))',
           transformOrigin: 'left center',
-          animation: hovered ? 'none' : `cumora-toast-drain ${AUTO_DISMISS_MS}ms linear forwards`,
+          animation: hovered ? 'none' : `cgpool-toast-drain ${AUTO_DISMISS_MS}ms linear forwards`,
         }}
       />
     </div>

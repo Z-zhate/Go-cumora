@@ -310,7 +310,7 @@ body {
 /* Toast auto-dismiss progress bar — drains right-to-left over the toast's
  * lifetime. Used by NotificationToasts; the toast pauses the animation on
  * hover so the user gets time to read longer messages. */
-@keyframes cumora-toast-drain {
+@keyframes cgpool-toast-drain {
   from { transform: scaleX(1); }
   to   { transform: scaleX(0); }
 }
@@ -318,21 +318,21 @@ body {
 /* ChatPane empty-state loader — three breathing dots that lift and fade
  * in sequence. The stagger lives in inline animation-delay so each dot
  * shares the same keyframes but offsets its phase. */
-@keyframes cumora-pulse-dot {
+@keyframes cgpool-pulse-dot {
   0%, 80%, 100% { transform: translateY(0) scale(0.85); opacity: 0.35; }
   40%           { transform: translateY(-6px) scale(1); opacity: 1; }
 }
 
 /* Soft halo around the loader — slow, ambient pulse so the empty state
  * doesn't feel inert while the dots animate above it. */
-@keyframes cumora-halo {
+@keyframes cgpool-halo {
   0%, 100% { transform: scale(0.9); opacity: 0.35; }
   50%      { transform: scale(1.05); opacity: 0.7; }
 }
 
 /* Empty-state container — gentle fade + lift on mount so loading/error
  * panels don't pop in jarringly when a conversation is first opened. */
-@keyframes cumora-empty-in {
+@keyframes cgpool-empty-in {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
 }
@@ -342,7 +342,7 @@ body {
  * animation-delay so the cluster reads as a "drifting cloud" rather than
  * a synchronized pulse. Translation is small (4-5px) on purpose — at
  * larger amplitudes it starts feeling like a loader. */
-@keyframes cumora-float {
+@keyframes cgpool-float {
   0%, 100% { transform: translateY(0); }
   50%      { transform: translateY(-5px); }
 }
@@ -352,14 +352,14 @@ body {
  * WEIGHTLESS (lazily floating in a breeze), not as a metronome. The
  * rotation is tiny on purpose — anything past ~1.5° starts looking like
  * a logo animation. */
-@keyframes cumora-cloud-bob {
+@keyframes cgpool-cloud-bob {
   0%, 100% { transform: translate(0, 0)     rotate(0deg); }
   25%      { transform: translate(2px, -4px) rotate(0.6deg); }
   50%      { transform: translate(0, -6px)   rotate(0deg); }
   75%      { transform: translate(-2px, -3px) rotate(-0.6deg); }
 }
-.cumora-cloud-float {
-  animation: cumora-cloud-bob 9.5s ease-in-out infinite;
+.cgpool-cloud-float {
+  animation: cgpool-cloud-bob 9.5s ease-in-out infinite;
   transform-origin: center 68%;
   will-change: transform;
 }
@@ -371,8 +371,8 @@ body {
  * uniform scale is the cleaner / more elegant signal. Amplitude kept
  * tiny (1.03 ≈ +7px at 240 px wide) so the motion is FELT but never
  * looks like a big jump. */
-.cumora-cloud-poke:hover  { transform: scale(1.03); }
-.cumora-cloud-poke:active { transform: scale(0.985); }
+.cgpool-cloud-poke:hover  { transform: scale(1.03); }
+.cgpool-cloud-poke:active { transform: scale(0.985); }
 
 /* Eye-blink keyframe — asymmetric timing modeled on real eyelid
  * biology: fast snap shut, brief hold closed, slower open. A symmetric
@@ -381,7 +381,7 @@ body {
  * Real blinks have the eyelid accelerating shut and decelerating open,
  * with the closed phase being the briefest part. 220 ms total = 62 ms
  * close, 53 ms held closed, 105 ms open. */
-@keyframes cumora-eye-blink {
+@keyframes cgpool-eye-blink {
   0%   { opacity: 0; }     /* eyes open (rest) */
   28%  { opacity: 1; }     /* fully closed (fast snap shut) */
   52%  { opacity: 1; }     /* briefly held closed */
@@ -399,7 +399,7 @@ body {
  *       jelly-wobble that reads as "Q 弹". `both` fill-mode in the
  *       inline animation prop holds the final state through the React
  *       state-clear window so it doesn't snap mid-frame. */
-@keyframes cumora-cloud-pop {
+@keyframes cgpool-cloud-pop {
   0%   { transform: translateY(0)     scale(1)     rotate(0deg); }
   18%  { transform: translateY(-7px)  scale(1.04)  rotate(-2deg); }   /* apex */
   40%  { transform: translateY(-2px)  scale(1.02)  rotate(1deg); }
@@ -411,7 +411,7 @@ body {
 /* Sparkle twinkle for the gold ★ accents on the empty-state hero —
  * shrinks + dims at the trough so the stars feel like they're "breathing"
  * rather than flashing. Paired with a soft text-shadow on the element. */
-@keyframes cumora-twinkle {
+@keyframes cgpool-twinkle {
   0%, 100% { transform: scale(1);   opacity: 0.95; }
   50%      { transform: scale(1.25); opacity: 0.45; }
 }
@@ -419,13 +419,13 @@ body {
 /* Click-on-quote → scroll + brief flash on the jumped-to bubble. The
  * MessageRow wrapper carries `id="m-<id>"`; QuoteCard adds this class for
  * ~1.4s after a jump so the user can spot which message was quoted. */
-@keyframes cumora-quote-flash {
+@keyframes cgpool-quote-flash {
   0%   { background-color: transparent; }
   20%  { background-color: rgba(96, 165, 250, 0.18); }
   100% { background-color: transparent; }
 }
 .quote-jump-flash {
-  animation: cumora-quote-flash 1.4s ease-out;
+  animation: cgpool-quote-flash 1.4s ease-out;
   border-radius: 12px;
 }
 
@@ -435,44 +435,44 @@ body {
  * Used by `<CodeBlock>` in Message.tsx. Designed for a light paper-toned
  * panel; if we ever ship a dark variant we'll need a separate selector.
  */
-.cumora-code, .cumora-code code { color: var(--ink-700); }
-.cumora-code .hljs-keyword,
-.cumora-code .hljs-built_in,
-.cumora-code .hljs-literal,
-.cumora-code .hljs-selector-tag,
-.cumora-code .hljs-tag,
-.cumora-code .hljs-name { color: var(--skype-deep); font-weight: 600; }
-.cumora-code .hljs-string,
-.cumora-code .hljs-regexp,
-.cumora-code .hljs-symbol,
-.cumora-code .hljs-template-tag,
-.cumora-code .hljs-template-variable { color: var(--coral-deep); }
-.cumora-code .hljs-number,
-.cumora-code .hljs-attr,
-.cumora-code .hljs-attribute { color: var(--gold-deep); }
-.cumora-code .hljs-title,
-.cumora-code .hljs-title.class_,
-.cumora-code .hljs-title.function_,
-.cumora-code .hljs-class .hljs-title,
-.cumora-code .hljs-function .hljs-title,
-.cumora-code .hljs-type,
-.cumora-code .hljs-section { color: var(--whisper-deep); font-weight: 600; }
-.cumora-code .hljs-comment,
-.cumora-code .hljs-quote { color: var(--ink-300); font-style: italic; }
-.cumora-code .hljs-meta,
-.cumora-code .hljs-meta .hljs-keyword,
-.cumora-code .hljs-doctag { color: var(--ink-500); }
-.cumora-code .hljs-variable,
-.cumora-code .hljs-property,
-.cumora-code .hljs-params { color: var(--ink-700); }
-.cumora-code .hljs-operator,
-.cumora-code .hljs-punctuation { color: var(--ink-500); }
-.cumora-code .hljs-bullet,
-.cumora-code .hljs-link { color: var(--skype-deep); }
-.cumora-code .hljs-emphasis { font-style: italic; }
-.cumora-code .hljs-strong { font-weight: 700; }
-.cumora-code .hljs-addition { background: rgba(110, 197, 106, 0.12); color: #8FE08A; }
-.cumora-code .hljs-deletion { background: rgba(255, 122, 107, 0.12); color: var(--coral-deep); }
+.cgpool-code, .cgpool-code code { color: var(--ink-700); }
+.cgpool-code .hljs-keyword,
+.cgpool-code .hljs-built_in,
+.cgpool-code .hljs-literal,
+.cgpool-code .hljs-selector-tag,
+.cgpool-code .hljs-tag,
+.cgpool-code .hljs-name { color: var(--skype-deep); font-weight: 600; }
+.cgpool-code .hljs-string,
+.cgpool-code .hljs-regexp,
+.cgpool-code .hljs-symbol,
+.cgpool-code .hljs-template-tag,
+.cgpool-code .hljs-template-variable { color: var(--coral-deep); }
+.cgpool-code .hljs-number,
+.cgpool-code .hljs-attr,
+.cgpool-code .hljs-attribute { color: var(--gold-deep); }
+.cgpool-code .hljs-title,
+.cgpool-code .hljs-title.class_,
+.cgpool-code .hljs-title.function_,
+.cgpool-code .hljs-class .hljs-title,
+.cgpool-code .hljs-function .hljs-title,
+.cgpool-code .hljs-type,
+.cgpool-code .hljs-section { color: var(--whisper-deep); font-weight: 600; }
+.cgpool-code .hljs-comment,
+.cgpool-code .hljs-quote { color: var(--ink-300); font-style: italic; }
+.cgpool-code .hljs-meta,
+.cgpool-code .hljs-meta .hljs-keyword,
+.cgpool-code .hljs-doctag { color: var(--ink-500); }
+.cgpool-code .hljs-variable,
+.cgpool-code .hljs-property,
+.cgpool-code .hljs-params { color: var(--ink-700); }
+.cgpool-code .hljs-operator,
+.cgpool-code .hljs-punctuation { color: var(--ink-500); }
+.cgpool-code .hljs-bullet,
+.cgpool-code .hljs-link { color: var(--skype-deep); }
+.cgpool-code .hljs-emphasis { font-style: italic; }
+.cgpool-code .hljs-strong { font-weight: 700; }
+.cgpool-code .hljs-addition { background: rgba(110, 197, 106, 0.12); color: #8FE08A; }
+.cgpool-code .hljs-deletion { background: rgba(255, 122, 107, 0.12); color: var(--coral-deep); }
 
 /* Scrollbars */
 *::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -708,19 +708,19 @@ input:focus, textarea:focus, button:focus { outline: none; }
   transform: translateY(0) scale(0.94);
 }
 .reaction-pill {
-  animation: cumora-reaction-pill-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cgpool-reaction-pill-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .reaction-pill[data-mine="true"] {
   box-shadow: 0 7px 18px -14px rgba(0, 120, 200, 0.55);
 }
 .reaction-pill[data-mine="true"] .reaction-emoji {
-  animation: cumora-reaction-emoji-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cgpool-reaction-emoji-pop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .reaction-count {
   display: inline-block;
   min-width: 0.65em;
   text-align: left;
-  animation: cumora-reaction-count-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cgpool-reaction-count-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .reaction-quick-tray {
   transform: translateY(2px) scale(0.98);
@@ -756,7 +756,7 @@ input:focus, textarea:focus, button:focus { outline: none; }
   inset: 10px;
   border-radius: 999px;
   border: 1px solid rgba(244, 183, 64, 0.55);
-  animation: cumora-reaction-ring 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cgpool-reaction-ring 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .reaction-burst span {
   position: absolute;
@@ -768,41 +768,41 @@ input:focus, textarea:focus, button:focus { outline: none; }
   opacity: 0;
   background: var(--gold);
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
-  animation: cumora-reaction-spark 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cgpool-reaction-spark 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .reaction-burst span:nth-child(1) { --spark-x: -14px; --spark-y: -10px; background: var(--gold); }
 .reaction-burst span:nth-child(2) { --spark-x:  13px; --spark-y: -11px; background: var(--coral); animation-delay: 22ms; }
 .reaction-burst span:nth-child(3) { --spark-x: -10px; --spark-y:  13px; background: var(--sky-glow); animation-delay: 38ms; }
 .reaction-burst span:nth-child(4) { --spark-x:  12px; --spark-y:  10px; background: var(--whisper); animation-delay: 54ms; }
 
-@keyframes cumora-reaction-pill-in {
+@keyframes cgpool-reaction-pill-in {
   from { opacity: 0; transform: translateY(4px) scale(0.86); }
   62%  { opacity: 1; transform: translateY(-1px) scale(1.045); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
-@keyframes cumora-reaction-emoji-pop {
+@keyframes cgpool-reaction-emoji-pop {
   from { transform: rotate(-7deg) scale(0.72); filter: saturate(0.9); }
   65%  { transform: rotate(4deg) scale(1.12); filter: saturate(1.08); }
   to   { transform: rotate(0deg) scale(1); filter: saturate(1); }
 }
-@keyframes cumora-reaction-count-in {
+@keyframes cgpool-reaction-count-in {
   from { opacity: 0; transform: translateY(3px) scale(0.9); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
-@keyframes cumora-reaction-ring {
+@keyframes cgpool-reaction-ring {
   from { opacity: 0.6; transform: scale(0.55); }
   to   { opacity: 0; transform: scale(1.8); }
 }
-@keyframes cumora-reaction-spark {
+@keyframes cgpool-reaction-spark {
   0%   { opacity: 0; transform: translate(0, 0) scale(0.35); }
   20%  { opacity: 1; }
   100% { opacity: 0; transform: translate(var(--spark-x), var(--spark-y)) scale(0.85); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cumora-cloud-float,
-  .cumora-cloud-poke,
-  .cumora-cloud-poke img {
+  .cgpool-cloud-float,
+  .cgpool-cloud-poke,
+  .cgpool-cloud-poke img {
     animation: none !important;
     transition: none !important;
     transform: none !important;

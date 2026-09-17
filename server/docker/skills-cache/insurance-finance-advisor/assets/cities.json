@@ -1,0 +1,73 @@
+{
+  "_meta": {
+    "说明": "社保/公积金为省市级统筹，数值逐年调整。仅收录经官方文件核实的城市；未收录城市脚本走保守默认值并标注待核对。",
+    "数据截止": "2026-09",
+    "字段说明": {
+      "year": "该参数对应的执行年度",
+      "effective_from": "生效起始月份",
+      "base_min / base_max": "社保缴费基数下限/上限（元/月）",
+      "rates": "费率，_u 为单位，_p 为个人；小数形式",
+      "large_medical_monthly": "大额医疗救助个人月缴额（元），无则填 0",
+      "hf": "住房公积金：缴存基数上下限、默认比例、可选区间",
+      "rent_tier": "个税住房租金扣除档位（元/月），直辖市/省会/计划单列市=1500，户籍人口>100万=1100，其余=800",
+      "source": "官方来源",
+      "verified": "是否经官方文件核实"
+    }
+  },
+
+  "天津": {
+    "year": "2026",
+    "effective_from": "2026-09",
+    "base_min": 5180,
+    "base_max": 25902,
+    "rates": {
+      "pension_u": 0.16,
+      "pension_p": 0.08,
+      "medical_u": 0.105,
+      "medical_p": 0.02,
+      "unemployment_u": 0.005,
+      "unemployment_p": 0.005,
+      "injury_u": 0.002
+    },
+    "large_medical_monthly": 22,
+    "hf": {
+      "base_min": 2320,
+      "base_max": 27861,
+      "rate_default": 0.12,
+      "rate_range": [0.05, 0.12],
+      "year": "2025"
+    },
+    "rent_tier": 1500,
+    "source": "天津市人社局/医保局/税务局《关于公布2025年度全市职工平均工资及2026年度工资福利待遇标准等有关问题的通知》；天津市住房公积金管理中心2025年缴存额调整通知",
+    "verified": true,
+    "notes": "社保基数2026-09-01起执行；公积金为2025年度标准(2025-07-01至2026-06-30)，需核对2026年度新文件。工伤保险按行业0.2%-1.9%浮动，此处取最低档0.2%。"
+  },
+
+  "_默认模板": {
+    "_comment": "复制此模板补充新城市。未收录城市脚本自动使用的保守默认值：养老个人8%、医疗个人2%、失业个人0.5%、公积金5%。",
+    "year": "",
+    "effective_from": "",
+    "base_min": 0,
+    "base_max": 0,
+    "rates": {
+      "pension_u": 0.16,
+      "pension_p": 0.08,
+      "medical_u": 0.095,
+      "medical_p": 0.02,
+      "unemployment_u": 0.005,
+      "unemployment_p": 0.005,
+      "injury_u": 0.004
+    },
+    "large_medical_monthly": 0,
+    "hf": {
+      "base_min": 0,
+      "base_max": 0,
+      "rate_default": 0.05,
+      "rate_range": [0.05, 0.12],
+      "year": ""
+    },
+    "rent_tier": 1500,
+    "source": "",
+    "verified": false
+  }
+}

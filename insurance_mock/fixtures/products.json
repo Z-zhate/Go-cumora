@@ -1,0 +1,2605 @@
+{
+  "_meta": {
+    "声明": "模拟数据，非真实产品，不构成投保建议。所有产品/发行方均为「示例-」打标的虚构条目。",
+    "定价": "保险年保费 = base_rate_per_k[age_band] × 保额/1000 × insurer_factor（平安1.0/太保1.1/泰康0.95/友邦1.2）；百万医疗按 annual_fee_by_age 固定年费；增额终身寿/年金按 guaranteed_rate 复利测算。",
+    "计数": "保险35（重疾8/百万医疗8/定期寿险6/增额终身寿5/年金5/意外3）+ 金融15（银行理财5/公募基金5/存款3/国债2）",
+    "字段补充": "underwriting_rules=类别级通用核保演示口径（match→conclusion，技能必须引用不得臆造）；recommends_for.gap_type=产品主填缺口类型（ci/medical/life/accident/savings-*）；suitable_goals=金融产品适配目标类型（education/retirement/housing/medical/legacy）"
+  },
+  "products": [
+    {
+      "id": "P-CI-001",
+      "name": "示例平安安心保重大疾病保险",
+      "insurer": "示例-平安人寿",
+      "category": "重疾",
+      "tags": [
+        "重疾",
+        "轻中症赔付",
+        "终身"
+      ],
+      "description": "保110种重疾+40种轻中症，确诊即付，终身保障。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 180,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 20,
+      "base_rate_per_k": {
+        "0-17": 2.0,
+        "18-30": 3.5,
+        "31-40": 5.5,
+        "41-50": 9.0,
+        "51-60": 15.0
+      },
+      "exclusions": [
+        "投保前已患既往症",
+        "等待期内确诊的疾病",
+        "吸毒酗酒等违法行为",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-CI-001-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-CI-001-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-CI-001-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "15万-60万",
+        "family_stage": "家庭形成期/成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外/加费",
+          "note": "TI-RADS 3 级及以下通常除外或加费承保，需智能核保预审"
+        },
+        {
+          "match": "乳腺结节",
+          "conclusion": "除外/加费",
+          "note": "BI-RADS 3 级及以下通常除外承保"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "加费/延期",
+          "note": "2 级及以上或伴靶器官损害通常延期"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投/加费",
+          "note": "轻度且肝功能正常通常可投，中重度复议"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "ci"
+      }
+    },
+    {
+      "id": "P-CI-002",
+      "name": "示例太保金诺优享重大疾病保险",
+      "insurer": "示例-太保人寿",
+      "category": "重疾",
+      "tags": [
+        "重疾",
+        "多次赔付",
+        "分组"
+      ],
+      "description": "重疾分5组最多赔3次，含恶性肿瘤二次赔。",
+      "min_age": 30,
+      "max_age": 55,
+      "waiting_period_days": 180,
+      "health_notice": true,
+      "coverage_period": "至70岁",
+      "payment_years": 20,
+      "base_rate_per_k": {
+        "0-17": 2.0,
+        "18-30": 3.5,
+        "31-40": 5.5,
+        "41-50": 9.0,
+        "51-60": 15.0
+      },
+      "exclusions": [
+        "投保前已患既往症",
+        "等待期内确诊的疾病",
+        "吸毒酗酒等违法行为",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-CI-002-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-CI-002-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-CI-002-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外/加费",
+          "note": "TI-RADS 3 级及以下通常除外或加费承保，需智能核保预审"
+        },
+        {
+          "match": "乳腺结节",
+          "conclusion": "除外/加费",
+          "note": "BI-RADS 3 级及以下通常除外承保"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "加费/延期",
+          "note": "2 级及以上或伴靶器官损害通常延期"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投/加费",
+          "note": "轻度且肝功能正常通常可投，中重度复议"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "ci"
+      }
+    },
+    {
+      "id": "P-CI-003",
+      "name": "示例泰康乐安心终身重疾险",
+      "insurer": "示例-泰康人寿",
+      "category": "重疾",
+      "tags": [
+        "重疾",
+        "终身",
+        "轻症豁免"
+      ],
+      "description": "重疾终身保障，轻症确诊豁免后续保费。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 180,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 20,
+      "base_rate_per_k": {
+        "0-17": 2.0,
+        "18-30": 3.5,
+        "31-40": 5.5,
+        "41-50": 9.0,
+        "51-60": 15.0
+      },
+      "exclusions": [
+        "投保前已患既往症",
+        "等待期内确诊的疾病",
+        "吸毒酗酒等违法行为",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-CI-003-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-CI-003-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-CI-003-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外/加费",
+          "note": "TI-RADS 3 级及以下通常除外或加费承保，需智能核保预审"
+        },
+        {
+          "match": "乳腺结节",
+          "conclusion": "除外/加费",
+          "note": "BI-RADS 3 级及以下通常除外承保"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "加费/延期",
+          "note": "2 级及以上或伴靶器官损害通常延期"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投/加费",
+          "note": "轻度且肝功能正常通常可投，中重度复议"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "ci"
+      }
+    },
+    {
+      "id": "P-CI-004",
+      "name": "示例友邦全佑倍呵护重疾险",
+      "insurer": "示例-友邦人寿",
+      "category": "重疾",
+      "tags": [
+        "重疾",
+        "少儿高发",
+        "终身"
+      ],
+      "description": "覆盖少儿高发重疾额外赔付，终身多次给付。",
+      "min_age": 0,
+      "max_age": 55,
+      "waiting_period_days": 180,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 20,
+      "base_rate_per_k": {
+        "0-17": 2.0,
+        "18-30": 3.5,
+        "31-40": 5.5,
+        "41-50": 9.0,
+        "51-60": 15.0
+      },
+      "exclusions": [
+        "投保前已患既往症",
+        "等待期内确诊的疾病",
+        "吸毒酗酒等违法行为",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-CI-004-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-CI-004-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-CI-004-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "20万-80万",
+        "family_stage": "育儿期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外/加费",
+          "note": "TI-RADS 3 级及以下通常除外或加费承保，需智能核保预审"
+        },
+        {
+          "match": "乳腺结节",
+          "conclusion": "除外/加费",
+          "note": "BI-RADS 3 级及以下通常除外承保"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "加费/延期",
+          "note": "2 级及以上或伴靶器官损害通常延期"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投/加费",
+          "note": "轻度且肝功能正常通常可投，中重度复议"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "ci"
+      }
+    },
+    {
+      "id": "P-CI-005",
+      "name": "示例平安少儿重疾守护险",
+      "insurer": "示例-平安人寿",
+      "category": "重疾",
+      "tags": [
+        "重疾",
+        "少儿",
+        "定期"
+      ],
+      "description": "0-17岁少儿专属，30种少儿特疾翻倍赔付。",
+      "min_age": 0,
+      "max_age": 17,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保30年",
+      "payment_years": 20,
+      "base_rate_per_k": {
+        "0-17": 2.0,
+        "18-30": 3.5,
+        "31-40": 5.5,
+        "41-50": 9.0,
+        "51-60": 15.0
+      },
+      "exclusions": [
+        "投保前已患既往症",
+        "等待期内确诊的疾病",
+        "吸毒酗酒等违法行为",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-CI-005-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-CI-005-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-CI-005-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "5万-50万",
+        "family_stage": "育儿期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外/加费",
+          "note": "TI-RADS 3 级及以下通常除外或加费承保，需智能核保预审"
+        },
+        {
+          "match": "乳腺结节",
+          "conclusion": "除外/加费",
+          "note": "BI-RADS 3 级及以下通常除外承保"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "加费/延期",
+          "note": "2 级及以上或伴靶器官损害通常延期"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投/加费",
+          "note": "轻度且肝功能正常通常可投，中重度复议"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "ci"
+      }
+    },
+    {
+      "id": "P-CI-006",
+      "name": "示例太保少儿成长重疾险",
+      "insurer": "示例-太保人寿",
+      "category": "重疾",
+      "tags": [
+        "重疾",
+        "少儿",
+        "白血病"
+      ],
+      "description": "含白血病等少儿特疾额外给付，期满可续保成人款。",
+      "min_age": 0,
+      "max_age": 17,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保至25岁",
+      "payment_years": 20,
+      "base_rate_per_k": {
+        "0-17": 2.0,
+        "18-30": 3.5,
+        "31-40": 5.5,
+        "41-50": 9.0,
+        "51-60": 15.0
+      },
+      "exclusions": [
+        "投保前已患既往症",
+        "等待期内确诊的疾病",
+        "吸毒酗酒等违法行为",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-CI-006-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-CI-006-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-CI-006-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "5万-50万",
+        "family_stage": "育儿期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外/加费",
+          "note": "TI-RADS 3 级及以下通常除外或加费承保，需智能核保预审"
+        },
+        {
+          "match": "乳腺结节",
+          "conclusion": "除外/加费",
+          "note": "BI-RADS 3 级及以下通常除外承保"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "加费/延期",
+          "note": "2 级及以上或伴靶器官损害通常延期"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投/加费",
+          "note": "轻度且肝功能正常通常可投，中重度复议"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "ci"
+      }
+    },
+    {
+      "id": "P-CI-007",
+      "name": "示例泰康定期消费型重疾险",
+      "insurer": "示例-泰康人寿",
+      "category": "重疾",
+      "tags": [
+        "重疾",
+        "消费型",
+        "高杠杆"
+      ],
+      "description": "纯保障消费型重疾，杠杆高，保30年。",
+      "min_age": 18,
+      "max_age": 50,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保30年",
+      "payment_years": 30,
+      "base_rate_per_k": {
+        "0-17": 2.0,
+        "18-30": 3.5,
+        "31-40": 5.5,
+        "41-50": 9.0,
+        "51-60": 15.0
+      },
+      "exclusions": [
+        "投保前已患既往症",
+        "等待期内确诊的疾病",
+        "吸毒酗酒等违法行为",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-CI-007-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-CI-007-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-CI-007-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-40万",
+        "family_stage": "家庭形成期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外/加费",
+          "note": "TI-RADS 3 级及以下通常除外或加费承保，需智能核保预审"
+        },
+        {
+          "match": "乳腺结节",
+          "conclusion": "除外/加费",
+          "note": "BI-RADS 3 级及以下通常除外承保"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "加费/延期",
+          "note": "2 级及以上或伴靶器官损害通常延期"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投/加费",
+          "note": "轻度且肝功能正常通常可投，中重度复议"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "ci"
+      }
+    },
+    {
+      "id": "P-CI-008",
+      "name": "示例友邦传世无忧重疾险",
+      "insurer": "示例-友邦人寿",
+      "category": "重疾",
+      "tags": [
+        "重疾",
+        "终身",
+        "轻中症"
+      ],
+      "description": "重疾+中症+轻症三级给付，含被保险人豁免。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 180,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 20,
+      "base_rate_per_k": {
+        "0-17": 2.0,
+        "18-30": 3.5,
+        "31-40": 5.5,
+        "41-50": 9.0,
+        "51-60": 15.0
+      },
+      "exclusions": [
+        "投保前已患既往症",
+        "等待期内确诊的疾病",
+        "吸毒酗酒等违法行为",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-CI-008-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-CI-008-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-CI-008-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外/加费",
+          "note": "TI-RADS 3 级及以下通常除外或加费承保，需智能核保预审"
+        },
+        {
+          "match": "乳腺结节",
+          "conclusion": "除外/加费",
+          "note": "BI-RADS 3 级及以下通常除外承保"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "加费/延期",
+          "note": "2 级及以上或伴靶器官损害通常延期"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投/加费",
+          "note": "轻度且肝功能正常通常可投，中重度复议"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "ci"
+      }
+    },
+    {
+      "id": "P-ME-001",
+      "name": "示例平安e生保百万医疗险",
+      "insurer": "示例-平安人寿",
+      "category": "百万医疗",
+      "tags": [
+        "医疗",
+        "200万保额",
+        "1年保证续保"
+      ],
+      "description": "住院/特殊门诊/外购药责任，1万免赔，200万保额。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 30,
+      "health_notice": true,
+      "coverage_period": "1年（保证续保6年）",
+      "payment_years": 1,
+      "annual_fee_by_age": {
+        "0-17": 300,
+        "18-30": 600,
+        "31-40": 1200,
+        "41-50": 2600,
+        "51-60": 4800
+      },
+      "sum_assured": 2000000,
+      "exclusions": [
+        "既往症及等待期内疾病",
+        "牙科/视力矫正等非治疗性项目",
+        "未经医生处方的药品",
+        "战争暴乱"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-ME-001-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-ME-001-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-ME-001-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外（高概率）",
+          "note": "甲状腺疾病及其并发症常被除外"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "智能核保",
+          "note": "控制良好（<160/100 且无并发症）通常可过"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投",
+          "note": "轻度且肝功能正常通常标准体"
+        },
+        {
+          "match": "糖尿病",
+          "conclusion": "延期/拒保",
+          "note": "多数产品拒保，可考虑慢病专属版"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "medical"
+      }
+    },
+    {
+      "id": "P-ME-002",
+      "name": "示例太保蓝医保百万医疗险",
+      "insurer": "示例-太保人寿",
+      "category": "百万医疗",
+      "tags": [
+        "医疗",
+        "20年保证续保",
+        "外购药"
+      ],
+      "description": "20年保证续保，含外购药与质子重离子。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 30,
+      "health_notice": true,
+      "coverage_period": "20年保证续保",
+      "payment_years": 1,
+      "annual_fee_by_age": {
+        "0-17": 300,
+        "18-30": 600,
+        "31-40": 1200,
+        "41-50": 2600,
+        "51-60": 4800
+      },
+      "sum_assured": 2000000,
+      "exclusions": [
+        "既往症及等待期内疾病",
+        "牙科/视力矫正等非治疗性项目",
+        "未经医生处方的药品",
+        "战争暴乱"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-ME-002-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-ME-002-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-ME-002-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外（高概率）",
+          "note": "甲状腺疾病及其并发症常被除外"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "智能核保",
+          "note": "控制良好（<160/100 且无并发症）通常可过"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投",
+          "note": "轻度且肝功能正常通常标准体"
+        },
+        {
+          "match": "糖尿病",
+          "conclusion": "延期/拒保",
+          "note": "多数产品拒保，可考虑慢病专属版"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "medical"
+      }
+    },
+    {
+      "id": "P-ME-003",
+      "name": "示例泰康健康尊享百万医疗险",
+      "insurer": "示例-泰康人寿",
+      "category": "百万医疗",
+      "tags": [
+        "医疗",
+        "住院垫付",
+        "1年期"
+      ],
+      "description": "住院费用直付与垫付服务，重疾住院0免赔。",
+      "min_age": 28,
+      "max_age": 65,
+      "waiting_period_days": 30,
+      "health_notice": true,
+      "coverage_period": "1年（保证续保6年）",
+      "payment_years": 1,
+      "annual_fee_by_age": {
+        "0-17": 300,
+        "18-30": 600,
+        "31-40": 1200,
+        "41-50": 2600,
+        "51-60": 4800
+      },
+      "sum_assured": 2000000,
+      "exclusions": [
+        "既往症及等待期内疾病",
+        "牙科/视力矫正等非治疗性项目",
+        "未经医生处方的药品",
+        "战争暴乱"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-ME-003-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-ME-003-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-ME-003-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外（高概率）",
+          "note": "甲状腺疾病及其并发症常被除外"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "智能核保",
+          "note": "控制良好（<160/100 且无并发症）通常可过"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投",
+          "note": "轻度且肝功能正常通常标准体"
+        },
+        {
+          "match": "糖尿病",
+          "conclusion": "延期/拒保",
+          "note": "多数产品拒保，可考虑慢病专属版"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "medical"
+      }
+    },
+    {
+      "id": "P-ME-004",
+      "name": "示例友邦安享百万医疗险",
+      "insurer": "示例-友邦人寿",
+      "category": "百万医疗",
+      "tags": [
+        "医疗",
+        "特药责任",
+        "家庭单"
+      ],
+      "description": "含88种院外特药，家庭投保共享免赔额。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 30,
+      "health_notice": true,
+      "coverage_period": "1年（保证续保6年）",
+      "payment_years": 1,
+      "annual_fee_by_age": {
+        "0-17": 300,
+        "18-30": 600,
+        "31-40": 1200,
+        "41-50": 2600,
+        "51-60": 4800
+      },
+      "sum_assured": 2000000,
+      "exclusions": [
+        "既往症及等待期内疾病",
+        "牙科/视力矫正等非治疗性项目",
+        "未经医生处方的药品",
+        "战争暴乱"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-ME-004-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-ME-004-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-ME-004-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外（高概率）",
+          "note": "甲状腺疾病及其并发症常被除外"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "智能核保",
+          "note": "控制良好（<160/100 且无并发症）通常可过"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投",
+          "note": "轻度且肝功能正常通常标准体"
+        },
+        {
+          "match": "糖尿病",
+          "conclusion": "延期/拒保",
+          "note": "多数产品拒保，可考虑慢病专属版"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "medical"
+      }
+    },
+    {
+      "id": "P-ME-005",
+      "name": "示例平安长期医疗险",
+      "insurer": "示例-平安人寿",
+      "category": "百万医疗",
+      "tags": [
+        "医疗",
+        "20年保证续保",
+        "慢病人群"
+      ],
+      "description": "20年保证续保，高血压/糖尿病人群可投。",
+      "min_age": 18,
+      "max_age": 60,
+      "waiting_period_days": 30,
+      "health_notice": true,
+      "coverage_period": "20年保证续保",
+      "payment_years": 1,
+      "annual_fee_by_age": {
+        "0-17": 300,
+        "18-30": 600,
+        "31-40": 1200,
+        "41-50": 2600,
+        "51-60": 4800
+      },
+      "sum_assured": 2000000,
+      "exclusions": [
+        "既往症及等待期内疾病",
+        "牙科/视力矫正等非治疗性项目",
+        "未经医生处方的药品",
+        "战争暴乱"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-ME-005-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-ME-005-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-ME-005-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外（高概率）",
+          "note": "甲状腺疾病及其并发症常被除外"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "智能核保",
+          "note": "控制良好（<160/100 且无并发症）通常可过"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投",
+          "note": "轻度且肝功能正常通常标准体"
+        },
+        {
+          "match": "糖尿病",
+          "conclusion": "延期/拒保",
+          "note": "多数产品拒保，可考虑慢病专属版"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "medical"
+      }
+    },
+    {
+      "id": "P-ME-006",
+      "name": "示例太保医享无忧百万医疗险",
+      "insurer": "示例-太保人寿",
+      "category": "百万医疗",
+      "tags": [
+        "医疗",
+        "0免赔可选",
+        "1年期"
+      ],
+      "description": "可选0免赔计划，重疾住院津贴。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 30,
+      "health_notice": true,
+      "coverage_period": "1年（保证续保6年）",
+      "payment_years": 1,
+      "annual_fee_by_age": {
+        "0-17": 300,
+        "18-30": 600,
+        "31-40": 1200,
+        "41-50": 2600,
+        "51-60": 4800
+      },
+      "sum_assured": 2000000,
+      "exclusions": [
+        "既往症及等待期内疾病",
+        "牙科/视力矫正等非治疗性项目",
+        "未经医生处方的药品",
+        "战争暴乱"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-ME-006-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-ME-006-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-ME-006-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外（高概率）",
+          "note": "甲状腺疾病及其并发症常被除外"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "智能核保",
+          "note": "控制良好（<160/100 且无并发症）通常可过"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投",
+          "note": "轻度且肝功能正常通常标准体"
+        },
+        {
+          "match": "糖尿病",
+          "conclusion": "延期/拒保",
+          "note": "多数产品拒保，可考虑慢病专属版"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "medical"
+      }
+    },
+    {
+      "id": "P-ME-007",
+      "name": "示例泰康悦享百万医疗险",
+      "insurer": "示例-泰康人寿",
+      "category": "百万医疗",
+      "tags": [
+        "医疗",
+        "少儿可投",
+        "1年期"
+      ],
+      "description": "出生28天即可投保，含门诊手术责任。",
+      "min_age": 0,
+      "max_age": 60,
+      "waiting_period_days": 30,
+      "health_notice": true,
+      "coverage_period": "1年（保证续保6年）",
+      "payment_years": 1,
+      "annual_fee_by_age": {
+        "0-17": 300,
+        "18-30": 600,
+        "31-40": 1200,
+        "41-50": 2600,
+        "51-60": 4800
+      },
+      "sum_assured": 2000000,
+      "exclusions": [
+        "既往症及等待期内疾病",
+        "牙科/视力矫正等非治疗性项目",
+        "未经医生处方的药品",
+        "战争暴乱"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-ME-007-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-ME-007-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-ME-007-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "5万-60万",
+        "family_stage": "全家庭"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外（高概率）",
+          "note": "甲状腺疾病及其并发症常被除外"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "智能核保",
+          "note": "控制良好（<160/100 且无并发症）通常可过"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投",
+          "note": "轻度且肝功能正常通常标准体"
+        },
+        {
+          "match": "糖尿病",
+          "conclusion": "延期/拒保",
+          "note": "多数产品拒保，可考虑慢病专属版"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "medical"
+      }
+    },
+    {
+      "id": "P-ME-008",
+      "name": "示例友邦守护安康百万医疗险",
+      "insurer": "示例-友邦人寿",
+      "category": "百万医疗",
+      "tags": [
+        "医疗",
+        "重疾0免赔",
+        "1年期"
+      ],
+      "description": "重疾住院0免赔，含就医绿通服务。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 30,
+      "health_notice": true,
+      "coverage_period": "1年（保证续保6年）",
+      "payment_years": 1,
+      "annual_fee_by_age": {
+        "0-17": 300,
+        "18-30": 600,
+        "31-40": 1200,
+        "41-50": 2600,
+        "51-60": 4800
+      },
+      "sum_assured": 2000000,
+      "exclusions": [
+        "既往症及等待期内疾病",
+        "牙科/视力矫正等非治疗性项目",
+        "未经医生处方的药品",
+        "战争暴乱"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-ME-008-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-ME-008-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-ME-008-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "家庭成长期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "甲状腺结节",
+          "conclusion": "除外（高概率）",
+          "note": "甲状腺疾病及其并发症常被除外"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "智能核保",
+          "note": "控制良好（<160/100 且无并发症）通常可过"
+        },
+        {
+          "match": "脂肪肝",
+          "conclusion": "可投",
+          "note": "轻度且肝功能正常通常标准体"
+        },
+        {
+          "match": "糖尿病",
+          "conclusion": "延期/拒保",
+          "note": "多数产品拒保，可考虑慢病专属版"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "medical"
+      }
+    },
+    {
+      "id": "P-TL-001",
+      "name": "示例平安守护定期寿险",
+      "insurer": "示例-平安人寿",
+      "category": "定期寿险",
+      "tags": [
+        "寿险",
+        "定期",
+        "高保额"
+      ],
+      "description": "保至60岁，健康告知宽松，1-4类职业可投。",
+      "min_age": 18,
+      "max_age": 60,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保至60岁",
+      "payment_years": 30,
+      "base_rate_per_k": {
+        "0-17": 0.6,
+        "18-30": 1.0,
+        "31-40": 1.6,
+        "41-50": 2.8,
+        "51-60": 5.2
+      },
+      "exclusions": [
+        "投保后2年内自杀",
+        "被保险人故意犯罪",
+        "吸毒酗酒导致身故",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-TL-001-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-TL-001-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-TL-001-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-80万",
+        "family_stage": "家庭责任期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "高血压",
+          "conclusion": "可投（控制良好）",
+          "note": "药物控制且无并发症通常标准体"
+        },
+        {
+          "match": "甲状腺结节",
+          "conclusion": "可投",
+          "note": "通常不影响承保"
+        },
+        {
+          "match": "职业类别≥3",
+          "conclusion": "费率上浮",
+          "note": "按职业类别表加费或限额"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "life"
+      }
+    },
+    {
+      "id": "P-TL-002",
+      "name": "示例太保安心定期寿险",
+      "insurer": "示例-太保人寿",
+      "category": "定期寿险",
+      "tags": [
+        "寿险",
+        "定期",
+        "免责少"
+      ],
+      "description": "免责条款仅3条，吸烟人群标准费率。",
+      "min_age": 18,
+      "max_age": 60,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保至60岁",
+      "payment_years": 30,
+      "base_rate_per_k": {
+        "0-17": 0.6,
+        "18-30": 1.0,
+        "31-40": 1.6,
+        "41-50": 2.8,
+        "51-60": 5.2
+      },
+      "exclusions": [
+        "投保后2年内自杀",
+        "被保险人故意犯罪",
+        "吸毒酗酒导致身故",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-TL-002-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-TL-002-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-TL-002-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-80万",
+        "family_stage": "家庭责任期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "高血压",
+          "conclusion": "可投（控制良好）",
+          "note": "药物控制且无并发症通常标准体"
+        },
+        {
+          "match": "甲状腺结节",
+          "conclusion": "可投",
+          "note": "通常不影响承保"
+        },
+        {
+          "match": "职业类别≥3",
+          "conclusion": "费率上浮",
+          "note": "按职业类别表加费或限额"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "life"
+      }
+    },
+    {
+      "id": "P-TL-003",
+      "name": "示例泰康至尊保定期寿险",
+      "insurer": "示例-泰康人寿",
+      "category": "定期寿险",
+      "tags": [
+        "寿险",
+        "定期",
+        "夫妻互投"
+      ],
+      "description": "夫妻互投保费优惠，保额共享灵活。",
+      "min_age": 18,
+      "max_age": 60,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保30年",
+      "payment_years": 30,
+      "base_rate_per_k": {
+        "0-17": 0.6,
+        "18-30": 1.0,
+        "31-40": 1.6,
+        "41-50": 2.8,
+        "51-60": 5.2
+      },
+      "exclusions": [
+        "投保后2年内自杀",
+        "被保险人故意犯罪",
+        "吸毒酗酒导致身故",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-TL-003-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-TL-003-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-TL-003-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-80万",
+        "family_stage": "新婚/育儿期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "高血压",
+          "conclusion": "可投（控制良好）",
+          "note": "药物控制且无并发症通常标准体"
+        },
+        {
+          "match": "甲状腺结节",
+          "conclusion": "可投",
+          "note": "通常不影响承保"
+        },
+        {
+          "match": "职业类别≥3",
+          "conclusion": "费率上浮",
+          "note": "按职业类别表加费或限额"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "life"
+      }
+    },
+    {
+      "id": "P-TL-004",
+      "name": "示例友邦全佑定期寿险",
+      "insurer": "示例-友邦人寿",
+      "category": "定期寿险",
+      "tags": [
+        "寿险",
+        "定期",
+        "可转换"
+      ],
+      "description": "保至60/70岁可选，可转换终身寿险。",
+      "min_age": 18,
+      "max_age": 60,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保至70岁",
+      "payment_years": 30,
+      "base_rate_per_k": {
+        "0-17": 0.6,
+        "18-30": 1.0,
+        "31-40": 1.6,
+        "41-50": 2.8,
+        "51-60": 5.2
+      },
+      "exclusions": [
+        "投保后2年内自杀",
+        "被保险人故意犯罪",
+        "吸毒酗酒导致身故",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-TL-004-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-TL-004-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-TL-004-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "15万-100万",
+        "family_stage": "家庭责任期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "高血压",
+          "conclusion": "可投（控制良好）",
+          "note": "药物控制且无并发症通常标准体"
+        },
+        {
+          "match": "甲状腺结节",
+          "conclusion": "可投",
+          "note": "通常不影响承保"
+        },
+        {
+          "match": "职业类别≥3",
+          "conclusion": "费率上浮",
+          "note": "按职业类别表加费或限额"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "life"
+      }
+    },
+    {
+      "id": "P-TL-005",
+      "name": "示例平安房贷保定期寿险",
+      "insurer": "示例-平安人寿",
+      "category": "定期寿险",
+      "tags": [
+        "寿险",
+        "减额",
+        "房贷配套"
+      ],
+      "description": "保额随房贷余额递减，专为房贷家庭设计。",
+      "min_age": 18,
+      "max_age": 60,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保30年",
+      "payment_years": 30,
+      "base_rate_per_k": {
+        "0-17": 0.6,
+        "18-30": 1.0,
+        "31-40": 1.6,
+        "41-50": 2.8,
+        "51-60": 5.2
+      },
+      "exclusions": [
+        "投保后2年内自杀",
+        "被保险人故意犯罪",
+        "吸毒酗酒导致身故",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-TL-005-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-TL-005-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-TL-005-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "购房家庭"
+      },
+      "underwriting_rules": [
+        {
+          "match": "高血压",
+          "conclusion": "可投（控制良好）",
+          "note": "药物控制且无并发症通常标准体"
+        },
+        {
+          "match": "甲状腺结节",
+          "conclusion": "可投",
+          "note": "通常不影响承保"
+        },
+        {
+          "match": "职业类别≥3",
+          "conclusion": "费率上浮",
+          "note": "按职业类别表加费或限额"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "life"
+      }
+    },
+    {
+      "id": "P-TL-006",
+      "name": "示例太保好爸爸定期寿险",
+      "insurer": "示例-太保人寿",
+      "category": "定期寿险",
+      "tags": [
+        "寿险",
+        "定期",
+        "猝死责任"
+      ],
+      "description": "含猝死额外赔付，养娃家庭责任覆盖。",
+      "min_age": 18,
+      "max_age": 55,
+      "waiting_period_days": 90,
+      "health_notice": true,
+      "coverage_period": "保至60岁",
+      "payment_years": 30,
+      "base_rate_per_k": {
+        "0-17": 0.6,
+        "18-30": 1.0,
+        "31-40": 1.6,
+        "41-50": 2.8,
+        "51-60": 5.2
+      },
+      "exclusions": [
+        "投保后2年内自杀",
+        "被保险人故意犯罪",
+        "吸毒酗酒导致身故",
+        "战争军事冲突"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-TL-006-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-TL-006-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-TL-006-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "10万-60万",
+        "family_stage": "育儿期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "高血压",
+          "conclusion": "可投（控制良好）",
+          "note": "药物控制且无并发症通常标准体"
+        },
+        {
+          "match": "甲状腺结节",
+          "conclusion": "可投",
+          "note": "通常不影响承保"
+        },
+        {
+          "match": "职业类别≥3",
+          "conclusion": "费率上浮",
+          "note": "按职业类别表加费或限额"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "life"
+      }
+    },
+    {
+      "id": "P-SL-001",
+      "name": "示例平安盛世金越增额终身寿险",
+      "insurer": "示例-平安人寿",
+      "category": "增额终身寿",
+      "tags": [
+        "增额终身寿",
+        "复利2.5%",
+        "传承"
+      ],
+      "description": "保额按2.5%复利递增，现金价值写入合同。",
+      "min_age": 28,
+      "max_age": 70,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 10,
+      "guaranteed_rate": 0.025,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-SL-001-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-SL-001-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-SL-001-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "30万以上",
+        "family_stage": "财富积累/传承期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-legacy"
+      }
+    },
+    {
+      "id": "P-SL-002",
+      "name": "示例太保鑫从容增额终身寿险",
+      "insurer": "示例-太保人寿",
+      "category": "增额终身寿",
+      "tags": [
+        "增额终身寿",
+        "复利2.5%",
+        "减保取现"
+      ],
+      "description": "支持减保取现，现价增长确定。",
+      "min_age": 28,
+      "max_age": 70,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 10,
+      "guaranteed_rate": 0.025,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-SL-002-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-SL-002-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-SL-002-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "30万以上",
+        "family_stage": "财富积累期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-legacy"
+      }
+    },
+    {
+      "id": "P-SL-003",
+      "name": "示例泰康尊赢世家增额终身寿险",
+      "insurer": "示例-泰康人寿",
+      "category": "增额终身寿",
+      "tags": [
+        "增额终身寿",
+        "复利2.5%",
+        "保单贷款"
+      ],
+      "description": "现价高现价贷款比例80%，资金灵活。",
+      "min_age": 28,
+      "max_age": 70,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 10,
+      "guaranteed_rate": 0.025,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-SL-003-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-SL-003-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-SL-003-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "30万以上",
+        "family_stage": "企业主/传承期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-legacy"
+      }
+    },
+    {
+      "id": "P-SL-004",
+      "name": "示例友邦传世金生增额终身寿险",
+      "insurer": "示例-友邦人寿",
+      "category": "增额终身寿",
+      "tags": [
+        "增额终身寿",
+        "复利2.5%",
+        "指定受益人"
+      ],
+      "description": "指定受益人定向传承，隔离婚姻债务风险。",
+      "min_age": 28,
+      "max_age": 70,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 10,
+      "guaranteed_rate": 0.025,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-SL-004-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-SL-004-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-SL-004-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "50万以上",
+        "family_stage": "高净值/传承期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-legacy"
+      }
+    },
+    {
+      "id": "P-SL-005",
+      "name": "示例泰康岁添福增额终身寿险",
+      "insurer": "示例-泰康人寿",
+      "category": "增额终身寿",
+      "tags": [
+        "增额终身寿",
+        "复利2.5%",
+        "双被保险人"
+      ],
+      "description": "双被保险人设计，现价持续增长更久。",
+      "min_age": 28,
+      "max_age": 70,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "终身",
+      "payment_years": 10,
+      "guaranteed_rate": 0.025,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-SL-005-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-SL-005-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-SL-005-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "30万以上",
+        "family_stage": "财富积累期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-legacy"
+      }
+    },
+    {
+      "id": "P-AN-001",
+      "name": "示例平安恒盈养老年金保险",
+      "insurer": "示例-平安人寿",
+      "category": "年金",
+      "tags": [
+        "年金",
+        "养老",
+        "复利2.8%"
+      ],
+      "description": "55/60岁起领终身养老金，保证领取20年。",
+      "min_age": 28,
+      "max_age": 60,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "终身（养老）",
+      "payment_years": 10,
+      "guaranteed_rate": 0.028,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-AN-001-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-AN-001-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-AN-001-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "20万以上",
+        "family_stage": "养老储备期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-retirement"
+      }
+    },
+    {
+      "id": "P-AN-002",
+      "name": "示例太保鑫享事成年金保险",
+      "insurer": "示例-太保人寿",
+      "category": "年金",
+      "tags": [
+        "年金",
+        "教育",
+        "复利2.8%"
+      ],
+      "description": "大学教育金定点给付，期满祝寿金。",
+      "min_age": 0,
+      "max_age": 12,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "保至30岁",
+      "payment_years": 10,
+      "guaranteed_rate": 0.028,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-AN-002-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-AN-002-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-AN-002-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "15万以上",
+        "family_stage": "育儿期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-education"
+      }
+    },
+    {
+      "id": "P-AN-003",
+      "name": "示例泰康乐享百岁养老年金",
+      "insurer": "示例-泰康人寿",
+      "category": "年金",
+      "tags": [
+        "年金",
+        "养老",
+        "复利2.8%"
+      ],
+      "description": "活越久领越多，领取额每10年递增。",
+      "min_age": 28,
+      "max_age": 65,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "终身（养老）",
+      "payment_years": 10,
+      "guaranteed_rate": 0.028,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-AN-003-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-AN-003-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-AN-003-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "20万以上",
+        "family_stage": "养老储备期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-retirement"
+      }
+    },
+    {
+      "id": "P-AN-004",
+      "name": "示例友邦充裕人生年金保险",
+      "insurer": "示例-友邦人寿",
+      "category": "年金",
+      "tags": [
+        "年金",
+        "快返",
+        "复利2.8%"
+      ],
+      "description": "第5年开始返，现金流灵活，可附加万能账户。",
+      "min_age": 28,
+      "max_age": 65,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "保至80岁",
+      "payment_years": 10,
+      "guaranteed_rate": 0.028,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-AN-004-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-AN-004-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-AN-004-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "30万以上",
+        "family_stage": "现金流补充"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-retirement"
+      }
+    },
+    {
+      "id": "P-AN-005",
+      "name": "示例平安育英教育年金保险",
+      "insurer": "示例-平安人寿",
+      "category": "年金",
+      "tags": [
+        "年金",
+        "教育",
+        "复利2.8%"
+      ],
+      "description": "高中/大学/深造三段给付，教育金专款专用。",
+      "min_age": 0,
+      "max_age": 10,
+      "waiting_period_days": 0,
+      "health_notice": true,
+      "coverage_period": "保至25岁",
+      "payment_years": 10,
+      "guaranteed_rate": 0.028,
+      "exclusions": [
+        "投保后2年内自杀(无息退还保费)",
+        "被保险人故意犯罪导致身故"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-AN-005-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-AN-005-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-AN-005-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "15万以上",
+        "family_stage": "育儿期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "年缴保费超过收入比例",
+          "conclusion": "财务核保",
+          "note": "大额保单需财务问卷与收入证明"
+        },
+        {
+          "match": "健康告知",
+          "conclusion": "宽松",
+          "note": "多数无健康告知或仅宽松告知"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "savings-education"
+      }
+    },
+    {
+      "id": "P-AC-001",
+      "name": "示例平安综合意外险",
+      "insurer": "示例-平安人寿",
+      "category": "意外",
+      "tags": [
+        "意外",
+        "综合",
+        "含意外医疗"
+      ],
+      "description": "身故/伤残/意外医疗0免赔，不限社保目录。",
+      "min_age": 0,
+      "max_age": 65,
+      "waiting_period_days": 0,
+      "health_notice": false,
+      "coverage_period": "1年",
+      "payment_years": 1,
+      "base_rate_per_k": {
+        "0-17": 0.4,
+        "18-30": 0.5,
+        "31-40": 0.6,
+        "41-50": 0.8,
+        "51-60": 1.0
+      },
+      "exclusions": [
+        "猝死",
+        "高风险运动(潜水/跳伞/攀岩)",
+        "酒驾无证驾驶",
+        "妊娠分娩"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-AC-001-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-AC-001-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-AC-001-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "不限",
+        "family_stage": "全家庭"
+      },
+      "underwriting_rules": [
+        {
+          "match": "职业类别≥3",
+          "conclusion": "拒保/费率上浮",
+          "note": "受产品职业类别表限制，1-3 类可投"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "可投",
+          "note": "意外险一般不受影响"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "accident"
+      }
+    },
+    {
+      "id": "P-AC-002",
+      "name": "示例太保悦享综合意外险",
+      "insurer": "示例-太保人寿",
+      "category": "意外",
+      "tags": [
+        "意外",
+        "高危职业可选",
+        "含住院津贴"
+      ],
+      "description": "1-4类职业可投，含意外住院津贴。",
+      "min_age": 18,
+      "max_age": 60,
+      "waiting_period_days": 0,
+      "health_notice": false,
+      "coverage_period": "1年",
+      "payment_years": 1,
+      "base_rate_per_k": {
+        "0-17": 0.4,
+        "18-30": 0.5,
+        "31-40": 0.6,
+        "41-50": 0.8,
+        "51-60": 1.0
+      },
+      "exclusions": [
+        "猝死",
+        "高风险运动(潜水/跳伞/攀岩)",
+        "酒驾无证驾驶",
+        "妊娠分娩"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-AC-002-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-AC-002-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-AC-002-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "不限",
+        "family_stage": "在职人群"
+      },
+      "underwriting_rules": [
+        {
+          "match": "职业类别≥3",
+          "conclusion": "拒保/费率上浮",
+          "note": "受产品职业类别表限制，1-3 类可投"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "可投",
+          "note": "意外险一般不受影响"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "accident"
+      }
+    },
+    {
+      "id": "P-AC-003",
+      "name": "示例泰康少儿意外险",
+      "insurer": "示例-泰康人寿",
+      "category": "意外",
+      "tags": [
+        "意外",
+        "少儿",
+        "预防接种"
+      ],
+      "description": "少儿意外+预防接种意外，烫伤烧份额外赔。",
+      "min_age": 0,
+      "max_age": 17,
+      "waiting_period_days": 0,
+      "health_notice": false,
+      "coverage_period": "1年",
+      "payment_years": 1,
+      "base_rate_per_k": {
+        "0-17": 0.4,
+        "18-30": 0.5,
+        "31-40": 0.6,
+        "41-50": 0.8,
+        "51-60": 1.0
+      },
+      "exclusions": [
+        "猝死",
+        "高风险运动(潜水/跳伞/攀岩)",
+        "酒驾无证驾驶",
+        "妊娠分娩"
+      ],
+      "clause_refs": [
+        {
+          "clause_id": "P-AC-003-CLK",
+          "title": "保险责任条款"
+        },
+        {
+          "clause_id": "P-AC-003-EXC",
+          "title": "责任免除条款"
+        },
+        {
+          "clause_id": "P-AC-003-WP",
+          "title": "等待期条款"
+        }
+      ],
+      "suitability": {
+        "income_range": "不限",
+        "family_stage": "育儿期"
+      },
+      "underwriting_rules": [
+        {
+          "match": "职业类别≥3",
+          "conclusion": "拒保/费率上浮",
+          "note": "受产品职业类别表限制，1-3 类可投"
+        },
+        {
+          "match": "高血压",
+          "conclusion": "可投",
+          "note": "意外险一般不受影响"
+        }
+      ],
+      "recommends_for": {
+        "gap_type": "accident"
+      }
+    },
+    {
+      "id": "W-WM-001",
+      "name": "示例招行季季宝理财",
+      "issuer": "示例-招商银行",
+      "category": "银行理财",
+      "risk_level": "R2",
+      "amount_min": 10000,
+      "term": "3个月",
+      "benchmark_return": "2.4%-2.8%",
+      "liquidity": "低（到期兑付）",
+      "description": "固定期限稳健型理财，季度滚动发行。",
+      "suitable_goals": [
+        "housing",
+        "education",
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-WM-002",
+      "name": "示例工行稳利理财",
+      "issuer": "示例-工商银行",
+      "category": "银行理财",
+      "risk_level": "R2",
+      "amount_min": 10000,
+      "term": "1年",
+      "benchmark_return": "2.6%-3.0%",
+      "liquidity": "低（到期兑付）",
+      "description": "一年期固收类理财，主要投向债券与存款。",
+      "suitable_goals": [
+        "housing",
+        "education",
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-WM-003",
+      "name": "示例招行金葵花稳健理财",
+      "issuer": "示例-招商银行",
+      "category": "银行理财",
+      "risk_level": "R3",
+      "amount_min": 1000000,
+      "term": "2年",
+      "benchmark_return": "3.2%-4.0%",
+      "liquidity": "低（到期兑付）",
+      "description": "混合策略，权益仓位0-20%，高净值专属。",
+      "suitable_goals": [
+        "legacy",
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-WM-004",
+      "name": "示例中行乐享天天理财",
+      "issuer": "示例-中国银行",
+      "category": "银行理财",
+      "risk_level": "R1",
+      "amount_min": 1000,
+      "term": "无固定期限",
+      "benchmark_return": "1.8%-2.2%",
+      "liquidity": "高（T+1赎回）",
+      "description": "现金管理类，当日赎回到账，替代活期。",
+      "suitable_goals": [
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-WM-005",
+      "name": "示例工行鑫得利理财",
+      "issuer": "示例-工商银行",
+      "category": "银行理财",
+      "risk_level": "R2",
+      "amount_min": 100000,
+      "term": "18个月",
+      "benchmark_return": "2.8%-3.2%",
+      "liquidity": "低（到期兑付）",
+      "description": "固收+策略，含少量可转债仓位。",
+      "suitable_goals": [
+        "housing",
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-FD-001",
+      "name": "示例华夏沪深300指数基金",
+      "issuer": "示例-华夏基金",
+      "category": "公募基金",
+      "risk_level": "R3",
+      "amount_min": 10,
+      "term": "无固定期限",
+      "benchmark_return": "跟踪沪深300指数",
+      "liquidity": "高（T+1赎回）",
+      "description": "沪深300指数增强，费率低，适合定投。",
+      "suitable_goals": [
+        "education",
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-FD-002",
+      "name": "示例易方达纯债债券基金",
+      "issuer": "示例-易方达基金",
+      "category": "公募基金",
+      "risk_level": "R2",
+      "amount_min": 10,
+      "term": "无固定期限",
+      "benchmark_return": "3.0%-3.5%（近3年年化）",
+      "liquidity": "高（T+1赎回）",
+      "description": "中短债策略，波动小，打底资产。",
+      "suitable_goals": [
+        "housing",
+        "education"
+      ]
+    },
+    {
+      "id": "W-FD-003",
+      "name": "示例南方均衡混合基金",
+      "issuer": "示例-南方基金",
+      "category": "公募基金",
+      "risk_level": "R3",
+      "amount_min": 10,
+      "term": "无固定期限",
+      "benchmark_return": "5%-8%（长期年化参考）",
+      "liquidity": "高（T+1赎回）",
+      "description": "股债均衡配置，波动介于股债之间。",
+      "suitable_goals": [
+        "education",
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-FD-004",
+      "name": "示例华夏货币基金",
+      "issuer": "示例-华夏基金",
+      "category": "公募基金",
+      "risk_level": "R1",
+      "amount_min": 1,
+      "term": "无固定期限",
+      "benchmark_return": "1.5%-1.9%（7日年化）",
+      "liquidity": "高（T+0快速赎回1万内）",
+      "description": "货币基金，流动性最好的现金管理工具。",
+      "suitable_goals": [
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-FD-005",
+      "name": "示例易方达纳指100QDII",
+      "issuer": "示例-易方达基金",
+      "category": "公募基金",
+      "risk_level": "R3",
+      "amount_min": 100,
+      "term": "无固定期限",
+      "benchmark_return": "跟踪纳斯达克100",
+      "liquidity": "高（T+2赎回）",
+      "description": "海外科技股指数，汇率与海外市场双重波动。",
+      "suitable_goals": [
+        "education",
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-DP-001",
+      "name": "示例招行3年大额存单",
+      "issuer": "示例-招商银行",
+      "category": "存款",
+      "risk_level": null,
+      "amount_min": 200000,
+      "term": "3年",
+      "benchmark_return": "2.15%固定",
+      "liquidity": "低（可转让）",
+      "description": "20万起存大额存单，可转让可质押。",
+      "suitable_goals": [
+        "housing",
+        "education",
+        "retirement"
+      ]
+    },
+    {
+      "id": "W-DP-002",
+      "name": "示例工行1年定期存款",
+      "issuer": "示例-工商银行",
+      "category": "存款",
+      "risk_level": null,
+      "amount_min": 50,
+      "term": "1年",
+      "benchmark_return": "1.35%固定",
+      "liquidity": "低（提前支取按活期）",
+      "description": "普通整存整取，50元起存。",
+      "suitable_goals": [
+        "education"
+      ]
+    },
+    {
+      "id": "W-DP-003",
+      "name": "示例中行活期存款",
+      "issuer": "示例-中国银行",
+      "category": "存款",
+      "risk_level": null,
+      "amount_min": 1,
+      "term": "无固定期限",
+      "benchmark_return": "0.05%固定",
+      "liquidity": "高（随存随取）",
+      "description": "活期存款，支付结算基础账户。",
+      "suitable_goals": []
+    },
+    {
+      "id": "W-BD-001",
+      "name": "示例储蓄国债(凭证式)3年期",
+      "issuer": "示例-工商银行",
+      "category": "国债",
+      "risk_level": null,
+      "amount_min": 100,
+      "term": "3年",
+      "benchmark_return": "2.38%固定",
+      "liquidity": "低（提前兑取分档计息）",
+      "description": "国家信用背书，凭证式国债，按年付息。",
+      "suitable_goals": [
+        "retirement",
+        "education"
+      ]
+    },
+    {
+      "id": "W-BD-002",
+      "name": "示例储蓄国债(电子式)5年期",
+      "issuer": "示例-招商银行",
+      "category": "国债",
+      "risk_level": null,
+      "amount_min": 100,
+      "term": "5年",
+      "benchmark_return": "2.5%固定",
+      "liquidity": "低（提前兑取分档计息）",
+      "description": "电子式储蓄国债，到期一次还本付息。",
+      "suitable_goals": [
+        "retirement",
+        "education"
+      ]
+    }
+  ]
+}

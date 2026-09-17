@@ -1,0 +1,2044 @@
+{
+  "_meta": {
+    "声明": "全部为虚构演示数据，人物、身份证号、保单号、金融机构均为杜撰，不对应任何真实个人或机构。",
+    "口径": "annual_income 一律为税前口径；monthly_income_total 为税后口径；source 字段在 API 响应中标注数据出处。",
+    "计数": "9 个家庭（H-001~H-009）"
+  },
+  "households": [
+    {
+      "household_id": "H-001",
+      "family_name": "张伟家",
+      "residence_city": "天津",
+      "tags": [
+        "中产三口",
+        "双职工",
+        "学龄儿童",
+        "有房贷",
+        "基准家庭"
+      ],
+      "income_stability": "企业",
+      "tax": {
+        "children": 1,
+        "elderly_only_child": true,
+        "housing": "loan"
+      },
+      "members": [
+        {
+          "name": "张伟",
+          "id_card": "110101198801011234",
+          "age": 38,
+          "gender": "男",
+          "occupation": "互联网公司中层经理",
+          "occupation_class": 1,
+          "marital_status": "已婚",
+          "education": "本科",
+          "residence": {
+            "city": "天津",
+            "district": "和平区",
+            "years": 10
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "天津"
+          },
+          "vehicles": [
+            {
+              "model": "比亚迪汉EV",
+              "purchase_year": 2022,
+              "value": 150000
+            }
+          ],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "职工",
+            "city": "天津",
+            "base": 22000,
+            "personal_monthly": 2332
+          },
+          "housing_fund_monthly": 5280,
+          "annual_income": 450000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 2,
+            "monthly": 2000
+          }
+        },
+        {
+          "name": "李娜",
+          "id_card": "120101199003034568",
+          "age": 36,
+          "gender": "女",
+          "occupation": "小学教师",
+          "occupation_class": 1,
+          "marital_status": "已婚",
+          "education": "硕士",
+          "residence": {
+            "city": "天津",
+            "district": "和平区",
+            "years": 8
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "天津"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [
+            "甲状腺结节3级"
+          ],
+          "social_security": {
+            "type": "职工",
+            "city": "天津",
+            "base": 8000,
+            "personal_monthly": 862
+          },
+          "housing_fund_monthly": 1920,
+          "annual_income": 180000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "张小雨",
+          "id_card": "120101201805054531",
+          "age": 8,
+          "gender": "男",
+          "occupation": "小学生",
+          "occupation_class": 1,
+          "marital_status": "未婚",
+          "education": "小学在读",
+          "residence": {
+            "city": "天津",
+            "district": "和平区",
+            "years": 8
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "天津"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "天津",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "monthly_income_total": 46000,
+      "annual_bonus": 80000,
+      "monthly_expenses": {
+        "mortgage": 10500,
+        "education": 2000,
+        "living": 9000,
+        "insurance": 1500,
+        "other": 3000
+      },
+      "deposits": [
+        {
+          "bank": "工商银行",
+          "product": "3年定期",
+          "amount": 450000,
+          "rate": 0.025,
+          "maturity": "2027-06"
+        },
+        {
+          "bank": "招商银行",
+          "product": "活期存款",
+          "amount": 80000,
+          "rate": 0.002,
+          "maturity": ""
+        }
+      ],
+      "wealth_mgmt": [
+        {
+          "name": "招银理财季季开稳健款",
+          "risk_level": "R2",
+          "amount": 300000,
+          "benchmark": "2.8%",
+          "maturity": "2026-12",
+          "pnl_pct": 0.021
+        }
+      ],
+      "funds": [
+        {
+          "name": "易方达蓝筹精选混合",
+          "code": "005827",
+          "amount": 150000,
+          "cost": 140000,
+          "value": 150000,
+          "pnl_pct": 0.0714
+        },
+        {
+          "name": "华夏沪深300ETF联接",
+          "code": "000051",
+          "amount": 100000,
+          "cost": 105000,
+          "value": 100000,
+          "pnl_pct": -0.0476
+        }
+      ],
+      "stocks": [
+        {
+          "name": "贵州茅台",
+          "amount": 40000,
+          "pnl_pct": 0.15
+        },
+        {
+          "name": "宁德时代",
+          "amount": 35000,
+          "pnl_pct": -0.08
+        },
+        {
+          "name": "招商银行",
+          "amount": 45000,
+          "pnl_pct": 0.06
+        }
+      ],
+      "bonds": [
+        {
+          "name": "储蓄国债(凭证式)2025年第三期",
+          "amount": 100000,
+          "rate": 0.025,
+          "term": "3年"
+        }
+      ],
+      "liabilities": [
+        {
+          "type": "房贷",
+          "balance": 1800000,
+          "rate": 0.039,
+          "remaining_years": 18,
+          "monthly_payment": 10500
+        },
+        {
+          "type": "信用卡分期",
+          "balance": 36000,
+          "rate": 0.07,
+          "remaining_years": 1,
+          "monthly_payment": 3200
+        }
+      ],
+      "policies": [
+        {
+          "policy_no": "MOCK-P001-01",
+          "holder": "张伟",
+          "insured": "张伟",
+          "type": "百万医疗险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 1200,
+          "payment_years": 1,
+          "effective_date": "2025-03-01",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "一年期医疗险，持续续保"
+        },
+        {
+          "policy_no": "MOCK-P001-02",
+          "holder": "张伟",
+          "insured": "张伟",
+          "type": "重疾险",
+          "insurer": "示例-泰康人寿",
+          "sum_assured": 300000,
+          "annual_premium": 6800,
+          "payment_years": 20,
+          "effective_date": "2022-05-20",
+          "cash_value": 9800,
+          "status": "有效",
+          "notes": "含轻中症赔付"
+        },
+        {
+          "policy_no": "MOCK-P001-03",
+          "holder": "张伟",
+          "insured": "张伟",
+          "type": "定期寿险",
+          "insurer": "示例-太保人寿",
+          "sum_assured": 1000000,
+          "annual_premium": 2100,
+          "payment_years": 30,
+          "effective_date": "2022-05-20",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "保至60岁"
+        },
+        {
+          "policy_no": "MOCK-P001-04",
+          "holder": "张伟",
+          "insured": "李娜",
+          "type": "百万医疗险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 1200,
+          "payment_years": 1,
+          "effective_date": "2025-03-01",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "核保时甲状腺结节除外责任待确认"
+        },
+        {
+          "policy_no": "MOCK-P001-05",
+          "holder": "张伟",
+          "insured": "张小雨",
+          "type": "学平险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 50000,
+          "annual_premium": 120,
+          "payment_years": 1,
+          "effective_date": "2025-09-01",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "校内意外与住院医疗"
+        }
+      ],
+      "goals": [
+        {
+          "type": "education",
+          "target_value_pv": 600000,
+          "target_year": 2036,
+          "note": "张小雨大学教育金（现值）"
+        },
+        {
+          "type": "retirement",
+          "target_value_pv": 144000,
+          "target_year": 2048,
+          "note": "张伟60岁后月支出1.2万（现值，按年计144000）"
+        },
+        {
+          "type": "housing",
+          "target_value_pv": 800000,
+          "target_year": 2029,
+          "note": "3年后换房首付（现值）"
+        }
+      ]
+    },
+    {
+      "household_id": "H-002",
+      "family_name": "陈晓芸家",
+      "residence_city": "成都",
+      "tags": [
+        "单亲家庭",
+        "教师家庭",
+        "租房"
+      ],
+      "income_stability": "体制内",
+      "tax": {
+        "children": 1,
+        "elderly_only_child": false,
+        "housing": "rent"
+      },
+      "members": [
+        {
+          "name": "陈晓芸",
+          "id_card": "510104198403052242",
+          "age": 42,
+          "gender": "女",
+          "occupation": "中学教师",
+          "occupation_class": 1,
+          "marital_status": "离异",
+          "education": "本科",
+          "residence": {
+            "city": "成都",
+            "district": "武侯区",
+            "years": 12
+          },
+          "housing": {
+            "tenure": "租房",
+            "city": "成都"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [
+            "轻度脂肪肝"
+          ],
+          "social_security": {
+            "type": "职工",
+            "city": "成都",
+            "base": 8000,
+            "personal_monthly": 840
+          },
+          "housing_fund_monthly": 800,
+          "annual_income": 180000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "陈天佑",
+          "id_card": "510104201406062233",
+          "age": 12,
+          "gender": "男",
+          "occupation": "初中生",
+          "occupation_class": 1,
+          "marital_status": "未婚",
+          "education": "初中在读",
+          "residence": {
+            "city": "成都",
+            "district": "武侯区",
+            "years": 12
+          },
+          "housing": {
+            "tenure": "租房",
+            "city": "成都"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "成都",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "monthly_income_total": 12000,
+      "annual_bonus": 20000,
+      "monthly_expenses": {
+        "mortgage": 0,
+        "education": 2000,
+        "living": 5000,
+        "insurance": 300,
+        "other": 1700
+      },
+      "deposits": [
+        {
+          "bank": "工商银行",
+          "product": "1年定期",
+          "amount": 150000,
+          "rate": 0.0165,
+          "maturity": "2026-08"
+        },
+        {
+          "bank": "招商银行",
+          "product": "活期存款",
+          "amount": 50000,
+          "rate": 0.002,
+          "maturity": ""
+        }
+      ],
+      "wealth_mgmt": [],
+      "funds": [
+        {
+          "name": "华夏成长混合",
+          "code": "000201",
+          "amount": 60000,
+          "cost": 55000,
+          "value": 60000,
+          "pnl_pct": 0.0909
+        }
+      ],
+      "stocks": [],
+      "bonds": [],
+      "liabilities": [
+        {
+          "type": "房贷",
+          "balance": 600000,
+          "rate": 0.041,
+          "remaining_years": 9,
+          "monthly_payment": 2500
+        }
+      ],
+      "policies": [
+        {
+          "policy_no": "MOCK-P002-01",
+          "holder": "陈晓芸",
+          "insured": "陈晓芸",
+          "type": "百万医疗险",
+          "insurer": "示例-泰康人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 2600,
+          "payment_years": 1,
+          "effective_date": "2025-06-15",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "婚前小两房已出租，租金覆盖部分月供"
+        }
+      ],
+      "goals": [
+        {
+          "type": "education",
+          "target_value_pv": 400000,
+          "target_year": 2032,
+          "note": "陈天佑大学教育金（现值）"
+        }
+      ]
+    },
+    {
+      "household_id": "H-003",
+      "family_name": "刘志强家",
+      "residence_city": "长沙",
+      "tags": [
+        "个体经营",
+        "收入波动",
+        "商铺贷款"
+      ],
+      "income_stability": "自由职业",
+      "tax": {
+        "children": 1,
+        "elderly_only_child": false,
+        "housing": "none"
+      },
+      "members": [
+        {
+          "name": "刘志强",
+          "id_card": "430111198109082251",
+          "age": 45,
+          "gender": "男",
+          "occupation": "餐饮个体业主",
+          "occupation_class": 3,
+          "marital_status": "已婚",
+          "education": "高中",
+          "residence": {
+            "city": "长沙",
+            "district": "雨花区",
+            "years": 15
+          },
+          "housing": {
+            "tenure": "自有无贷",
+            "city": "长沙"
+          },
+          "vehicles": [
+            {
+              "model": "五菱宏光PLUS",
+              "purchase_year": 2019,
+              "value": 40000
+            }
+          ],
+          "smoker": true,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "长沙",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 400000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 2,
+            "monthly": 1500
+          }
+        },
+        {
+          "name": "王芳",
+          "id_card": "430111198304125262",
+          "age": 43,
+          "gender": "女",
+          "occupation": "餐饮个体（共同经营）",
+          "occupation_class": 2,
+          "marital_status": "已婚",
+          "education": "初中",
+          "residence": {
+            "city": "长沙",
+            "district": "雨花区",
+            "years": 15
+          },
+          "housing": {
+            "tenure": "自有无贷",
+            "city": "长沙"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "长沙",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 200000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "刘子豪",
+          "id_card": "430111201104185213",
+          "age": 15,
+          "gender": "男",
+          "occupation": "高中生",
+          "occupation_class": 1,
+          "marital_status": "未婚",
+          "education": "高中在读",
+          "residence": {
+            "city": "长沙",
+            "district": "雨花区",
+            "years": 15
+          },
+          "housing": {
+            "tenure": "自有无贷",
+            "city": "长沙"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "长沙",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "monthly_income_total": 42000,
+      "annual_bonus": 0,
+      "monthly_expenses": {
+        "mortgage": 0,
+        "education": 2500,
+        "living": 18000,
+        "insurance": 1800,
+        "other": 7700
+      },
+      "deposits": [
+        {
+          "bank": "长沙银行",
+          "product": "3年定期",
+          "amount": 500000,
+          "rate": 0.026,
+          "maturity": "2027-03"
+        },
+        {
+          "bank": "工商银行",
+          "product": "大额存单",
+          "amount": 300000,
+          "rate": 0.027,
+          "maturity": "2028-01"
+        }
+      ],
+      "wealth_mgmt": [
+        {
+          "name": "招银理财季季宝",
+          "risk_level": "R2",
+          "amount": 250000,
+          "benchmark": "3.0%",
+          "maturity": "2026-12",
+          "pnl_pct": 0.028
+        },
+        {
+          "name": "建信理财安心日升",
+          "risk_level": "R2",
+          "amount": 150000,
+          "benchmark": "2.6%",
+          "maturity": "2026-09",
+          "pnl_pct": 0.021
+        }
+      ],
+      "funds": [],
+      "stocks": [],
+      "bonds": [],
+      "liabilities": [
+        {
+          "type": "商铺贷",
+          "balance": 1200000,
+          "rate": 0.048,
+          "remaining_years": 8,
+          "monthly_payment": 15200
+        }
+      ],
+      "policies": [
+        {
+          "policy_no": "MOCK-P003-01",
+          "holder": "刘志强",
+          "insured": "刘志强",
+          "type": "意外险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 200000,
+          "annual_premium": 600,
+          "payment_years": 1,
+          "effective_date": "2025-04-10",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "综合意外，含意外医疗"
+        },
+        {
+          "policy_no": "MOCK-P003-02",
+          "holder": "刘志强",
+          "insured": "王芳",
+          "type": "意外险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 200000,
+          "annual_premium": 600,
+          "payment_years": 1,
+          "effective_date": "2025-04-10",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "综合意外，含意外医疗"
+        }
+      ],
+      "goals": [
+        {
+          "type": "retirement",
+          "target_value_pv": 2000000,
+          "target_year": 2041,
+          "note": "夫妻养老储备（现值，无职工社保需自筹）"
+        },
+        {
+          "type": "education",
+          "target_value_pv": 1500000,
+          "target_year": 2029,
+          "note": "刘子豪海外本科留学费用（现值）"
+        }
+      ]
+    },
+    {
+      "household_id": "H-004",
+      "family_name": "王浩家",
+      "residence_city": "杭州",
+      "tags": [
+        "新婚",
+        "双职工",
+        "租房",
+        "无负债",
+        "攒首付"
+      ],
+      "income_stability": "企业",
+      "tax": {
+        "children": 0,
+        "elderly_only_child": false,
+        "housing": "rent"
+      },
+      "members": [
+        {
+          "name": "王浩",
+          "id_card": "330106199805122251",
+          "age": 28,
+          "gender": "男",
+          "occupation": "互联网后端工程师",
+          "occupation_class": 1,
+          "marital_status": "已婚",
+          "education": "本科",
+          "residence": {
+            "city": "杭州",
+            "district": "西湖区",
+            "years": 3
+          },
+          "housing": {
+            "tenure": "租房",
+            "city": "杭州"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "职工",
+            "city": "杭州",
+            "base": 18000,
+            "personal_monthly": 1890
+          },
+          "housing_fund_monthly": 4320,
+          "annual_income": 380000,
+          "group_insurance": [
+            "公司团体意外险10万",
+            "公司补充医疗"
+          ],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "林悦",
+          "id_card": "330106199901205264",
+          "age": 27,
+          "gender": "女",
+          "occupation": "UI设计师",
+          "occupation_class": 1,
+          "marital_status": "已婚",
+          "education": "本科",
+          "residence": {
+            "city": "杭州",
+            "district": "西湖区",
+            "years": 3
+          },
+          "housing": {
+            "tenure": "租房",
+            "city": "杭州"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "职工",
+            "city": "杭州",
+            "base": 12000,
+            "personal_monthly": 1260
+          },
+          "housing_fund_monthly": 2880,
+          "annual_income": 220000,
+          "group_insurance": [
+            "公司团体意外险10万"
+          ],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "monthly_income_total": 35000,
+      "annual_bonus": 60000,
+      "monthly_expenses": {
+        "mortgage": 5500,
+        "education": 0,
+        "living": 4500,
+        "insurance": 0,
+        "other": 2000
+      },
+      "deposits": [
+        {
+          "bank": "杭州银行",
+          "product": "1年定期",
+          "amount": 250000,
+          "rate": 0.019,
+          "maturity": "2027-02"
+        },
+        {
+          "bank": "招商银行",
+          "product": "活期存款",
+          "amount": 100000,
+          "rate": 0.002,
+          "maturity": ""
+        }
+      ],
+      "wealth_mgmt": [],
+      "funds": [
+        {
+          "name": "易方达沪深300ETF联接",
+          "code": "110020",
+          "amount": 90000,
+          "cost": 85000,
+          "value": 90000,
+          "pnl_pct": 0.0588
+        },
+        {
+          "name": "华安黄金ETF联接",
+          "code": "000217",
+          "amount": 60000,
+          "cost": 52000,
+          "value": 60000,
+          "pnl_pct": 0.1538
+        }
+      ],
+      "stocks": [],
+      "bonds": [],
+      "liabilities": [],
+      "policies": [],
+      "goals": [
+        {
+          "type": "housing",
+          "target_value_pv": 1500000,
+          "target_year": 2031,
+          "note": "5年内购房首付（现值）"
+        }
+      ]
+    },
+    {
+      "household_id": "H-005",
+      "family_name": "赵磊家",
+      "residence_city": "北京",
+      "tags": [
+        "二孩家庭",
+        "单收入",
+        "高负债",
+        "海淀学区"
+      ],
+      "income_stability": "企业",
+      "tax": {
+        "children": 2,
+        "elderly_only_child": true,
+        "housing": "loan"
+      },
+      "members": [
+        {
+          "name": "赵磊",
+          "id_card": "110108198603187234",
+          "age": 40,
+          "gender": "男",
+          "occupation": "互联网公司技术总监",
+          "occupation_class": 1,
+          "marital_status": "已婚",
+          "education": "硕士",
+          "residence": {
+            "city": "北京",
+            "district": "海淀区",
+            "years": 8
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "北京"
+          },
+          "vehicles": [
+            {
+              "model": "特斯拉Model Y",
+              "purchase_year": 2023,
+              "value": 200000
+            }
+          ],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "职工",
+            "city": "北京",
+            "base": 30000,
+            "personal_monthly": 3172
+          },
+          "housing_fund_monthly": 7200,
+          "annual_income": 800000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 2,
+            "monthly": 3000
+          }
+        },
+        {
+          "name": "周琳",
+          "id_card": "110108198807155282",
+          "age": 38,
+          "gender": "女",
+          "occupation": "全职太太",
+          "occupation_class": 1,
+          "marital_status": "已婚",
+          "education": "本科",
+          "residence": {
+            "city": "北京",
+            "district": "海淀区",
+            "years": 8
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "北京"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "北京",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "赵一辰",
+          "id_card": "110108202001105231",
+          "age": 6,
+          "gender": "男",
+          "occupation": "小学生",
+          "occupation_class": 1,
+          "marital_status": "未婚",
+          "education": "小学在读",
+          "residence": {
+            "city": "北京",
+            "district": "海淀区",
+            "years": 6
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "北京"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "北京",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "赵一诺",
+          "id_card": "110108202409085232",
+          "age": 2,
+          "gender": "女",
+          "occupation": "学龄前",
+          "occupation_class": 1,
+          "marital_status": "未婚",
+          "education": "无",
+          "residence": {
+            "city": "北京",
+            "district": "海淀区",
+            "years": 2
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "北京"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "北京",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "monthly_income_total": 48000,
+      "annual_bonus": 150000,
+      "monthly_expenses": {
+        "mortgage": 18000,
+        "education": 6000,
+        "living": 8000,
+        "insurance": 2300,
+        "other": 1533
+      },
+      "deposits": [
+        {
+          "bank": "工商银行",
+          "product": "1年定期",
+          "amount": 200000,
+          "rate": 0.0175,
+          "maturity": "2026-11"
+        },
+        {
+          "bank": "招商银行",
+          "product": "活期存款",
+          "amount": 100000,
+          "rate": 0.002,
+          "maturity": ""
+        }
+      ],
+      "wealth_mgmt": [],
+      "funds": [
+        {
+          "name": "富国天惠成长混合",
+          "code": "161005",
+          "amount": 250000,
+          "cost": 230000,
+          "value": 250000,
+          "pnl_pct": 0.087
+        },
+        {
+          "name": "天弘中证500指数",
+          "code": "000962",
+          "amount": 200000,
+          "cost": 215000,
+          "value": 200000,
+          "pnl_pct": -0.0698
+        }
+      ],
+      "stocks": [
+        {
+          "name": "贵州茅台",
+          "amount": 80000,
+          "pnl_pct": 0.12
+        },
+        {
+          "name": "比亚迪",
+          "amount": 70000,
+          "pnl_pct": 0.05
+        },
+        {
+          "name": "中芯国际",
+          "amount": 50000,
+          "pnl_pct": -0.03
+        }
+      ],
+      "bonds": [],
+      "liabilities": [
+        {
+          "type": "房贷",
+          "balance": 3200000,
+          "rate": 0.042,
+          "remaining_years": 22,
+          "monthly_payment": 18000
+        }
+      ],
+      "policies": [
+        {
+          "policy_no": "MOCK-P005-01",
+          "holder": "赵磊",
+          "insured": "赵磊",
+          "type": "重疾险",
+          "insurer": "示例-友邦人寿",
+          "sum_assured": 500000,
+          "annual_premium": 12500,
+          "payment_years": 20,
+          "effective_date": "2021-08-15",
+          "cash_value": 31000,
+          "status": "有效",
+          "notes": "含中症赔付60%"
+        },
+        {
+          "policy_no": "MOCK-P005-02",
+          "holder": "赵磊",
+          "insured": "赵磊",
+          "type": "定期寿险",
+          "insurer": "示例-太保人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 5600,
+          "payment_years": 20,
+          "effective_date": "2021-08-15",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "保至60岁，覆盖房贷"
+        },
+        {
+          "policy_no": "MOCK-P005-03",
+          "holder": "赵磊",
+          "insured": "赵磊",
+          "type": "百万医疗险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 1200,
+          "payment_years": 1,
+          "effective_date": "2025-01-10",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "20年保证续保款"
+        },
+        {
+          "policy_no": "MOCK-P005-04",
+          "holder": "赵磊",
+          "insured": "周琳",
+          "type": "百万医疗险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 1200,
+          "payment_years": 1,
+          "effective_date": "2025-01-10",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "20年保证续保款"
+        },
+        {
+          "policy_no": "MOCK-P005-05",
+          "holder": "赵磊",
+          "insured": "赵一辰",
+          "type": "百万医疗险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 300,
+          "payment_years": 1,
+          "effective_date": "2025-01-10",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "20年保证续保款"
+        },
+        {
+          "policy_no": "MOCK-P005-06",
+          "holder": "赵磊",
+          "insured": "赵一诺",
+          "type": "百万医疗险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 300,
+          "payment_years": 1,
+          "effective_date": "2025-01-10",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "20年保证续保款"
+        }
+      ],
+      "goals": [
+        {
+          "type": "education",
+          "target_value_pv": 700000,
+          "target_year": 2038,
+          "note": "赵一辰教育金（现值，含国际学校）"
+        },
+        {
+          "type": "education",
+          "target_value_pv": 500000,
+          "target_year": 2044,
+          "note": "赵一诺教育金（现值）"
+        },
+        {
+          "type": "retirement",
+          "target_value_pv": 240000,
+          "target_year": 2046,
+          "note": "赵磊60岁后年度生活补充（现值，按年计240000）"
+        }
+      ]
+    },
+    {
+      "household_id": "H-006",
+      "family_name": "孙建国家",
+      "residence_city": "西安",
+      "tags": [
+        "临退休",
+        "国企双职工",
+        "无贷",
+        "保守理财"
+      ],
+      "income_stability": "体制内",
+      "tax": {
+        "children": 0,
+        "elderly_only_child": false,
+        "housing": "none"
+      },
+      "members": [
+        {
+          "name": "孙建国",
+          "id_card": "610113196802227235",
+          "age": 58,
+          "gender": "男",
+          "occupation": "国企设备主管",
+          "occupation_class": 2,
+          "marital_status": "已婚",
+          "education": "大专",
+          "residence": {
+            "city": "西安",
+            "district": "雁塔区",
+            "years": 30
+          },
+          "housing": {
+            "tenure": "自有无贷",
+            "city": "西安"
+          },
+          "vehicles": [
+            {
+              "model": "大众朗逸",
+              "purchase_year": 2016,
+              "value": 50000
+            }
+          ],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "职工",
+            "city": "西安",
+            "base": 9000,
+            "personal_monthly": 950
+          },
+          "housing_fund_monthly": 2160,
+          "annual_income": 150000,
+          "group_insurance": [
+            "单位补充医疗"
+          ],
+          "elderly_support": {
+            "count": 1,
+            "monthly": 800
+          }
+        },
+        {
+          "name": "李淑华",
+          "id_card": "610113197104195267",
+          "age": 55,
+          "gender": "女",
+          "occupation": "国企财务人员",
+          "occupation_class": 1,
+          "marital_status": "已婚",
+          "education": "本科",
+          "residence": {
+            "city": "西安",
+            "district": "雁塔区",
+            "years": 28
+          },
+          "housing": {
+            "tenure": "自有无贷",
+            "city": "西安"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "职工",
+            "city": "西安",
+            "base": 7000,
+            "personal_monthly": 739
+          },
+          "housing_fund_monthly": 1680,
+          "annual_income": 120000,
+          "group_insurance": [
+            "单位补充医疗"
+          ],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "monthly_income_total": 20000,
+      "annual_bonus": 30000,
+      "monthly_expenses": {
+        "mortgage": 0,
+        "education": 0,
+        "living": 7000,
+        "insurance": 0,
+        "other": 2000
+      },
+      "deposits": [
+        {
+          "bank": "工商银行",
+          "product": "大额存单3年",
+          "amount": 1200000,
+          "rate": 0.027,
+          "maturity": "2028-05"
+        },
+        {
+          "bank": "工商银行",
+          "product": "活期存款",
+          "amount": 50000,
+          "rate": 0.002,
+          "maturity": ""
+        }
+      ],
+      "wealth_mgmt": [],
+      "funds": [],
+      "stocks": [],
+      "bonds": [
+        {
+          "name": "储蓄国债(电子式)2025年第五期",
+          "amount": 300000,
+          "rate": 0.025,
+          "term": "5年"
+        }
+      ],
+      "liabilities": [],
+      "policies": [],
+      "goals": [
+        {
+          "type": "retirement",
+          "target_value_pv": 96000,
+          "target_year": 2028,
+          "note": "退休后每月8000元生活补充（现值，按年计96000）"
+        },
+        {
+          "type": "medical",
+          "target_value_pv": 300000,
+          "target_year": 2028,
+          "note": "医疗应急储备金（现值）"
+        }
+      ]
+    },
+    {
+      "household_id": "H-007",
+      "family_name": "陆远家",
+      "residence_city": "上海",
+      "tags": [
+        "自由职业",
+        "单身",
+        "收入波动大",
+        "无保单"
+      ],
+      "income_stability": "自由职业",
+      "tax": {
+        "children": 0,
+        "elderly_only_child": false,
+        "housing": "rent"
+      },
+      "members": [
+        {
+          "name": "陆远",
+          "id_card": "310104199309107216",
+          "age": 33,
+          "gender": "男",
+          "occupation": "自由品牌设计师",
+          "occupation_class": 2,
+          "marital_status": "未婚",
+          "education": "本科",
+          "residence": {
+            "city": "上海",
+            "district": "徐汇区",
+            "years": 6
+          },
+          "housing": {
+            "tenure": "租房",
+            "city": "上海"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "灵活就业",
+            "city": "上海",
+            "base": 8000,
+            "personal_monthly": 1600
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 550000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "monthly_income_total": 38000,
+      "annual_bonus": 0,
+      "monthly_expenses": {
+        "mortgage": 6500,
+        "education": 0,
+        "living": 4000,
+        "insurance": 0,
+        "other": 2000
+      },
+      "deposits": [
+        {
+          "bank": "招商银行",
+          "product": "1年定期",
+          "amount": 180000,
+          "rate": 0.0155,
+          "maturity": "2026-10"
+        },
+        {
+          "bank": "招商银行",
+          "product": "活期存款",
+          "amount": 70000,
+          "rate": 0.002,
+          "maturity": ""
+        }
+      ],
+      "wealth_mgmt": [],
+      "funds": [
+        {
+          "name": "易方达优质精选混合",
+          "code": "110011",
+          "amount": 100000,
+          "cost": 92000,
+          "value": 100000,
+          "pnl_pct": 0.087
+        }
+      ],
+      "stocks": [
+        {
+          "name": "贵州茅台",
+          "amount": 150000,
+          "pnl_pct": 0.22
+        },
+        {
+          "name": "宁德时代",
+          "amount": 120000,
+          "pnl_pct": 0.15
+        },
+        {
+          "name": "东方财富",
+          "amount": 130000,
+          "pnl_pct": 0.169
+        }
+      ],
+      "bonds": [],
+      "liabilities": [],
+      "policies": [],
+      "goals": [
+        {
+          "type": "retirement",
+          "target_value_pv": 3000000,
+          "target_year": 2043,
+          "note": "50岁前积累300万金融资产（现值）"
+        }
+      ]
+    },
+    {
+      "household_id": "H-008",
+      "family_name": "郑国栋家",
+      "residence_city": "宁波",
+      "tags": [
+        "企业主",
+        "高净值",
+        "经营贷",
+        "传承规划"
+      ],
+      "income_stability": "企业",
+      "tax": {
+        "children": 1,
+        "elderly_only_child": false,
+        "housing": "none"
+      },
+      "members": [
+        {
+          "name": "郑国栋",
+          "id_card": "330212197803158237",
+          "age": 48,
+          "gender": "男",
+          "occupation": "制造企业创始人",
+          "occupation_class": 2,
+          "marital_status": "已婚",
+          "education": "硕士(EMBA)",
+          "residence": {
+            "city": "宁波",
+            "district": "鄞州区",
+            "years": 20
+          },
+          "housing": {
+            "tenure": "自有无贷",
+            "city": "宁波"
+          },
+          "vehicles": [
+            {
+              "model": "奔驰GLE",
+              "purchase_year": 2021,
+              "value": 600000
+            }
+          ],
+          "smoker": false,
+          "health_flags": [
+            "高血压一级"
+          ],
+          "social_security": {
+            "type": "职工",
+            "city": "宁波",
+            "base": 25000,
+            "personal_monthly": 2625
+          },
+          "housing_fund_monthly": 6000,
+          "annual_income": 900000,
+          "group_insurance": [
+            "企业团体意外险"
+          ],
+          "elderly_support": {
+            "count": 2,
+            "monthly": 3000
+          }
+        },
+        {
+          "name": "吴敏",
+          "id_card": "330212198108225268",
+          "age": 45,
+          "gender": "女",
+          "occupation": "企业财务负责人",
+          "occupation_class": 1,
+          "marital_status": "已婚",
+          "education": "本科",
+          "residence": {
+            "city": "宁波",
+            "district": "鄞州区",
+            "years": 18
+          },
+          "housing": {
+            "tenure": "自有无贷",
+            "city": "宁波"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "职工",
+            "city": "宁波",
+            "base": 12000,
+            "personal_monthly": 1260
+          },
+          "housing_fund_monthly": 2880,
+          "annual_income": 180000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "郑一鸣",
+          "id_card": "330212200905155231",
+          "age": 17,
+          "gender": "男",
+          "occupation": "高中生（国际部）",
+          "occupation_class": 1,
+          "marital_status": "未婚",
+          "education": "高中在读",
+          "residence": {
+            "city": "宁波",
+            "district": "鄞州区",
+            "years": 17
+          },
+          "housing": {
+            "tenure": "自有无贷",
+            "city": "宁波"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "宁波",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "private_equity": {
+        "name": "宁波某精密制造有限公司股权",
+        "valuation": 5000000,
+        "note": "经营性股权估值，流动性差，不计入流动资产"
+      },
+      "monthly_income_total": 80000,
+      "annual_bonus": 200000,
+      "monthly_expenses": {
+        "mortgage": 0,
+        "education": 8000,
+        "living": 18000,
+        "insurance": 2400,
+        "other": 6600
+      },
+      "deposits": [
+        {
+          "bank": "中国银行",
+          "product": "大额存单3年",
+          "amount": 1000000,
+          "rate": 0.026,
+          "maturity": "2027-09"
+        },
+        {
+          "bank": "宁波银行",
+          "product": "2年定期",
+          "amount": 600000,
+          "rate": 0.021,
+          "maturity": "2026-12"
+        },
+        {
+          "bank": "招商银行",
+          "product": "活期存款",
+          "amount": 400000,
+          "rate": 0.002,
+          "maturity": ""
+        }
+      ],
+      "wealth_mgmt": [
+        {
+          "name": "中银理财稳富三个月定开",
+          "risk_level": "R2",
+          "amount": 800000,
+          "benchmark": "3.1%",
+          "maturity": "2026-12",
+          "pnl_pct": 0.028
+        },
+        {
+          "name": "宁银理财惠享日日盈",
+          "risk_level": "R2",
+          "amount": 700000,
+          "benchmark": "2.9%",
+          "maturity": "2026-10",
+          "pnl_pct": 0.025
+        }
+      ],
+      "funds": [
+        {
+          "name": "易方达蓝筹精选混合",
+          "code": "005827",
+          "amount": 300000,
+          "cost": 280000,
+          "value": 300000,
+          "pnl_pct": 0.0714
+        },
+        {
+          "name": "华夏回报混合",
+          "code": "002001",
+          "amount": 300000,
+          "cost": 330000,
+          "value": 300000,
+          "pnl_pct": -0.0909
+        },
+        {
+          "name": "华安黄金ETF联接",
+          "code": "000217",
+          "amount": 200000,
+          "cost": 175000,
+          "value": 200000,
+          "pnl_pct": 0.1429
+        }
+      ],
+      "stocks": [],
+      "bonds": [],
+      "liabilities": [
+        {
+          "type": "经营贷",
+          "balance": 3000000,
+          "rate": 0.045,
+          "remaining_years": 5,
+          "monthly_payment": 11250
+        }
+      ],
+      "policies": [
+        {
+          "policy_no": "MOCK-P008-01",
+          "holder": "宁波某精密制造有限公司",
+          "insured": "郑国栋",
+          "type": "意外险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 1000000,
+          "annual_premium": 2000,
+          "payment_years": 1,
+          "effective_date": "2025-05-01",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "企业团体意外险，主被保险人为企业核心人员"
+        }
+      ],
+      "goals": [
+        {
+          "type": "legacy",
+          "target_value_pv": 5000000,
+          "target_year": 2043,
+          "note": "企业与股权有序传承规划（现值口径）"
+        },
+        {
+          "type": "education",
+          "target_value_pv": 2000000,
+          "target_year": 2029,
+          "note": "郑一鸣海外本科+硕士留学费用（现值）"
+        },
+        {
+          "type": "retirement",
+          "target_value_pv": 5000000,
+          "target_year": 2038,
+          "note": "夫妻养老金补充（现值）"
+        }
+      ]
+    },
+    {
+      "household_id": "H-009",
+      "family_name": "赵和平家",
+      "residence_city": "青岛",
+      "tags": [
+        "二孩家庭",
+        "三代同堂",
+        "哮喘儿童",
+        "马拉松跑者",
+        "中年转岗",
+        "教育高投入"
+      ],
+      "income_stability": "企业",
+      "tax": {
+        "children": 2,
+        "elderly_only_child": false,
+        "housing": "loan"
+      },
+      "members": [
+        {
+          "name": "赵和平",
+          "id_card": "370203198503104231",
+          "age": 41,
+          "gender": "男",
+          "occupation": "智能制造企业生产经理",
+          "occupation_class": 2,
+          "marital_status": "已婚",
+          "education": "本科",
+          "residence": {
+            "city": "青岛",
+            "district": "市北区",
+            "years": 12
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "青岛"
+          },
+          "vehicles": [
+            {
+              "model": "大众途观L",
+              "purchase_year": 2019,
+              "value": 80000
+            },
+            {
+              "model": "比亚迪海鸥",
+              "purchase_year": 2024,
+              "value": 60000
+            }
+          ],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "职工",
+            "city": "青岛",
+            "base": 18000,
+            "personal_monthly": 1890
+          },
+          "housing_fund_monthly": 4320,
+          "annual_income": 400000,
+          "group_insurance": [
+            "公司团体意外险5万"
+          ],
+          "elderly_support": {
+            "count": 2,
+            "monthly": 2500
+          }
+        },
+        {
+          "name": "王雪梅",
+          "id_card": "370203198706225242",
+          "age": 39,
+          "gender": "女",
+          "occupation": "三甲医院护士",
+          "occupation_class": 2,
+          "marital_status": "已婚",
+          "education": "大专",
+          "residence": {
+            "city": "青岛",
+            "district": "市北区",
+            "years": 10
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "青岛"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [
+            "轻度乳腺增生"
+          ],
+          "social_security": {
+            "type": "职工",
+            "city": "青岛",
+            "base": 7000,
+            "personal_monthly": 735
+          },
+          "housing_fund_monthly": 700,
+          "annual_income": 150000,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "赵子萱",
+          "id_card": "370203201301084226",
+          "age": 13,
+          "gender": "女",
+          "occupation": "初中生",
+          "occupation_class": 1,
+          "marital_status": "未婚",
+          "education": "初中在读",
+          "residence": {
+            "city": "青岛",
+            "district": "市北区",
+            "years": 13
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "青岛"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [],
+          "social_security": {
+            "type": "居民",
+            "city": "青岛",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        },
+        {
+          "name": "赵沐辰",
+          "id_card": "370203202105124239",
+          "age": 5,
+          "gender": "男",
+          "occupation": "幼儿园在读",
+          "occupation_class": 1,
+          "marital_status": "未婚",
+          "education": "幼儿园",
+          "residence": {
+            "city": "青岛",
+            "district": "市北区",
+            "years": 5
+          },
+          "housing": {
+            "tenure": "自有的贷",
+            "city": "青岛"
+          },
+          "vehicles": [],
+          "smoker": false,
+          "health_flags": [
+            "哮喘-间歇性发作"
+          ],
+          "social_security": {
+            "type": "居民",
+            "city": "青岛",
+            "base": 0,
+            "personal_monthly": 0
+          },
+          "housing_fund_monthly": 0,
+          "annual_income": 0,
+          "group_insurance": [],
+          "elderly_support": {
+            "count": 0,
+            "monthly": 0
+          }
+        }
+      ],
+      "monthly_income_total": 38000,
+      "annual_bonus": 60000,
+      "monthly_expenses": {
+        "mortgage": 7000,
+        "education": 6500,
+        "living": 9000,
+        "insurance": 1400,
+        "other": 2600
+      },
+      "deposits": [
+        {
+          "bank": "青岛银行",
+          "product": "3年定期",
+          "amount": 150000,
+          "rate": 0.023,
+          "maturity": "2027-11"
+        },
+        {
+          "bank": "招商银行",
+          "product": "活期存款",
+          "amount": 100000,
+          "rate": 0.002,
+          "maturity": ""
+        }
+      ],
+      "wealth_mgmt": [
+        {
+          "name": "青岛银行金鼎稳健理财",
+          "risk_level": "R2",
+          "amount": 200000,
+          "benchmark": "2.9%",
+          "maturity": "2026-12",
+          "pnl_pct": 0.026
+        }
+      ],
+      "funds": [
+        {
+          "name": "华夏沪深300ETF联接",
+          "code": "000051",
+          "amount": 80000,
+          "cost": 92000,
+          "value": 80000,
+          "pnl_pct": -0.1304
+        }
+      ],
+      "stocks": [],
+      "bonds": [],
+      "liabilities": [
+        {
+          "type": "房贷",
+          "balance": 1200000,
+          "rate": 0.038,
+          "remaining_years": 15,
+          "monthly_payment": 7000
+        },
+        {
+          "type": "装修贷",
+          "balance": 150000,
+          "rate": 0.045,
+          "remaining_years": 3,
+          "monthly_payment": 1800
+        }
+      ],
+      "policies": [
+        {
+          "policy_no": "MOCK-P009-01",
+          "holder": "赵和平",
+          "insured": "赵和平",
+          "type": "百万医疗险",
+          "insurer": "示例-平安人寿",
+          "sum_assured": 2000000,
+          "annual_premium": 800,
+          "payment_years": 1,
+          "effective_date": "2023-04-15",
+          "cash_value": 0,
+          "status": "有效",
+          "notes": "投保时标准体"
+        },
+        {
+          "policy_no": "MOCK-P009-02",
+          "holder": "王桂芳(岳母)",
+          "insured": "王雪梅",
+          "type": "增额终身寿险",
+          "insurer": "示例-泰康人寿",
+          "sum_assured": 350000,
+          "annual_premium": 20000,
+          "payment_years": 10,
+          "effective_date": "2021-09-01",
+          "cash_value": 185000,
+          "status": "有效",
+          "notes": "投保人为岳母王桂芳；投保人变更与婚姻资产安排待规划"
+        }
+      ],
+      "goals": [
+        {
+          "type": "education",
+          "target_value_pv": 800000,
+          "target_year": 2031,
+          "note": "赵子萱本科（备选海外）费用（现值）"
+        },
+        {
+          "type": "education",
+          "target_value_pv": 300000,
+          "target_year": 2039,
+          "note": "赵沐辰教育金（现值）"
+        },
+        {
+          "type": "retirement",
+          "target_value_pv": 96000,
+          "target_year": 2045,
+          "note": "赵和平60岁后年度生活补充（现值）"
+        },
+        {
+          "type": "housing",
+          "target_value_pv": 600000,
+          "target_year": 2030,
+          "note": "改善型四居换购首付（现值）"
+        },
+        {
+          "type": "medical",
+          "target_value_pv": 200000,
+          "target_year": 2028,
+          "note": "父亲糖尿病医疗储备（现值）"
+        }
+      ]
+    }
+  ]
+}

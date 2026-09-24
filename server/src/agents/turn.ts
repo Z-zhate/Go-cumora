@@ -18,6 +18,7 @@
  * which writes the message in one shot and broadcasts CH_MESSAGE_NEW.
  */
 import type { ResponseInputItem, ResponseStreamEvent } from 'openai/resources/responses/responses'
+import { spawn } from 'node:child_process'
 import { env } from '../env.js'
 import { redis } from '../redis.js'
 import { classifyInboxTriage, gateSyntheticWake } from './inbox-triage.js'
@@ -664,17 +665,104 @@ function renderContext(
   return lines.join('\n')
 }
 
-/* ─── Text-file extraction for agent context ─────────────────────────
- * When a user (or another agent) attaches a text-like file, we fetch up to
- * MAX_TEXT_ATTACHMENT_BYTES of bytes and inject them directly into the
- * agent's wake prompt as a fenced code block. This is the difference
- * between "an agent NOTICES Alice sent me a config.yaml" and "an agent
- * actually READS the config.yaml" — Skype-like behaviour.
+/* ─── Attachment text extraction for agent context ───────────────────
+ * When a user (or another agent) attaches a file, we extract readable text
+ * and inject it into the agent's wake prompt as a fenced code block. This is
+ * the difference between "an agent NOTICES Alice sent me a config.yaml" and
+ * "an agent actually READS the config.yaml" — Skype-like behaviour.
+ *
+ * Three tiers by mime:
+ *   text-like (text/*, json/yaml/toml) — raw bytes, 50 KB cap.
+ *   PDF (application/pdf) — `pdftotext` text layer, 20 pages / 100 KB cap.
+ *     Scanned PDFs (no text layer) yield ~empty text and fall back to the
+ *     pointer-only line — the model must say so, not hallucinate.
+ *   everything else — pointer-only line, no fetch at all.
  */
-const MAX_TEXT_ATTACHMENT_BYTES = 50_000  // 50 KB per file
-const TEXT_LIKE_MIMES = new Set([
-  'application/json', 'application/x-yaml', 'application/x-toml',
-])
+const MAX_TEXT_ATTACHMENT_BYTES = 50_000  // 50 KB per text file
+const MAX_PDF_PAGES = 20
+const MAX_PDF_TEXT_BYTES = 100_000  // 100 KB per PDF
+const MAX_PDF_FETCH_BYTES = 15 * 1024 * 1024  // 15 MB fetch cap; larger PDFs stay pointer-only
+const PDF_EXTRACT_TIMEOUT_MS = 30_000  // pdftotext wall-clock cap
+const TEXT_LIKE_MIMES: Record<string, true> = {
+  'application/json': true, 'application/x-yaml': true, 'application/x-toml': true,
+}
+const PDF_MIMES: Record<string, true> = { 'application/pdf': true }
+
+interface TextExcerpt { lang: string; text: string; truncated: boolean }
+
+/** Fetch attachment bytes. Same-origin /uploads goes through the runtime
+ *  URL (works in pod AND on server); anything else re-signs just-in-time.
+ *  Returns null on any failure — callers fall back to pointer-only. */
+async function fetchAttachmentBytes(att: InboxAttachment, maxBytes: number): Promise<Buffer | null> {
+  if (!att.url) return null
+  if (att.url.startsWith('/uploads/')) {
+    // Same-origin fetch via the runtime base (pod: CGPOOL_AGENT_RUNTIME_URL,
+    // server: local port). Never read UPLOAD_DIR from disk: pods don't have it.
+    const base = (process.env.CGPOOL_AGENT_RUNTIME_URL ?? '').replace(/\/runtime\/?$/, '')
+      || `http://127.0.0.1:${process.env.PORT ?? '5181'}`
+    const r = await fetch(base + att.url, { signal: AbortSignal.timeout(15000) }).catch(() => null)
+    if (!r || !r.ok) return null
+    const buf = Buffer.from(await r.arrayBuffer())
+    if (buf.length === 0 || buf.length > maxBytes) return null
+    return buf
+  }
+  // R2 / external URL — re-sign just-in-time so an old persisted URL
+  // doesn't 403 at the Worker, then fetch with a short timeout so a
+  // flaky bucket can't stall the wake.
+  const fresh = await freshAttachmentUrl(att)
+  if (!/^https?:\/\//.test(fresh)) return null
+  const r = await fetch(fresh, { signal: AbortSignal.timeout(15000) }).catch(() => null)
+  if (!r || !r.ok) return null
+  const buf = Buffer.from(await r.arrayBuffer())
+  if (buf.length === 0 || buf.length > maxBytes) return null
+  return buf
+}
+
+/** Extract text from one PDF buffer via poppler's `pdftotext` (stdin → stdout).
+ *  Native extractor on purpose: in-process pdfjs needs a canvas-backed
+ *  DOMMatrix polyfill plus CJK cMap data, neither of which ships in the pod
+ *  image; poppler handles CMaps/encodings natively with no JS runtime
+ *  coupling. Scanned/image-only PDFs yield ~empty text. Never throws — any
+ *  failure (binary missing, garbage bytes, timeout) collapses to ''. */
+function extractPdfText(buf: Buffer): Promise<string> {
+  // Executor form, not Promise.withResolvers: the pod image ships Node 20
+  // (V8 11.x), where withResolvers is undefined — using it would throw here.
+  return new Promise((resolve) => {
+    const child = spawn('pdftotext', ['-q', '-f', '1', '-l', String(MAX_PDF_PAGES), '-', '-'], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+    })
+    const chunks: Buffer[] = []
+    let bytes = 0
+    let settled = false
+    const done = (text: string): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(text.slice(0, MAX_PDF_TEXT_BYTES))
+    }
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      done('')
+    }, PDF_EXTRACT_TIMEOUT_MS)
+    child.stdout.on('data', (c: Buffer) => {
+      bytes += c.length
+      if (bytes <= MAX_PDF_TEXT_BYTES + 4096) chunks.push(c)
+    })
+    child.on('error', (err) => {
+      // Only the "binary missing / not executable" case is worth a loud log:
+      // a malformed PDF is routine (exit 1, empty output → pointer fallback),
+      // but a vanished pdftotext silently degrades EVERY pdf to a pointer.
+      console.warn(`[excerpt] pdftotext unavailable: ${err.message}`)
+      done('')
+    })
+    child.on('close', () => {
+      done(Buffer.concat(chunks).toString('utf8').replace(/[ \t]+/g, ' ').trim())
+    })
+    // pdftotext may exit before draining stdin (malformed PDF) → EPIPE.
+    child.stdin.on('error', () => { /* surfaced via close/error above */ })
+    child.stdin.end(buf)
+  })
+}
 
 /** Return a short fence language label for a mime, used purely as a hint
  *  for syntax highlighting on the agent's side. */
@@ -685,63 +773,39 @@ function langFromMime(mime: string, name: string): string {
   if (mime === 'text/html') return 'html'
   if (mime === 'application/x-yaml') return 'yaml'
   if (mime === 'application/x-toml') return 'toml'
+  if (mime === 'application/pdf') return 'pdf-text'
   // Last resort — pull a hint from the file extension.
   const ext = name.includes('.') ? name.split('.').pop()?.toLowerCase() ?? '' : ''
-  if (['ts','js','py','go','rs','sh','sql','yml','yaml','toml','md','json','csv'].includes(ext)) return ext
+  if (['ts', 'js', 'py', 'go', 'rs', 'sh', 'sql', 'yml', 'yaml', 'toml', 'md', 'json', 'csv'].includes(ext)) return ext
   return ''
 }
 
-interface TextExcerpt { lang: string; text: string; truncated: boolean }
-
-/** Read a single text-like attachment, returning at most MAX_TEXT_ATTACHMENT_BYTES.
- *  Returns null for non-text mimes or fetch failures — callers fall back to
- *  the "[attachment: file ...]" pointer-only line. */
+/** Read one attachment into an excerpt. Text-like → raw bytes; PDF → text
+ *  layer; anything else (or any fetch/parse failure, or scanned PDF with no
+ *  text layer) → null, and callers fall back to the pointer-only line. */
 async function readTextAttachment(att: InboxAttachment): Promise<TextExcerpt | null> {
   const mime = (att.mime ?? '').toLowerCase()
-  const looksTextual = mime.startsWith('text/') || TEXT_LIKE_MIMES.has(mime)
-  if (!looksTextual) return null
-
-  let buf: Buffer | null = null
-  if (att.url.startsWith('/uploads/')) {
-    // Local-mode file — read straight from disk to avoid a needless HTTP hop.
-    try {
-      const { readFile } = await import('node:fs/promises')
-      const { join } = await import('node:path')
-      const { UPLOAD_DIR } = await import('../storage.js')
-      const rel = att.url.replace(/^\/uploads\//, '')
-      const data = await readFile(join(UPLOAD_DIR, rel))
-      buf = Buffer.from(data)
-    } catch {
-      return null
-    }
-  } else {
-    // R2 / external URL — re-sign just-in-time so an old persisted URL
-    // doesn't 403 at the Worker, then fetch with a short timeout so a
-    // flaky bucket can't stall the wake.
-    const fresh = await freshAttachmentUrl(att)
-    if (!/^https?:\/\//.test(fresh)) return null
-    try {
-      const r = await fetch(fresh, { signal: AbortSignal.timeout(5000) })
-      if (!r.ok) return null
-      buf = Buffer.from(await r.arrayBuffer())
-    } catch {
-      return null
-    }
+  if (mime.startsWith('text/') || TEXT_LIKE_MIMES[mime]) {
+    const buf = await fetchAttachmentBytes(att, MAX_TEXT_ATTACHMENT_BYTES + 1)
+    if (!buf) return null
+    const truncated = buf.length > MAX_TEXT_ATTACHMENT_BYTES
+    const sliced = truncated ? buf.subarray(0, MAX_TEXT_ATTACHMENT_BYTES) : buf
+    return { lang: langFromMime(mime, att.name), text: sliced.toString('utf8'), truncated }
   }
-  if (!buf) return null
-  const truncated = buf.length > MAX_TEXT_ATTACHMENT_BYTES
-  const sliced = truncated ? buf.subarray(0, MAX_TEXT_ATTACHMENT_BYTES) : buf
-  return {
-    lang: langFromMime(mime, att.name),
-    text: sliced.toString('utf8'),
-    truncated,
+  if (PDF_MIMES[mime]) {
+    const buf = await fetchAttachmentBytes(att, MAX_PDF_FETCH_BYTES)
+    if (!buf) return null
+    const text = await extractPdfText(buf).catch(() => '')
+    if (!text.trim()) return null
+    return { lang: 'pdf-text', text, truncated: text.length >= MAX_PDF_TEXT_BYTES }
   }
+  return null
 }
 
-/** Load text excerpts for every text-like attachment in the inbox in
- *  parallel. Returns a Map keyed by message id so renderContext can
- *  inline the content under the matching line. */
-async function loadTextExcerpts(items: InboxRow[]): Promise<Map<string, TextExcerpt>> {
+/** Load excerpts for every text-like or PDF attachment in the inbox (or
+ *  context — same row shape) in parallel. Returns a Map keyed by message id
+ *  so renderContext can inline the content under the matching line. */
+async function loadTextExcerpts(items: Array<Pick<InboxRow, 'id' | 'attachment'>>): Promise<Map<string, TextExcerpt>> {
   const out = new Map<string, TextExcerpt>()
   const work: Array<Promise<void>> = []
   for (const m of items) {
@@ -1941,13 +2005,17 @@ export async function runAgentTurn(agentId: string, options: AgentTurnOptions = 
         .join('\n')
   ).slice(0, 4000)
 
-  const [context, memory, climate, textExcerpts, skillsIndex] = await Promise.all([
+  const [context, memory, climate, skillsIndex] = await Promise.all([
     preloadedContext ? Promise.resolve(preloadedContext) : loadContext(agentId, convoIds),
     loadMemory(agentId, memoryQuery),
     loadClimate(agentId),
-    loadTextExcerpts(inbox),
     runtime.loadSkillsIndex(agentId),
   ])
+  // Excerpts cover BOTH inbox and context rows: inbox holds only the unread
+  // tail, but the PDF message may already be marked read (older wake
+  // consumed it) while still visible in context. Keyed by message id so
+  // renderContext inlines under the matching line either way.
+  const textExcerpts = await loadTextExcerpts([...inbox, ...context])
   await runtime.recordEvent({
     runId, agentId, companyId: runCompanyId,
     kind: 'context.loaded',

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 //go:embed fixtures/households.json
@@ -254,6 +255,26 @@ func (s *Store) LookupIDCard(idCard string) (*Household, *Member, bool) {
 		return nil, nil, false
 	}
 	return loc.household, loc.member, true
+}
+
+// LookupName locates a household + member by exact member name.
+// Member names are unique across all fixtures (verified: 24 members, no dupes),
+// so exact match is unambiguous. Cross-check with id_card when available.
+func (s *Store) LookupName(name string) (*Household, *Member, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil, false
+	}
+	for i := range s.Households {
+		h := &s.Households[i]
+		for j := range h.Members {
+			m := &h.Members[j]
+			if m.Name == name {
+				return h, m, true
+			}
+		}
+	}
+	return nil, nil, false
 }
 
 // HouseholdIDs returns sorted household ids (stable listing order).

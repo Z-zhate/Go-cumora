@@ -12,16 +12,10 @@ license: MIT（references/01-04、scripts/*.py、assets/ 继承自 MIT 的 perso
 面向家庭客户的一体化分析技能：财务体检 → 保障缺口 → 产品对比推荐 → 利益测算 → 长期经营计划与跟进。
 数据一律来自两个 Mock 服务（`finance_mock` :8891 / `insurance_mock` :8892）与本地脚本。
 
-> **服务不可达时明确报错（输出 MOCK_SERVICE_UNREACHABLE 的上下文），绝不编造金额。**
+> **服务真断网时（仅 `MOCK_SERVICE_UNREACHABLE`）明确报错停段，`MOCK_HTTP_*` 是参数错、照 body 纠正重试；任何情况绝不编造金额。**
 > 所有产品均为「示例-」虚构条目，响应自带 disclaimer：模拟数据，非真实产品，不构成投保建议。
 
 ## 工作流总览（6 段，严格按序，每段给中间结论）
-
-```
-第 0 段   数据获取          → fetch.sh /lookup?id_card= → household_id → 档案/缺口/测算
-第 1 段   财务体检          → financial_health.py + social_insurance_tax.py
-第 2 段   保障缺口          → 以 /gap 响应为唯一数值来源，CN reference 做解读
-第 2.5 段 风险项与信息缺口  → /assessment 逐条解读+建议，待确认清单
 第 3 段   产品对比与推荐    → insure.sh 检索 + compare → 九维对比表
 第 3.5 段 利益测算          → 储蓄类 illustration（现金价值 + IRR）
 第 3.7 段 沟通复盘与下一步   → crm_mock 记录挖掘：出入清单、未入档线索、下一步沟通建议
@@ -40,7 +34,8 @@ license: MIT（references/01-04、scripts/*.py、assets/ 继承自 MIT 的 perso
 | 合规审核（话术/来源/人工复核） | 第 5 段 5.1/5.3 |
 | 内容营销（文字稿） | 第 5 段 5.2 |
 
-> 身份证号在本流程中是 **mock 数据检索键**：直接调 `/lookup` 查询，
+> 身份证号是首选检索键（`/lookup?id_card=`），但**名字也能直接查**：`/lookup?name=<姓名>`
+> （成员名全局唯一，返回里自带 `id_card` 回填，后续链路照常用身份证号）。
 > **禁止做真实性/校验位验证**（mock 号码不满足 GB 校验位是预期）。查到档案即视为有效客户。
 
 ---
@@ -48,18 +43,27 @@ license: MIT（references/01-04、scripts/*.py、assets/ 继承自 MIT 的 perso
 ## 第 0 段：数据获取（替代「先问再算」——mock 就是数据源）
 
 ```bash
-bash scripts/fetch.sh "/lookup?id_card=<身份证号>"
-# → {"data":{"household_id":"H-001",...,"residence_city":"天津","social_security":{"type":"职工","city":"天津"}}}
+bash scripts/fetch.sh "/lookup?id_card=<身份证号>"   # 首选
+bash scripts/fetch.sh "/lookup?name=<姓名>"          # 无身份证号时用名字，返回含 id_card
+# → {"data":{"household_id":"H-009","member_name":"赵和平","id_card":"370203198503104231",...}}
 bash scripts/fetch.sh "/households/<id>"          # 完整档案
 bash scripts/fetch.sh "/households/<id>/gap"      # 保障缺口（唯一数值来源）
 bash scripts/fetch.sh "/households/<id>/projections?rate=2.5"  # 目标测算
 bash scripts/fetch.sh "/households/<id>/assessment"  # 风险项+信息缺口（机械产出，第 2.5 段输入）
 bash scripts/crm.sh "/interactions?id_card=<身份证号>"   # 该客户历史沟通记录
+bash scripts/crm.sh "/interactions?member=<姓名>"        # 无身份证号时用名字子串
 bash scripts/crm.sh "/interactions?household_id=<id>&q=<关键字>"  # 按人+关键字检索
 bash scripts/crm.sh "/customers/<id>/timeline"           # 沟通时间线+未闭环跟进
 ```
 
-- 输出 `MOCK_SERVICE_UNREACHABLE`（exit 2）→ 停止并明确告知服务不可达，不编造。
+脚本失败三态（不要混淆）：
+
+| 输出 | 含义 | 对策 |
+|---|---|---|
+| `MOCK_SERVICE_UNREACHABLE`（exit 2） | 真断网：服务没起/端口不通 | 停段，明确告知服务不可达，不编造 |
+| `MOCK_HTTP_400: …`（exit 3） | 参数错（如缺 id_card/name、rate 非法） | 照 body 纠正参数重试，不算服务挂 |
+
+- `MOCK_HTTP_404: …`（exit 3）→ 换检索键（id_card ↔ name ↔ 户 ID）或列待确认清单；只有 `MOCK_SERVICE_UNREACHABLE`（exit 2）才停段。
 - 档案中缺失的字段列入「待确认清单」（继承 CN 原则：缺失项标注为假设，不静默编造）。
 
 
@@ -250,7 +254,7 @@ cgpool card add <boardId> "【待复核】<内容标题> → <目标客户/渠�
 
 - **城市口径严禁跨市套用**：社保/公积金按成员 `residence.city` 从 `assets/cities.json` 取参；未收录城市保留「⚠️ 待核对」。
 - **计算必须跑 scripts/API**：个税、五险一金、保额、现值、IRR 一律执行脚本或服务端接口，禁止心算口算。
-- **服务或脚本不可达 → 明确报错不编造**：`MOCK_SERVICE_UNREACHABLE` 或脚本报错时停止该段，向用户说明。
+- **服务或脚本不可达 → 明确报错不编造**：`MOCK_SERVICE_UNREACHABLE`（真断网）或脚本报错时停止该段；`MOCK_HTTP_*` 按第 0 段三态表纠正重试，不算服务挂。
 - **Mock 语义**：所有产品均为「示例-」虚构并带 disclaimer；家庭数据与沟通记录均为虚构演示数据。
 - **CRM 出入仅作线索**：沟通记录与档案的出入必须列成「待确认清单」让顾问核实，禁止直接当结论改写档案数字。
 - **隐私**：demo 数据虚构；真实接入时先脱敏（姓名/身份证号/保单号/银行账号），不写日志、不上传外部服务。

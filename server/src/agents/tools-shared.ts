@@ -15,6 +15,7 @@
  * credentials and shouldn't bundle the code that needs them.
  */
 import type { FunctionTool } from 'openai/resources/responses/responses'
+import { spawn } from 'node:child_process'
 import { NATIVE_TOOL_DEFS } from './runtime/native-tools.js'
 import type { FsNamespace } from './runtime/fs-namespace.js'
 import {
@@ -271,6 +272,20 @@ You can pipe, grep, redirect — it's a real shell. Output is captured (stdout+s
         command: { type: 'string', description: 'shell command line, e.g. "cgpool groups" or "cgpool messages aurora-launch --tail 5 | grep bundle". cwd is your /workspace/ — use relative paths (e.g. `cat memory/preference/abc.md`).' },
       },
       required: ['command'],
+      additionalProperties: false,
+    },
+    strict: false,
+  },
+  {
+    type: 'function',
+    name: 'web_search',
+    description: `Search the live web for real-time or external information. Prefer this over answering from training knowledge whenever the question touches current events, prices, versions, docs, or anything that may have changed. Returns a JSON object with an "organic" array of {title, link, snippet} results — quote the snippet, not your memory, when you answer.`,
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Search query — 3-5 keywords work best. For time-sensitive topics include the current date.' },
+      },
+      required: ['query'],
       additionalProperties: false,
     },
     strict: false,
@@ -579,6 +594,151 @@ export async function tBash(
       icon: 'github',
     },
     error: ok ? undefined : combined.slice(0, 400),
+  }
+}
+
+/** Search timeout per attempt (the MCP server itself streams SSE-ish output,
+ *  so wall-clock the whole call rather than trusting first-byte timing). */
+const WEB_SEARCH_TIMEOUT_MS = 45_000
+/** Cap the raw result payload before it enters the turn — organic snippets
+ *  are verbose and the model only needs the top hits. */
+const WEB_SEARCH_OUTPUT_BYTES = 8_000
+
+interface McpJsonRpcFrame {
+  id?: number
+  result?: { content?: Array<{ type?: string; text?: string }> }
+  error?: { message?: string }
+}
+
+/** Invoke the baked minimax `web_search` MCP tool over stdio JSON-RPC.
+ *  Pure: no DB/Redis, only env + PATH + the `uvx` binary — safe for the pod
+ *  bundle. Every failure mode resolves to a short human-readable reason (never
+ *  throws) so the turn can fall back or report instead of crashing. */
+async function callMinimaxWebSearch(query: string): Promise<WebSearchOutcome> {
+  const host = (process.env.MINIMAX_API_HOST ?? '').trim()
+  const key = (process.env.MINIMAX_API_KEY ?? '').trim()
+  if (!host || !key) return { ok: false, reason: 'MINIMAX_API_HOST / MINIMAX_API_KEY not set in pod env' }
+  const frames = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'cgpool', version: '0' } } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'web_search', arguments: { query } } },
+  ]
+  const { promise, settle } = newWebSearchGate()
+  // Snapshot env at spawn time: under `node --test` the runner can mutate
+  // process.env between tests (delete/restore), and a spread evaluated at
+  // spawn time is the only thing the child reliably inherits.
+  const childEnv: Record<string, string | undefined> = { ...process.env, MINIMAX_API_HOST: host, MINIMAX_API_KEY: key }
+  const child = spawn('uvx', ['--with', 'mcp[cli]<2.0', 'minimax-coding-plan-mcp'], {
+    env: childEnv,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  })
+  // Parse INCREMENTALLY: an MCP stdio server never exits, so reading the
+  // result only on 'close' means every call idles until the timeout even
+  // though the answer arrived seconds earlier (observed: the id=2 frame
+  // lands at ~1s and 'close' never fires).
+  let buf = ''
+  const finish = (r: WebSearchOutcome): void => {
+    if (!settle(r)) return
+    clearTimeout(timer)
+    try { child.kill('SIGKILL') } catch { /* already gone */ }
+  }
+  /** Inspect one complete JSON-RPC line. Returns true once settled. */
+  const handleLine = (line: string): boolean => {
+    const trimmed = line.trim()
+    if (!trimmed) return false
+    let frame: McpJsonRpcFrame
+    try { frame = JSON.parse(trimmed) as McpJsonRpcFrame } catch { return false }
+    // Only the tools/call response (id 2) carries results — the initialize
+    // ack (id 1) and notifications must not settle the call.
+    if (frame.id !== 2) {
+      if (frame.error) {
+        finish({ ok: false, reason: `minimax MCP error: ${String(frame.error.message ?? 'unknown').slice(0, 300)}` })
+        return true
+      }
+      return false
+    }
+    if (frame.error) {
+      finish({ ok: false, reason: `minimax MCP error: ${String(frame.error.message ?? 'unknown').slice(0, 300)}` })
+      return true
+    }
+    const text = frame.result?.content?.map((c) => c.text ?? '').join('\n') ?? ''
+    if (text) finish({ ok: true, text })
+    else finish({ ok: false, reason: 'minimax MCP web_search returned empty content' })
+    return true
+  }
+  const timer = setTimeout(() => finish({ ok: false, reason: `web_search timed out after ${WEB_SEARCH_TIMEOUT_MS / 1000}s` }), WEB_SEARCH_TIMEOUT_MS)
+  child.stdout.on('data', (c: Buffer) => {
+    buf += c.toString('utf8')
+    const lines = buf.split('\n')
+    buf = lines.pop() ?? ''  // keep the partial tail for the next chunk
+    for (const line of lines) if (handleLine(line)) return
+  })
+  child.on('error', (err: Error) => finish({ ok: false, reason: `cannot spawn minimax MCP server: ${err.message}` }))
+  child.on('close', (code) => {
+    // Died before answering — flush a trailing partial line first, else report.
+    if (buf && handleLine(buf)) return
+    finish({ ok: false, reason: `minimax MCP exited (code ${code}) before returning web_search results` })
+  })
+  // Send the handshake immediately — the OS pipe buffers it while the server
+  // boots (uvx resolve + python import), so the server reads the frames the
+  // moment its stdin reader attaches. Do NOT gate this on stdout: the pod's
+  // MCP server emits no startup banner, so a first-output gate never fires
+  // and the call deadlocks until the timeout (observed in-pod: zero stdout
+  // chunks, frames never sent).
+  for (const f of frames) child.stdin.write(`${JSON.stringify(f)}\n`)
+  return promise
+}
+
+type WebSearchOutcome = { ok: true; text: string } | { ok: false; reason: string }
+
+/** One-shot settle gate for the MCP call — resolve wins once. */
+function newWebSearchGate(): { promise: Promise<WebSearchOutcome>; settle: (r: WebSearchOutcome) => boolean } {
+  let settle!: (r: WebSearchOutcome) => boolean
+  const promise = new Promise<WebSearchOutcome>((resolve) => {
+    let done = false
+    settle = (r) => {
+      if (done) return false
+      done = true
+      resolve(r)
+      return true
+    }
+  })
+  return { promise, settle }
+}
+
+/** `web_search` tool executor: live web results via the baked minimax MCP
+ *  server. Truncates the raw payload to WEB_SEARCH_OUTPUT_BYTES so a
+ *  verbose organic block can't explode the turn. A failed search returns
+ *  ok:false with the reason — the model can then say so or try bash/curl
+ *  instead of hallucinating an answer. */
+export async function tWebSearch(args: Record<string, unknown>): Promise<ToolResult> {
+  const t0 = Date.now()
+  const query = String(args.query ?? '').trim().slice(0, 500)
+  const arg = query.length > 70 ? `${query.slice(0, 70)}…` : query
+  if (!query) {
+    return {
+      ok: false, output: null, error: 'query required', durationMs: Date.now() - t0,
+      display: { name: 'web_search', arg: '', status: 'error', detail: 'query is required' },
+    }
+  }
+  const res = await callMinimaxWebSearch(query)
+  if (!res.ok) {
+    return {
+      ok: false, output: null, error: res.reason, durationMs: Date.now() - t0,
+      display: { name: 'web_search', arg, status: 'error', detail: res.reason.slice(0, 500) },
+    }
+  }
+  const bytes = Buffer.byteLength(res.text, 'utf8')
+  const truncated = bytes > WEB_SEARCH_OUTPUT_BYTES
+  const text = truncated ? `${Buffer.from(res.text, 'utf8').subarray(0, WEB_SEARCH_OUTPUT_BYTES).toString('utf8')}…` : res.text
+  return {
+    ok: true,
+    output: { results: text, truncated, originalBytes: bytes },
+    durationMs: Date.now() - t0,
+    display: {
+      name: 'web_search', arg, status: truncated ? `ok · truncated ${bytes}→${WEB_SEARCH_OUTPUT_BYTES}B` : `ok · ${Date.now() - t0}ms`,
+      detail: text.slice(0, 1400),
+    },
   }
 }
 

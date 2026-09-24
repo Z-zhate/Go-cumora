@@ -273,7 +273,7 @@ func cliTopicRead(ctx context.Context, env *CliEnv, args []string) (CliResult, e
 
 func cliTopicSet(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	id := first(args)
-	text := strings.Join(args[1:], " ")
+	text := unescapeChat(strings.Join(args[1:], " "))
 	if id == "" {
 		return CliResult{Text: `usage: topic-set <conversation_id> "<text>"  (empty body clears the topic)`, ExitCode: 1}, nil
 	}
@@ -295,7 +295,7 @@ func cliTopicSet(ctx context.Context, env *CliEnv, args []string) (CliResult, er
 // cliRename handles `rename <conversation_id> "<new title>"` (groups only).
 func cliRename(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	id := first(args)
-	title := strings.Join(args[1:], " ")
+	title := unescapeChat(strings.Join(args[1:], " "))
 	if id == "" || title == "" {
 		return CliResult{Text: `usage: rename <conversation_id> "<new title>"`, ExitCode: 1}, nil
 	}

@@ -97,14 +97,17 @@ curl -s localhost:8891/households/H-001 | jq '.data.members[0].residence'
 # {"city":"天津","district":"和平区","years":10}
 ```
 
-### GET /lookup?id_card=<身份证号>
+### GET /lookup?id_card=<身份证号> | /lookup?name=<姓名>
 
-按身份证号定位家庭与成员（对话入口；未命中 404）：
+按身份证号或成员姓名定位家庭与成员（对话入口；未命中 404；两者都给时 id_card 优先）。
+`name` 为精确匹配（24 个成员名全局唯一），返回里自带 `id_card` 回填，后续链路照常用身份证号：
 
 ```bash
 curl -s 'localhost:8891/lookup?id_card=110101198801011234' | jq '.data'
 # {"household_id":"H-001","family_name":"张伟家","member_name":"张伟",
 #  "age":38,"residence_city":"天津","social_security":{"type":"职工","city":"天津"}}
+curl -s 'localhost:8891/lookup?name=赵和平' | jq '.data | {household_id, member_name, id_card}'
+# {"household_id":"H-009","member_name":"赵和平","id_card":"370203198503104231"}
 ```
 
 ### GET /households/{id}/gap

@@ -24,7 +24,7 @@
  * server-side actions (via cgpool CLI) still log their own tool_calls
  * row through the existing executeTool path in tools.ts.
  */
-import { tBash, tSetTurnStatus } from '../tools-shared.js'
+import { tBash, tSetTurnStatus, tWebSearch } from '../tools-shared.js'
 import {
   NATIVE_TOOL_DEFS,
   tReadFile,
@@ -84,6 +84,8 @@ export async function executePodTool(args: DispatchArgs): Promise<ToolResult> {
     case 'shell':
     case 'bash':
       return tBash(parsed, args.agentId, args.ns ?? null, args.signal)
+    case 'web_search':
+      return tWebSearch(parsed)
     case 'set_turn_status':
       return tSetTurnStatus(parsed)
     case 'read_file':

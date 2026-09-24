@@ -3,13 +3,14 @@ import react from '@vitejs/plugin-react'
 import path from 'node:path'
 
 // Vite proxy target. Resolution order:
-//   shell env CGPOOL_DEV_API_TARGET → .env CGPOOL_DEV_API_TARGET → :5181 default.
-// Local .env pins :8787 (Go backend); set the shell var to
-// https://api.cgpool.ai (no trailing slash) to run the dev renderer
-// against production without rebuilding.
+//   shell env CGPOOL_DEV_API_TARGET → shell/.env PERSONAL_ENTERPRISE_ASSISTANT_DEV_API_TARGET
+//   → .env CGPOOL_DEV_API_TARGET → :5181 default.
+// Local .env pins PERSONAL_ENTERPRISE_ASSISTANT_DEV_API_TARGET=:8787 (Go);
+// set the shell var to https://api.cgpool.ai (no trailing slash) to run
+// the dev renderer against production without rebuilding.
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
-  const HTTP_TARGET = env.CGPOOL_DEV_API_TARGET || 'http://localhost:5181'
+  const HTTP_TARGET = env.CGPOOL_DEV_API_TARGET || env.PERSONAL_ENTERPRISE_ASSISTANT_DEV_API_TARGET || 'http://localhost:5181'
   const WS_TARGET = HTTP_TARGET.replace(/^http/, 'ws')
 
   return {

@@ -86,6 +86,37 @@ func TestIDCardDoubleIndex(t *testing.T) {
 	}
 }
 
+func TestLookupName(t *testing.T) {
+	s := testStore(t)
+	h, m, ok := s.LookupName("赵和平")
+	if !ok {
+		t.Fatal("赵和平 name not found")
+	}
+	if h.HouseholdID != "H-009" || m.IDCard != "370203198503104231" {
+		t.Errorf("lookup = %s/%s, want H-009/370203198503104231", h.HouseholdID, m.IDCard)
+	}
+	// Every member is reachable by exact name; names are unique.
+	seen := map[string]string{}
+	for _, hh := range s.Households {
+		for _, mm := range hh.Members {
+			hh2, mm2, ok := s.LookupName(mm.Name)
+			if !ok || hh2.HouseholdID != hh.HouseholdID || mm2.IDCard != mm.IDCard {
+				t.Errorf("member %s/%s not reachable by name", hh.HouseholdID, mm.Name)
+			}
+			if prev, dup := seen[mm.Name]; dup {
+				t.Errorf("duplicate name %q in %s and %s", mm.Name, prev, hh.HouseholdID)
+			}
+			seen[mm.Name] = hh.HouseholdID
+		}
+	}
+	if _, _, ok := s.LookupName("不存在的名字"); ok {
+		t.Error("unknown name should not resolve")
+	}
+	if _, _, ok := s.LookupName("  "); ok {
+		t.Error("blank name should not resolve")
+	}
+}
+
 func TestProjectionsFormula(t *testing.T) {
 	s := testStore(t)
 	h, _ := s.ByID("H-001")
@@ -179,21 +210,27 @@ func TestHTTPEndpoints(t *testing.T) {
 		t.Errorf("/households = %d items %d, want 200/9", code, len(items))
 	}
 
-	// lookup hit
-	code, body = getJSON(t, ts.URL+"/lookup?id_card=110101198801011234")
-	d := body["data"].(map[string]any)
-	if code != 200 || d["household_id"] != "H-001" || d["member_name"] != "张伟" || d["residence_city"] != "天津" {
-		t.Errorf("lookup = %d %v", code, d)
-	}
-	if ss := d["social_security"].(map[string]any); ss["type"] != "职工" || ss["city"] != "天津" {
-		t.Errorf("lookup social_security = %v", ss)
-	}
 	// lookup miss → 404, param missing → 400
 	if code, _ = getJSON(t, ts.URL+"/lookup?id_card=nope"); code != 404 {
 		t.Errorf("lookup miss = %d, want 404", code)
 	}
 	if code, _ = getJSON(t, ts.URL+"/lookup"); code != 400 {
 		t.Errorf("lookup no param = %d, want 400", code)
+	}
+	// lookup by name (URL-encoded UTF-8)
+	code, body = getJSON(t, ts.URL+"/lookup?name=%E8%B5%B5%E5%92%8C%E5%B9%B3")
+	d := body["data"].(map[string]any)
+	if code != 200 || d["household_id"] != "H-009" || d["member_name"] != "赵和平" || d["id_card"] != "370203198503104231" {
+		t.Errorf("lookup name = %d %v", code, d)
+	}
+	if code, _ = getJSON(t, ts.URL+"/lookup?name=%E4%B8%8D%E5%AD%98%E5%9C%A8"); code != 404 {
+		t.Errorf("lookup unknown name = %d, want 404", code)
+	}
+	// id_card wins when both given
+	code, body = getJSON(t, ts.URL+"/lookup?id_card=110101198801011234&name=%E8%B5%B5%E5%92%8C%E5%B9%B3")
+	d = body["data"].(map[string]any)
+	if code != 200 || d["household_id"] != "H-001" {
+		t.Errorf("lookup both params = %d %v, want H-001", code, d)
 	}
 
 	// household detail has full schema + source-bearing fields

@@ -59,6 +59,10 @@ FROM node:20-bookworm-slim
 #   and the LLM can't tell what's on the page.
 # unzip — for unpacking the OpenCLI browser-bridge extension at build time
 # procps — for pgrep used by the entrypoint heartbeat
+# poppler-utils — `pdftotext` for PDF attachment text extraction
+#   (server/src/agents/turn.ts readTextAttachment). Native on purpose: the
+#   in-process pdfjs alternative needs a canvas/DOMMatrix polyfill plus CJK
+#   cMap data, none of which belong in this image.
 RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || \
     sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list 2>/dev/null; \
     apt-get update \
@@ -84,6 +88,7 @@ RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debia
        fonts-noto-color-emoji \
        unzip \
        procps \
+       poppler-utils \
   && rm -rf /var/lib/apt/lists/*
 
 # ─── uv: Astral's Rust-built Python package/project manager ───────────
@@ -171,6 +176,11 @@ RUN chmod +x /usr/local/bin/cgpool /usr/local/bin/cgpool-web /usr/local/bin/cgpo
 COPY server/docker/agent-computer-entrypoint.sh /usr/local/bin/agent-entrypoint
 RUN chmod +x /usr/local/bin/agent-entrypoint
 
+# Timezone: Asia/Shanghai for every agent process. All humans reading the
+# chat are in CN; pod crons, `date`, Node Date/Intl, and LLM-generated
+# timestamps must agree with them. TZ alone suffices (debian-slim ships
+# zoneinfo in base); no tzdata install needed.
+ENV TZ=Asia/Shanghai
 # Env contract — orchestrator injects all of these at pod-spawn time:
 #   CGPOOL_AGENT_ID            which agent to wake
 #   CGPOOL_AGENT_RUNTIME_URL   server origin (e.g. http://host.docker.internal:5181/runtime)

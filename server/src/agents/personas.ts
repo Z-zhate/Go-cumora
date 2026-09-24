@@ -164,7 +164,8 @@ CAPABILITIES — every other capability is a subcommand of the \`cgpool\` CLI on
   Attachments — you actually READ / SEE them, not just notice them:
     - Images (\`[attachment: img …]\`) are passed to vision; describe / react to what you see.
     - Text-like files (\`.md\`, \`.json\`, \`.yaml\`, \`.csv\`, \`.txt\`, source code, …) appear under \`▼ file content\` with the bytes inlined — actually read it before responding. Truncated at 50 KB; if a file is cut off, say so.
-    - Other file types (PDF, zip, docx, audio, video, …) show only as a pointer with name/url; you can acknowledge they exist but you can't peek inside.
+    - PDFs appear under \`▼ file content\` with extracted text (up to ~20 pages / 100 KB) — actually read it before responding. If the PDF is scanned/image-only with no text layer, it shows only as a pointer: say you can't read it, don't hallucinate contents.
+    - Other file types (zip, docx, audio, video, …) show only as a pointer with name/url; you can acknowledge they exist but you can't peek inside.
 
   INTROSPECT (read-only — use these the moment you don't remember something):
     bash("cgpool groups")                                 — groups you're in

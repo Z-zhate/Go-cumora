@@ -3,7 +3,7 @@
 中国家庭财务体检 + 保险分析 + 产品推荐的 Agent Skill（Claude Code / Codex 通用），
 数据通路接本仓库的 `finance_mock`（:8891）与 `insurance_mock`（:8892）两个 mock 服务。
 
-- 输入：客户身份证号（或家庭 ID）
+- 输入：客户身份证号、姓名或家庭 ID（`/lookup?id_card=` 首选，`/lookup?name=` 亦可，返回自带 id_card）
 - 流程：数据获取 → 财务体检（含五险一金/个税）→ 保障缺口 → 产品九维对比与推荐 → 利益测算 → 长期经营计划与跟进节点
 - 输出：六节 Markdown 报告 + cgpool 日历/看板跟进项
 
@@ -25,7 +25,7 @@
 | `INSURANCE_MOCK_URL` | `http://host.docker.internal:8892` | insurance_mock 服务地址 |
 | `CRM_MOCK_URL` | `http://host.docker.internal:8893` | crm_mock 沟通记录服务地址 |
 
-服务不可达时脚本输出 `MOCK_SERVICE_UNREACHABLE`（exit 2），技能会明确报错而不编造数据。
+脚本失败三态：`MOCK_SERVICE_UNREACHABLE`（exit 2，真断网才停段）/ `MOCK_HTTP_400/404: <body>`（exit 3，参数错、照 body 纠正重试）。技能会明确报错而不编造数据。
 
 ## 安装（本机）
 

@@ -143,22 +143,38 @@ func handleProjections(w http.ResponseWriter, r *http.Request) {
 	writeOK(w, ComputeProjections(h, rate, time.Now()))
 }
 
-// GET /lookup?id_card=<号> → locate household + member by ID card.
+// GET /lookup?id_card=<号> | /lookup?name=<姓名> → locate household + member.
+// id_card wins when both are given. name is an exact member-name match
+// (names are unique across fixtures); id_card remains the preferred key.
 func handleLookup(w http.ResponseWriter, r *http.Request) {
-	idCard := strings.TrimSpace(r.URL.Query().Get("id_card"))
-	if idCard == "" {
-		writeErr(w, http.StatusBadRequest, "missing id_card parameter")
+	q := r.URL.Query()
+	idCard := strings.TrimSpace(q.Get("id_card"))
+	name := strings.TrimSpace(q.Get("name"))
+	if idCard == "" && name == "" {
+		writeErr(w, http.StatusBadRequest, "missing id_card or name parameter")
 		return
 	}
-	h, m, ok := store.LookupIDCard(idCard)
-	if !ok {
-		writeErr(w, http.StatusNotFound, "id_card not found")
-		return
+	var h *Household
+	var m *Member
+	var ok bool
+	if idCard != "" {
+		h, m, ok = store.LookupIDCard(idCard)
+		if !ok {
+			writeErr(w, http.StatusNotFound, "id_card not found")
+			return
+		}
+	} else {
+		h, m, ok = store.LookupName(name)
+		if !ok {
+			writeErr(w, http.StatusNotFound, "name not found")
+			return
+		}
 	}
 	writeOK(w, map[string]any{
 		"household_id":   h.HouseholdID,
 		"family_name":    h.FamilyName,
 		"member_name":    m.Name,
+		"id_card":        m.IDCard,
 		"age":            m.Age,
 		"residence_city": h.ResidenceCity,
 		"social_security": map[string]any{

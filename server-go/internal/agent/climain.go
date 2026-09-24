@@ -181,7 +181,7 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 		}
 		op2, arg1, arg2 := first(args), second(args), third(args)
 		if op2 == "create" || op2 == "new" {
-			title := arg1
+			title := unescapeChat(arg1)
 			if title == "" {
 				return CliResult{Text: `usage: kanban create "<title>" [--description "..."]`, ExitCode: 1}, nil
 			}
@@ -516,7 +516,7 @@ func cliReply(ctx context.Context, env *CliEnv, args []string) (CliResult, error
 	convoID := args[0]
 	// Body = positional args only; every known flag + its value is
 	// stripped (parseArgs parity — flags never leak into the message).
-	body := strings.Join(stripReplyFlags(args[1:]), " ")
+	body := unescapeChat(strings.Join(stripReplyFlags(args[1:]), " "))
 	if f := flagValue(args, "--file"); f != "" {
 		b, err := env.Store.WorkspaceRead(ctx, env.AgentID, f)
 		if err != nil {
@@ -640,8 +640,8 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 		if len(args) < 2 {
 			return CliResult{Text: `usage: doc create "<title>" [--body "..."]`, ExitCode: 1}, nil
 		}
-		title := args[1]
-		body := flagValue(args, "--body")
+		title := unescapeChat(args[1])
+		body := unescapeChat(flagValue(args, "--body"))
 		res, err := DocCreate(ctx, env.Store, env.DocRooms, env.Redis, env.AgentID, env.CompanyID, title, body, hasFlag(args, "--force"))
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
@@ -808,7 +808,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 			return CliResult{Text: `doc append <document_id> "<text>"`, ExitCode: 1}, nil
 		}
 		docID := args[1]
-		text := strings.Join(args[2:], " ")
+		text := unescapeChat(strings.Join(args[2:], " "))
 		res, err := env.DocRooms.ApplyAgentEdit(ctx, docID, env.AgentID, []document.AgentEditOp{{Kind: "append", Text: text}})
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
@@ -821,7 +821,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 			return CliResult{Text: `doc prepend <document_id> "<text>"`, ExitCode: 1}, nil
 		}
 		docID := args[1]
-		text := strings.Join(args[2:], " ")
+		text := unescapeChat(strings.Join(args[2:], " "))
 		res, err := env.DocRooms.ApplyAgentEdit(ctx, docID, env.AgentID, []document.AgentEditOp{{Kind: "prepend", Text: text}})
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
@@ -850,7 +850,7 @@ func cliDoc(ctx context.Context, env *CliEnv, args []string) (CliResult, error) 
 			return CliResult{Text: `doc rename <document_id> "<title>"`, ExitCode: 1}, nil
 		}
 		docID := args[1]
-		title := strings.Join(args[2:], " ")
+		title := unescapeChat(strings.Join(args[2:], " "))
 		tag, err := env.Store.Pool.Exec(ctx,
 			`UPDATE documents SET title=$3, updated_at=NOW() WHERE id=$1 AND company_id=$2`,
 			docID, env.CompanyID, title[:min200(title)])
@@ -919,7 +919,7 @@ func cliDM(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 		return CliResult{Text: "dm <partnerId> <opening>", ExitCode: 1}, nil
 	}
 	partner := args[0]
-	opening := strings.Join(args[1:], " ")
+	opening := unescapeChat(strings.Join(args[1:], " "))
 	res, err := DM(ctx, env.Store, env.Redis, env.AgentID, partner, "", opening)
 	if err != nil {
 		return CliResult{Text: err.Error(), ExitCode: 1}, nil
@@ -936,7 +936,7 @@ func cliPoll(ctx context.Context, env *CliEnv, args []string) (CliResult, error)
 		if len(args) < 3 {
 			return CliResult{Text: "poll create <convoId> <question> --options a,b,c", ExitCode: 1}, nil
 		}
-		opts := strings.Split(flagValue(args, "--options"), ",")
+		opts := splitUnescaped(flagValue(args, "--options"), ",")
 		if len(opts) == 0 || (len(opts) == 1 && opts[0] == "") {
 			return CliResult{Text: "--options required (comma-separated)", ExitCode: 1}, nil
 		}
@@ -944,7 +944,7 @@ func cliPoll(ctx context.Context, env *CliEnv, args []string) (CliResult, error)
 		if mode != "multi" {
 			mode = "single"
 		}
-		messageID, seq, _, err := env.Store.PollCreate(ctx, env.Redis, args[1], env.CompanyID, env.AgentID, args[2], mode, opts, parseExpiresIn(args))
+		messageID, seq, _, err := env.Store.PollCreate(ctx, env.Redis, args[1], env.CompanyID, env.AgentID, unescapeChat(args[2]), mode, opts, parseExpiresIn(args))
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
@@ -1175,12 +1175,12 @@ func cliCardAdd(ctx context.Context, env *CliEnv, args []string) (CliResult, err
 	if len(args) < 3 {
 		return CliResult{Text: `usage: card add <board_id> "<title>" --column <col_id> [--description "..."] [--assign <id>]`, ExitCode: 1}, nil
 	}
-	boardID, title := args[1], args[2]
+	boardID, title := args[1], unescapeChat(args[2])
 	column := flagValue(args, "--column")
 	if column == "" {
 		return CliResult{Text: "card add: --column <col_id> required", ExitCode: 1}, nil
 	}
-	desc := flagValue(args, "--description")
+	desc := unescapeChat(flagValue(args, "--description"))
 	assignee := flagValue(args, "--assign")
 	id, err := env.Store.CardAdd(ctx, env.Redis, env.Sink, env.AgentID, env.CompanyID,
 		boardID, title, column, desc, assignee)
@@ -1335,8 +1335,8 @@ func cliMemoryPinDelete(ctx context.Context, env *CliEnv, args []string) (CliRes
 // (RESEND_API_KEY unset → mock 'sent'), and lands the reply in-thread.
 func cliEmailSend(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	toRaw := flagValue(args, "--to")
-	subject := flagValue(args, "--subject")
-	body := flagValue(args, "--body")
+	subject := unescapeChat(flagValue(args, "--subject"))
+	body := unescapeChat(flagValue(args, "--body"))
 	if toRaw == "" || subject == "" || body == "" {
 		return CliResult{Text: `usage: email send --to <addr|id>[,...] --subject "..." --body "..."`, ExitCode: 1}, nil
 	}
@@ -1369,7 +1369,7 @@ func splitCSV(raw string) []string {
 // verifies membership, then routes through EmailReply.
 func cliEmailReplyToMessage(ctx context.Context, env *CliEnv, args []string) (CliResult, error) {
 	replyTo := second(args)
-	body := flagValue(args, "--body")
+	body := unescapeChat(flagValue(args, "--body"))
 	if replyTo == "" || body == "" {
 		return CliResult{Text: `usage: email reply <message_id> --body "..."`, ExitCode: 1}, nil
 	}
@@ -1417,7 +1417,7 @@ func cliKanbanEditColumn(ctx context.Context, env *CliEnv, args []string) (CliRe
 		`SELECT company_id FROM boards WHERE id=$1 LIMIT 1`, boardID).Scan(&companyID); err != nil || companyID != env.CompanyID {
 		return CliResult{Text: fmt.Sprintf("board %s not found", boardID), ExitCode: 1}, nil
 	}
-	title := flagValue(args, "--title")
+	title := unescapeChat(flagValue(args, "--title"))
 	posStr := flagValue(args, "--position")
 	if title == "" && posStr == "" {
 		return CliResult{Text: "nothing to update — pass --title or --position", ExitCode: 1}, nil

@@ -56,6 +56,9 @@ server/uploads/
 # Backup files left by one-off scripts (e.g. icon regeneration)
 *.prev.png
 
+# Local database dumps (76MB+, exceeds GitHub's file-size guidance)
+database_backup/
+
 # Local env / secrets
 .env
 .env.local

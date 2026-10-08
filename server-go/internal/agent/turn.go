@@ -435,6 +435,24 @@ func (s *Store) IsAgent(ctx context.Context, id string) (bool, error) {
 	return kind == "agent", nil
 }
 
+// IsActiveAgent reports whether the participant id is an agent that is still
+// on the roster (not off-boarded). Wake routing must use this: a departed
+// agent left in conversations.members would otherwise still be woken and
+// still reply.
+func (s *Store) IsActiveAgent(ctx context.Context, id string) (bool, error) {
+	var one int
+	err := s.Pool.QueryRow(ctx,
+		`SELECT 1 FROM participants
+		  WHERE id = $1 AND kind = 'agent' AND departed_at IS NULL LIMIT 1`, id).Scan(&one)
+	if err != nil {
+		if err.Error() == "no rows in result set" {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
 // MessageAuthor returns the author of a message (best-effort for quoted
 // resolution in muted-wake policy).
 func (s *Store) MessageAuthor(ctx context.Context, messageID string) (string, error) {

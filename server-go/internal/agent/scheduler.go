@@ -153,7 +153,7 @@ func (s *Scheduler) wake(ctx context.Context, payload MessageNewEvent) error {
 		if m == authorID {
 			continue
 		}
-		isAgent, err := s.Store.IsAgent(ctx, m)
+		isAgent, err := s.Store.IsActiveAgent(ctx, m)
 		if err != nil || !isAgent {
 			continue
 		}

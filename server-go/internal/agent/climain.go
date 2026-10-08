@@ -249,9 +249,13 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 			if err != nil {
 				return CliResult{Text: "invalid --at: " + at, ExitCode: 1}, nil
 			}
+			// Leave kind empty when not given: CalendarCreate infers
+			// agent_task from --assignee/--prompt, and a hardcoded
+			// "personal" here would silently defeat that (a task event
+			// that never dispatches).
 			kind := flagValue(args, "--kind")
-			if kind == "" {
-				kind = "personal"
+			if kind != "" && kind != "personal" && kind != "agent_task" {
+				return CliResult{Text: "--kind must be personal|agent_task", ExitCode: 1}, nil
 			}
 			if kind == "agent_task" && flagValue(args, "--assignee") == "" {
 				return CliResult{Text: "agent_task events need an --assignee", ExitCode: 1}, nil

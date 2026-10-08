@@ -261,6 +261,16 @@ func main() {
 			} else {
 				opts.ExtraEnv["MINIMAX_API_KEY"] = anthropicToken
 			}
+			// Hot-search APIs (v2.xxapi.cn) are probed by skill scripts inside
+			// the pod, so the key has to ride the pod env. Unlike the mock URLs
+			// (per-user, in user_pod_configs) this one is deployment-wide: the
+			// server's own env is the single source of truth, and an existing
+			// per-user override still wins.
+			if v := os.Getenv("XXAPI_KEY"); v != "" {
+				if _, set := opts.ExtraEnv["XXAPI_KEY"]; !set {
+					opts.ExtraEnv["XXAPI_KEY"] = v
+				}
+			}
 			// Engine wiring: participants.engine='claude' runs turns through the
 			// persistent Claude Code session inside the pod (pod-agent.ts →
 			// claude-engine.ts) instead of the OpenAI-Responses loop.

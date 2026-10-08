@@ -7,6 +7,9 @@
 !server/docker/agent-computer-cgpool-web.sh
 !server/docker/agent-computer-entrypoint.sh
 !server/docker/skills-cache/**
+# cgpool-native (server-go) skill tree — second baked skills root, merged into
+# /opt/skills by the entrypoint.
+!server-go/docker/skills-cache/**
 # Baked Claude Code config defaults (seeded into /root/.claude at container start).
 !server/docker/claude-home/**
 # Stray 69MB zip duplicated inside the skills cache — never ship it. (Keep the

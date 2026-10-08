@@ -151,6 +151,13 @@ RUN uvx --with "mcp[cli]<2.0" minimax-coding-plan-mcp --help 2>&1 | head -20 || 
 # /opt/skills，Claude Code 即可原生发现全部 skills（无需逐 pod 拷贝）。
 COPY server/docker/skills-cache /opt/skills
 
+# ─── Skills (2/2): server-go/docker/skills-cache → /opt/skills-go ───────
+# The cgpool-native (server-go) skill set lives in its own tree. Claude Code
+# only reads ONE skills root, so entrypoint merges this into /opt/skills
+# (no-clobber) before the /root/.claude/skills symlink is created; codex
+# picks it up via agenthome's `cp -rn /opt/skills/.` into .codex/skills.
+COPY server-go/docker/skills-cache /opt/skills-go
+
 # ─── Claude Code config defaults: /opt/claude-home ──────────────────
 # Seeded into /root/.claude by agent-entrypoint at container start
 # (no-clobber): global CLAUDE.md + permission pre-approval. Skills stay at

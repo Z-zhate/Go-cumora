@@ -160,6 +160,12 @@ fi
 # engine=claude turn loop. Skills stay at /opt/skills (baked); ~/.claude/skills
 # is a symlink so the CLI discovers them without a 166MB per-pod copy.
 mkdir -p /root/.claude
+# Merge the cgpool-native skill tree (server-go/docker/skills-cache → /opt/skills-go)
+# into the single root Claude Code reads. No-clobber, best-effort: the v1 tree
+# in /opt/skills always wins on a name clash. Runs BEFORE the symlink below so
+# both `engine=claude` (symlink) and codex (agenthome copies /opt/skills/.)
+# see the same set.
+if [ -d /opt/skills-go ]; then cp -rn /opt/skills-go/. /opt/skills/ 2>/dev/null || true; fi
 [ -f /root/.claude/settings.json ] || cp /opt/claude-home/settings.json /root/.claude/settings.json
 [ -f /root/.claude/CLAUDE.md ]     || cp /opt/claude-home/CLAUDE.md /root/.claude/CLAUDE.md
 [ -e /root/.claude/skills ]        || ln -sfn /opt/skills /root/.claude/skills
@@ -233,6 +239,15 @@ supports_websockets = false
 EOF_TOML
 fi
 echo "[entrypoint] codex home seeded (mcp=minimax, provider=sub2api)"
+
+# Codex discovers skills under $CODEX_HOME/skills — and with CODEX_HOME unset
+# (the managed-pod case) that resolves to ~/.codex/skills. agenthome.go does a
+# no-clobber copy for BYOA agent homes; a managed pod needs this here or
+# engine=codex turns see zero skills even though /opt/skills is fully
+# populated. Symlink, not copy: /root is ephemeral per pod, /opt/skills is
+# already baked (same trick as the Claude skills root above).
+[ -e /root/.codex/skills ] || ln -sfn /opt/skills /root/.codex/skills
+echo "[entrypoint] codex skills seeded ($(ls /root/.codex/skills 2>/dev/null | wc -l | tr -d ' ') skills)"
 
 # ─── 5. agent loop ────────────────────────────────────────────────────
 # Background it so we can keep handling SIGTERM (forwarded above) when

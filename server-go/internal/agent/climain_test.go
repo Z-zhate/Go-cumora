@@ -441,3 +441,50 @@ func TestReplyAttachOversizeRejected(t *testing.T) {
 		t.Fatalf("oversize attach posted %d messages", n)
 	}
 }
+
+// TestCLICalendarCreateInfersAgentTask: `calendar create` with --assignee but
+// no --kind must produce an agent_task that actually fires. The CLI used to
+// hardcode kind="personal", which silently defeated CalendarCreate's
+// assignee/prompt inference and left a non-dispatching row.
+func TestCLICalendarCreateInfersAgentTask(t *testing.T) {
+	env, pool, ctx, _, _ := cliTestEnv(t)
+	at := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
+
+	res, err := RunCLI(ctx, env, []string{
+		"calendar", "create", "Daily trend picks", "--at", at,
+		"--assignee", env.AgentID, "--prompt", "post the shortlist",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 {
+		t.Fatalf("calendar create: %+v", res)
+	}
+
+	var kind, assignee, prompt string
+	if err := pool.QueryRow(ctx, `
+		SELECT kind, assignee_id, agent_prompt FROM calendar_events
+		 WHERE company_id=$1 AND created_by=$2 ORDER BY created_at DESC LIMIT 1`,
+		env.CompanyID, env.AgentID).Scan(&kind, &assignee, &prompt); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "agent_task" {
+		t.Fatalf("kind = %q, want agent_task (assignee/prompt must infer it)", kind)
+	}
+	if assignee != env.AgentID || prompt != "post the shortlist" {
+		t.Fatalf("assignee/prompt lost: %q / %q", assignee, prompt)
+	}
+
+	// An explicit --kind personal still wins, and a bogus kind is rejected
+	// before any row lands.
+	if res, err := RunCLI(ctx, env, []string{
+		"calendar", "create", "Just a note", "--at", at, "--kind", "personal",
+	}); err != nil || res.ExitCode != 0 {
+		t.Fatalf("explicit personal: %+v err=%v", res, err)
+	}
+	if res, err := RunCLI(ctx, env, []string{
+		"calendar", "create", "Bogus", "--at", at, "--kind", "nonsense",
+	}); err != nil || res.ExitCode != 1 {
+		t.Fatalf("bogus kind must fail: %+v err=%v", res, err)
+	}
+}

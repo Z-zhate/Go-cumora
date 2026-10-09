@@ -1,0 +1,1100 @@
+[
+  {
+    "id": "op-20260920-001",
+    "title": "语言服务行业价格战加剧，集采均价同比降 18%",
+    "summary": "行业媒体报道称，多家语言服务商在集采中的中标均价同比下滑，中小厂商被迫跟进降价。",
+    "content": "报道指出，2026 年三季度语言服务集采项目平均中标单价比去年同期下降约 18%。一位不愿具名的行业人士称：“现在不是比谁便宜，是比谁能撑住不亏。”文章认为，价格战已从通用笔译蔓延到文档翻译与技术翻译环节，部分厂商以低于成本的价格抢单，行业利润率整体承压。文中未点名具体企业，但提到“某头部厂商在三季度砍掉了两条低毛利产品线”。多位受访者呼吁建立行业自律价格区间。",
+    "source": {
+      "platform": "news",
+      "site": "新闻媒体",
+      "account": "财经观察局",
+      "url": "https://news.example/example/op-20260920-001",
+      "followers": 42000
+    },
+    "author": {
+      "name": "财经观察局",
+      "type": "media",
+      "influence": "medium"
+    },
+    "published_at": "2026-09-20T10:20:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "medium",
+    "heat": 2100,
+    "spread": {
+      "reposts": 120,
+      "comments": 64,
+      "likes": 880,
+      "trend": "stable"
+    },
+    "topics": [
+      "行业价格战",
+      "集采"
+    ],
+    "company_tags": [],
+    "company_relation": "industry",
+    "links": []
+  },
+  {
+    "id": "op-20260921-001",
+    "title": "网友讨论：中文内容出海，语言服务公司到底赚不赚钱",
+    "summary": "微博一条讨论帖列了 6 家出海服务商的公开融资与营收数据，跟帖观点分歧明显。",
+    "content": "帖子列了 6 家出海服务商的公开融资与营收数据，跟帖观点分歧明显。有从业者留言：“出海客户预算高但账期长，现金流比利润更要命。”另一部分网友认为，语言服务只是内容出海的配套环节，规模天花板有限。帖子里没有具体指控，讨论集中在商业模式本身，也未点名任何公司的经营数据为负面。",
+    "source": {
+      "platform": "weibo",
+      "site": "微博",
+      "account": "语言服务观察",
+      "url": "https://weibo/example/op-20260921-001",
+      "followers": 86000
+    },
+    "author": {
+      "name": "语言服务观察",
+      "type": "koc",
+      "influence": "medium"
+    },
+    "published_at": "2026-09-21T14:05:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "low",
+    "heat": 860,
+    "spread": {
+      "reposts": 88,
+      "comments": 142,
+      "likes": 610,
+      "trend": "falling"
+    },
+    "topics": [
+      "语言服务",
+      "出海"
+    ],
+    "company_tags": [],
+    "company_relation": "none",
+    "links": []
+  },
+  {
+    "id": "op-20260922-001",
+    "title": "实测三家文档翻译工具的术语库功能，新译科技的术语一致性最稳",
+    "summary": "答主用同一份 68 页技术手册在三家工具里各跑一遍并人工核对术语一致性，新译科技表现最好。",
+    "content": "答主用同一份 68 页的技术手册，在三家工具里各跑一遍，人工核对术语一致性。结论写得很具体：“新译科技的术语库支持导入中英对照表，同一术语在全文 40 多处出现，只有两处被改写，是三家里最稳的。”答主也指出不足：术语冲突时的优先级规则没有说明文档，需要试错。评论区有两位用户补充了自定义术语的用法。",
+    "source": {
+      "platform": "zhihu",
+      "site": "知乎",
+      "account": "翻译工具评测君",
+      "url": "https://zhihu/example/op-20260922-001",
+      "followers": 152000
+    },
+    "author": {
+      "name": "翻译工具评测君",
+      "type": "kol",
+      "influence": "high"
+    },
+    "published_at": "2026-09-22T20:41:00+08:00",
+    "sentiment": "positive",
+    "risk_level": "low",
+    "heat": 1450,
+    "spread": {
+      "reposts": 210,
+      "comments": 96,
+      "likes": 2400,
+      "trend": "stable"
+    },
+    "topics": [
+      "产品评测",
+      "术语库"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": [
+      {
+        "platform": "zhihu",
+        "url": "https://zhihu.com/example/1",
+        "title": "如何评价文档翻译工具的数据去向问题"
+      }
+    ]
+  },
+  {
+    "id": "op-20260923-001",
+    "title": "用户投诉新译科技客服三天未响应，工单被自动关闭",
+    "summary": "用户称账单争议工单三天无人处理，第四天被系统标记为已解决，帖内附工单状态截图。",
+    "content": "用户发帖称，10 月 20 日提交的账单争议工单，三天内没有人工回复，第四天被系统自动标记为“已解决”。帖内截图显示，工单状态从“待处理”直接跳到“已关闭”，中间没有客服留言。用户写道：“我不是要退钱，我要一个解释，结果连解释都没有。”该帖 12 小时内转发破 500，评论区出现多条类似经历：“我上次也是，最后自己在帮助中心翻到了答案。”",
+    "source": {
+      "platform": "weibo",
+      "site": "微博",
+      "account": "被工单困住的人",
+      "url": "https://weibo/example/op-20260923-001",
+      "followers": 34000
+    },
+    "author": {
+      "name": "被工单困住的人",
+      "type": "koc",
+      "influence": "medium"
+    },
+    "published_at": "2026-09-23T11:30:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "high",
+    "heat": 5600,
+    "spread": {
+      "reposts": 512,
+      "comments": 286,
+      "likes": 3900,
+      "trend": "rising"
+    },
+    "topics": [
+      "客服",
+      "响应时效"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20260924-001",
+    "title": "备考小语种，这几个翻译工具的组合用法分享",
+    "summary": "笔记分享个人学习工具组合，提到整篇翻译再对照原文修改效率更高。",
+    "content": "一篇笔记分享了个人的学习工具组合：用词典查词、用翻译工具处理长句、用错题本整理。笔记提到“长文档直接整篇翻译再对照原文修改，比我一句句查快得多”，并给了三段实际使用截图。评论里有人追问专业术语怎么处理，作者回复“术语表自己先建一份，比什么都强”。",
+    "source": {
+      "platform": "xiaohongshu",
+      "site": "小红书",
+      "account": "小语种上岸日记",
+      "url": "https://xiaohongshu/example/op-20260924-001",
+      "followers": 23000
+    },
+    "author": {
+      "name": "小语种上岸日记",
+      "type": "koc",
+      "influence": "low"
+    },
+    "published_at": "2026-09-24T21:12:00+08:00",
+    "sentiment": "positive",
+    "risk_level": "low",
+    "heat": 980,
+    "spread": {
+      "reposts": 44,
+      "comments": 180,
+      "likes": 3200,
+      "trend": "rising"
+    },
+    "topics": [
+      "学习工具",
+      "小语种"
+    ],
+    "company_tags": [],
+    "company_relation": "none",
+    "links": []
+  },
+  {
+    "id": "op-20260925-001",
+    "title": "黑猫投诉：新译科技年费套餐退款 20 天未到账",
+    "summary": "投诉人称企业版年费退款申请 20 天未到账，商家仅回复正在走财务流程。",
+    "content": "投诉人称 9 月底申请企业版年费退款，客服承诺 7 个工作日到账，实际 20 天仍未收到。投诉记录附有工单编号与两次沟通截图。商家在平台回复“已受理，正在走财务流程”，但未给出到账日期。投诉人补充：“中途我问过三次，每次回复都是同样的模板话术。”平台状态显示该投诉处于“处理中”。",
+    "source": {
+      "platform": "heimao",
+      "site": "黑猫投诉",
+      "account": "匿名企业用户",
+      "url": "https://tousu.sina/example/op-20260925-001",
+      "followers": 0
+    },
+    "author": {
+      "name": "匿名企业用户",
+      "type": "user",
+      "influence": "low"
+    },
+    "published_at": "2026-09-25T09:48:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "medium",
+    "heat": 1900,
+    "spread": {
+      "reposts": 36,
+      "comments": 58,
+      "likes": 740,
+      "trend": "stable"
+    },
+    "topics": [
+      "退款",
+      "客服"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20260926-001",
+    "title": "数据出境新规过渡期将满，语言服务企业集中排查数据流向",
+    "summary": "行业报道称过渡期临近结束，提供文档与字幕翻译的服务商开始集中排查数据存储与传输路径。",
+    "content": "行业报道称，随着数据出境相关规定的过渡期临近结束，提供文档翻译、字幕翻译的服务商开始集中排查数据存储与传输路径。一位合规顾问表示：“很多企业直到现在才意识到，上传的合同文本本身可能构成重要数据。”报道提到，部分厂商已开始提供“境内处理”选项，另一些仍在评估改造成本。文章未点名具体企业。",
+    "source": {
+      "platform": "news",
+      "site": "新闻媒体",
+      "account": "数据合规前沿",
+      "url": "https://news.example/example/op-20260926-001",
+      "followers": 31000
+    },
+    "author": {
+      "name": "数据合规前沿",
+      "type": "media",
+      "influence": "medium"
+    },
+    "published_at": "2026-09-26T08:15:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "medium",
+    "heat": 2600,
+    "spread": {
+      "reposts": 160,
+      "comments": 72,
+      "likes": 1300,
+      "trend": "stable"
+    },
+    "topics": [
+      "数据安全",
+      "合规"
+    ],
+    "company_tags": [],
+    "company_relation": "industry",
+    "links": []
+  },
+  {
+    "id": "op-20260927-001",
+    "title": "贴吧讨论：机器翻译的译文为什么总有一股翻译腔",
+    "summary": "帖子从一段机翻实录出发讨论语序问题，回译结果与原意有偏差。",
+    "content": "帖子从一段机翻实录出发，讨论机器译文里常见的语序问题。楼主贴了三句中译英再回译的例子，回译结果与原意有偏差。跟帖多数认为是训练语料与后编辑缺失导致的。讨论氛围偏技术，无针对性指控，也未指名具体产品。",
+    "source": {
+      "platform": "tieba",
+      "site": "百度贴吧",
+      "account": "机翻受害者联盟",
+      "url": "https://tieba.baidu/example/op-20260927-001",
+      "followers": 12000
+    },
+    "author": {
+      "name": "机翻受害者联盟",
+      "type": "user",
+      "influence": "low"
+    },
+    "published_at": "2026-09-27T22:03:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "low",
+    "heat": 520,
+    "spread": {
+      "reposts": 18,
+      "comments": 96,
+      "likes": 410,
+      "trend": "falling"
+    },
+    "topics": [
+      "机器翻译",
+      "质量"
+    ],
+    "company_tags": [],
+    "company_relation": "industry",
+    "links": []
+  },
+  {
+    "id": "op-20260928-001",
+    "title": "短视频博主实测：自动生成的双语字幕准确率超出预期",
+    "summary": "博主对比自动字幕与人工字幕，认为日常表达基本没错，节省大量时间。",
+    "content": "一条 2 分钟短视频展示了对同一段口播素材使用自动字幕与人工字幕的对比。博主称：“专业名词错了两个，日常表达基本没错，省了我一下午。”评论区有不少创作者询问批量处理的用法，也有人提醒“正式发布的视频还是得人工过一遍”。",
+    "source": {
+      "platform": "douyin",
+      "site": "抖音",
+      "account": "效率研究所",
+      "url": "https://douyin/example/op-20260928-001",
+      "followers": 410000
+    },
+    "author": {
+      "name": "效率研究所",
+      "type": "kol",
+      "influence": "medium"
+    },
+    "published_at": "2026-09-28T19:26:00+08:00",
+    "sentiment": "positive",
+    "risk_level": "low",
+    "heat": 3100,
+    "spread": {
+      "reposts": 320,
+      "comments": 410,
+      "likes": 18000,
+      "trend": "rising"
+    },
+    "topics": [
+      "短视频",
+      "字幕"
+    ],
+    "company_tags": [],
+    "company_relation": "none",
+    "links": []
+  },
+  {
+    "id": "op-20260929-001",
+    "title": "语言服务行业年会召开，术语标准化成为主议题",
+    "summary": "公众号发布会议纪要，多方讨论术语库互通与质量标准。",
+    "content": "公众号发布会议纪要，多家机构的代表讨论了术语库互通与质量标准。纪要提到“术语不一致是跨机构协作最大的摩擦点”，并建议推动行业术语交换格式。文章为会议通报性质，未涉及具体企业评价。",
+    "source": {
+      "platform": "wechat",
+      "site": "微信公众号",
+      "account": "语言服务观察",
+      "url": "https://mp.weixin.qq/example/op-20260929-001",
+      "followers": 27000
+    },
+    "author": {
+      "name": "语言服务观察",
+      "type": "media",
+      "influence": "medium"
+    },
+    "published_at": "2026-09-29T17:40:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "low",
+    "heat": 700,
+    "spread": {
+      "reposts": 52,
+      "comments": 30,
+      "likes": 560,
+      "trend": "stable"
+    },
+    "topics": [
+      "行业会议",
+      "标准"
+    ],
+    "company_tags": [],
+    "company_relation": "industry",
+    "links": []
+  },
+  {
+    "id": "op-20260930-001",
+    "title": "用户质疑新译科技文档翻译的数据存储位置，客服答复含糊",
+    "summary": "用户询问文档存储位置与保存期限，得到的答复是按行业标准处理请放心使用。",
+    "content": "用户发帖称，向客服询问上传文档的存储位置与保存期限，收到的答复是“按行业标准处理，请放心使用”。用户写道：“我问的是数据在哪、存多久，不是要一句放心。”该帖配了客服对话截图，转发约 300 条。评论区有人建议直接看隐私政策，也有人反馈隐私政策里同样没有写明存储地。",
+    "source": {
+      "platform": "weibo",
+      "site": "微博",
+      "account": "问清楚再用",
+      "url": "https://weibo/example/op-20260930-001",
+      "followers": 68000
+    },
+    "author": {
+      "name": "问清楚再用",
+      "type": "koc",
+      "influence": "medium"
+    },
+    "published_at": "2026-09-30T10:55:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "medium",
+    "heat": 2400,
+    "spread": {
+      "reposts": 298,
+      "comments": 174,
+      "likes": 2100,
+      "trend": "rising"
+    },
+    "topics": [
+      "数据出境",
+      "隐私"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261001-001",
+    "title": "语言服务出口被纳入服务贸易重点目录，配套细则待发布",
+    "summary": "政策类报道称语言服务出口被列入服务贸易重点支持方向，细则落地后跨境流程有望简化。",
+    "content": "政策类报道称，语言服务出口被列入服务贸易重点支持方向，涉及翻译、本地化、语言技术等环节。文章引述业内人士分析，认为细则落地后，跨境业务的外汇与税收流程有望简化。报道为政策通报，未涉及企业经营状况。",
+    "source": {
+      "platform": "news",
+      "site": "新闻媒体",
+      "account": "服务贸易观察",
+      "url": "https://news.example/example/op-20261001-001",
+      "followers": 19000
+    },
+    "author": {
+      "name": "服务贸易观察",
+      "type": "media",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-01T09:05:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "low",
+    "heat": 1100,
+    "spread": {
+      "reposts": 70,
+      "comments": 26,
+      "likes": 480,
+      "trend": "stable"
+    },
+    "topics": [
+      "政策",
+      "语言服务出口"
+    ],
+    "company_tags": [],
+    "company_relation": "none",
+    "links": []
+  },
+  {
+    "id": "op-20261002-001",
+    "title": "知乎讨论：新译科技的医学文献翻译，术语处理被指不一致",
+    "summary": "医学编辑称同一术语在前后章节出现两种译法，已提交工单反馈。",
+    "content": "一位医学编辑在知乎发帖，称用新译科技处理一份临床试验方案时，同一术语在前后章节出现了两种译法。帖子贴出对照截图，并指出“术语库里录入了，但正文没有全按术语库走”。评论区有用户解释可能是章节级缓存导致的，也有人建议提交工单反馈。楼主补充已提交反馈，等待答复。",
+    "source": {
+      "platform": "zhihu",
+      "site": "知乎",
+      "account": "医学编辑老周",
+      "url": "https://zhihu/example/op-20261002-001",
+      "followers": 44000
+    },
+    "author": {
+      "name": "医学编辑老周",
+      "type": "koc",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-02T15:22:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "medium",
+    "heat": 2200,
+    "spread": {
+      "reposts": 140,
+      "comments": 210,
+      "likes": 1600,
+      "trend": "stable"
+    },
+    "topics": [
+      "翻译质量",
+      "术语"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261003-001",
+    "title": "出版社编辑分享：用新译科技处理引进书稿，交付周期缩短近一半",
+    "summary": "编辑称引进书稿初译环节交付周期从 40 天压到 22 天，译审工作量少一半。",
+    "content": "一位出版社编辑发文称，引进书稿的初译环节交给新译科技后，“交付周期从 40 天压到 22 天，译审工作量少了一半”。帖子附了项目排期表的局部截图（已打码）。她提到主要收益在于术语一致性，减少了译审阶段的统一工作。评论区有同行询问报价区间。",
+    "source": {
+      "platform": "weibo",
+      "site": "微博",
+      "account": "出版圈小林",
+      "url": "https://weibo/example/op-20261003-001",
+      "followers": 26000
+    },
+    "author": {
+      "name": "出版圈小林",
+      "type": "koc",
+      "influence": "low"
+    },
+    "published_at": "2026-10-03T13:18:00+08:00",
+    "sentiment": "positive",
+    "risk_level": "low",
+    "heat": 1800,
+    "spread": {
+      "reposts": 96,
+      "comments": 58,
+      "likes": 1400,
+      "trend": "rising"
+    },
+    "topics": [
+      "客户案例",
+      "出版"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261004-001",
+    "title": "小红书笔记：三家翻译工具年费对比，差价接近一倍",
+    "summary": "笔记列出三家工具的年费档位与包含字数，建议按实际用量选择。",
+    "content": "笔记列出三家工具的年费档位与包含字数，做了简单换算。作者认为“价格差主要在批量处理额度和术语库容量上”，建议按实际用量选。内容为个人比价，无贬损表述，未做质量评价。",
+    "source": {
+      "platform": "xiaohongshu",
+      "site": "小红书",
+      "account": "省钱型打工人",
+      "url": "https://xiaohongshu/example/op-20261004-001",
+      "followers": 15000
+    },
+    "author": {
+      "name": "省钱型打工人",
+      "type": "koc",
+      "influence": "low"
+    },
+    "published_at": "2026-10-04T20:37:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "low",
+    "heat": 640,
+    "spread": {
+      "reposts": 24,
+      "comments": 88,
+      "likes": 1100,
+      "trend": "falling"
+    },
+    "topics": [
+      "竞品",
+      "价格"
+    ],
+    "company_tags": [],
+    "company_relation": "competitor",
+    "links": []
+  },
+  {
+    "id": "op-20261005-001",
+    "title": "黑猫投诉：新译科技本地化项目延期 45 天，企业客户要求退费",
+    "summary": "投诉人称本地化项目原定 9 月中旬交付实际延期 45 天，中途三次调整排期未提前告知。",
+    "content": "投诉人代表其公司称，与新译科技签约的软件本地化项目原定 9 月中旬交付，实际延期 45 天，且中途三次调整排期未提前告知。投诉附有合同条款截图与邮件往来。商家回复称“因源文件多次变更导致工期顺延，已按合同相应条款处理”。投诉人反驳：“变更只有两次，第二次还是你们自己提的。”平台显示该投诉已升级。",
+    "source": {
+      "platform": "heimao",
+      "site": "黑猫投诉",
+      "account": "某软件公司项目经理",
+      "url": "https://tousu.sina/example/op-20261005-001",
+      "followers": 0
+    },
+    "author": {
+      "name": "某软件公司项目经理",
+      "type": "user",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-05T11:09:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "high",
+    "heat": 4300,
+    "spread": {
+      "reposts": 148,
+      "comments": 132,
+      "likes": 2600,
+      "trend": "rising"
+    },
+    "topics": [
+      "合同纠纷",
+      "交付延期"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261006-001",
+    "title": "报道：文档翻译工具的数据流向引发合规关注，新译科技被列为案例",
+    "summary": "报道称某企业合规审查发现员工使用的文档翻译工具会把上传文件传输至境外节点，新译科技被列为案例。",
+    "content": "一篇行业调查报道提到，某企业在内部合规审查中发现，员工使用的文档翻译工具会把上传文件传输至境外节点。报道将新译科技列为一个案例，引述其公开隐私政策中的“可能使用境外服务器”表述。新译科技方面回应称“已提供境内处理选项，用户可在设置中切换”。报道同时指出，切换入口较深，不易被发现。",
+    "source": {
+      "platform": "news",
+      "site": "新闻媒体",
+      "account": "企业合规周报",
+      "url": "https://news.example/example/op-20261006-001",
+      "followers": 58000
+    },
+    "author": {
+      "name": "企业合规周报",
+      "type": "media",
+      "influence": "high"
+    },
+    "published_at": "2026-10-06T08:52:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "medium",
+    "heat": 2900,
+    "spread": {
+      "reposts": 240,
+      "comments": 86,
+      "likes": 1900,
+      "trend": "stable"
+    },
+    "topics": [
+      "数据出境",
+      "合规"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261007-001",
+    "title": "贴吧出现翻译软件破解版下载帖，跟帖提醒有风险",
+    "summary": "帖子分享绿色版翻译软件，跟帖多人提醒可能捆绑挖矿程序。",
+    "content": "帖子分享了一个“绿色版”翻译软件，跟帖多人提醒可能捆绑挖矿程序。楼主未回应。讨论中有人建议直接使用官方试用版。帖子无具体企业指控，也未指名软件来源。",
+    "source": {
+      "platform": "tieba",
+      "site": "百度贴吧",
+      "account": "软件试毒员",
+      "url": "https://tieba.baidu/example/op-20261007-001",
+      "followers": 9000
+    },
+    "author": {
+      "name": "软件试毒员",
+      "type": "user",
+      "influence": "low"
+    },
+    "published_at": "2026-10-07T16:24:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "low",
+    "heat": 410,
+    "spread": {
+      "reposts": 12,
+      "comments": 74,
+      "likes": 330,
+      "trend": "stable"
+    },
+    "topics": [
+      "破解版",
+      "盗版"
+    ],
+    "company_tags": [],
+    "company_relation": "none",
+    "links": []
+  },
+  {
+    "id": "op-20261008-001",
+    "title": "抖音博主怒斥翻译行业低价接单乱象，视频播放量破百万",
+    "summary": "博主批评低价抢单，称一篇 8000 字技术文档报 300 块，做的人拿不到钱客户也用不了。",
+    "content": "一位自称从业八年的译者在视频中批评低价抢单：“一篇 8000 字的技术文档报 300 块，做的人拿不到钱，客户拿到的东西也用不了。”视频列出几张报价单截图（金额已打码），呼吁客户按质量而非单价选择。评论区争议激烈，有人认同，也有人认为市场价格由供需决定。",
+    "source": {
+      "platform": "douyin",
+      "site": "抖音",
+      "account": "译路八年",
+      "url": "https://douyin/example/op-20261008-001",
+      "followers": 760000
+    },
+    "author": {
+      "name": "译路八年",
+      "type": "kol",
+      "influence": "high"
+    },
+    "published_at": "2026-10-08T10:05:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "medium",
+    "heat": 3600,
+    "spread": {
+      "reposts": 890,
+      "comments": 1420,
+      "likes": 32000,
+      "trend": "rising"
+    },
+    "topics": [
+      "行业乱象",
+      "低价"
+    ],
+    "company_tags": [],
+    "company_relation": "industry",
+    "links": []
+  },
+  {
+    "id": "op-20261008-002",
+    "title": "用户投诉翻译结果出现数据出境风险提示缺失",
+    "summary": "微博用户发长文称某文档翻译工具把合同原文传到了境外服务器，配图显示设置页无任何数据去向说明，转发已破千。",
+    "content": "微博用户发长文称某文档翻译工具“把合同原文传到了境外服务器”，配图显示设置页无任何数据去向说明；转发已破千。文中写道：“我上传的是一份带甲方盖章的合同，不是一段随笔。”用户还指出，同一份文档两次翻译的结果在术语上不一致，质疑质量管控。评论区出现多条类似反馈，指向同一产品。该帖被多个科技账号转发。",
+    "source": {
+      "platform": "weibo",
+      "site": "微博",
+      "account": "翻译圈吐槽君",
+      "url": "https://weibo/example/op-20261008-002",
+      "followers": 128000
+    },
+    "author": {
+      "name": "翻译圈吐槽君",
+      "type": "koc",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-08T09:12:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "high",
+    "heat": 8421,
+    "spread": {
+      "reposts": 1204,
+      "comments": 386,
+      "likes": 9120,
+      "trend": "rising"
+    },
+    "topics": [
+      "数据出境",
+      "隐私",
+      "翻译质量"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": [
+      {
+        "platform": "zhihu",
+        "url": "https://zhihu.com/example/1",
+        "title": "如何评价文档翻译工具的数据去向问题"
+      },
+      {
+        "platform": "news",
+        "url": "https://news.example/example/2",
+        "title": "文档翻译工具跨境传输引发用户担忧"
+      }
+    ]
+  },
+  {
+    "id": "op-20261008-003",
+    "title": "媒体跟进报道：新译科技合同翻译数据出境事件，监管已介入了解",
+    "summary": "报道称监管部门已向企业了解情况，企业声明已完成合规自查并承诺一周内公布整改细节。",
+    "content": "媒体报道称，针对网络反映的合同文档被传输至境外节点的情况，相关监管部门已向企业了解情况。报道引述企业声明：“已完成合规自查，境内处理通道已上线，将在一周内公布整改细节。”报道同时引述律师观点，认为若涉及未告知的数据出境，可能触及告知同意义务。",
+    "source": {
+      "platform": "news",
+      "site": "新闻媒体",
+      "account": "科技商业评论",
+      "url": "https://news.example/example/op-20261008-003",
+      "followers": 210000
+    },
+    "author": {
+      "name": "科技商业评论",
+      "type": "media",
+      "influence": "high"
+    },
+    "published_at": "2026-10-08T14:30:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "high",
+    "heat": 6100,
+    "spread": {
+      "reposts": 560,
+      "comments": 240,
+      "likes": 4300,
+      "trend": "rising"
+    },
+    "topics": [
+      "数据出境",
+      "隐私"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261008-004",
+    "title": "知乎技术讨论：文档翻译服务的数据流向是如何设计的",
+    "summary": "从业者解释文档翻译常见架构：为降低推理成本会把文档分发到海外算力节点，境内处理成本更高延迟更大。",
+    "content": "一位从业者在知乎解释文档翻译服务的常见架构：部分厂商为降低推理成本，会将文档分发到海外算力节点处理，“这在技术上是常规做法，合规上要看是否充分告知”。答主指出，境内处理通常成本更高、延迟更大，因此默认关闭。讨论整体偏技术说明，答主也提到“新译科技这次被讨论，更多是告知环节没做好”。",
+    "source": {
+      "platform": "zhihu",
+      "site": "知乎",
+      "account": "架构视点",
+      "url": "https://zhihu/example/op-20261008-004",
+      "followers": 96000
+    },
+    "author": {
+      "name": "架构视点",
+      "type": "kol",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-08T15:06:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "medium",
+    "heat": 2000,
+    "spread": {
+      "reposts": 180,
+      "comments": 320,
+      "likes": 2200,
+      "trend": "rising"
+    },
+    "topics": [
+      "数据出境",
+      "技术解释"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261008-005",
+    "title": "公众号案例：某跨境电商用新译科技做商品文案本地化",
+    "summary": "公众号发布客户案例，称某跨境电商使用新译科技完成商品详情与客服话术本地化，上线周期缩短。",
+    "content": "公众号发布客户案例，称某跨境电商在进入东南亚市场时，使用新译科技完成商品详情与客服话术的本地化，上线周期缩短。案例给出两组对比数据，并引述客户方运营负责人：“以前要外包给三家，现在一个后台就完成了。”文中未披露客户全名。",
+    "source": {
+      "platform": "wechat",
+      "site": "微信公众号",
+      "account": "出海品牌笔记",
+      "url": "https://mp.weixin.qq/example/op-20261008-005",
+      "followers": 36000
+    },
+    "author": {
+      "name": "出海品牌笔记",
+      "type": "media",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-08T16:12:00+08:00",
+    "sentiment": "positive",
+    "risk_level": "low",
+    "heat": 950,
+    "spread": {
+      "reposts": 64,
+      "comments": 22,
+      "likes": 720,
+      "trend": "stable"
+    },
+    "topics": [
+      "客户案例",
+      "出海"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261008-006",
+    "title": "小红书笔记吐槽新译科技的客服排队，等了两小时没连上人工",
+    "summary": "作者称遇到导出格式错乱联系客服时排队近两小时仍未接入人工，笔记附排队截图。",
+    "content": "笔记作者称，遇到导出格式错乱的问题，联系客服时系统显示“前面还有 37 人”，等待近两小时仍未接入人工。她写道：“问题本身不大，但找不到人就很难受。”笔记附了排队截图，评论区有多位用户反馈类似等待时长。",
+    "source": {
+      "platform": "xiaohongshu",
+      "site": "小红书",
+      "account": "格式错乱受害者",
+      "url": "https://xiaohongshu/example/op-20261008-006",
+      "followers": 31000
+    },
+    "author": {
+      "name": "格式错乱受害者",
+      "type": "koc",
+      "influence": "low"
+    },
+    "published_at": "2026-10-08T17:28:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "medium",
+    "heat": 1500,
+    "spread": {
+      "reposts": 120,
+      "comments": 286,
+      "likes": 2400,
+      "trend": "rising"
+    },
+    "topics": [
+      "客服",
+      "体验"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261008-007",
+    "title": "微博讨论：翻译服务要不要做数据流向公示",
+    "summary": "一条微博投票显示约六成用户会在意文件传到哪里但没地方查。",
+    "content": "一条微博提问“你会在意翻译工具把文件传到哪里吗”，投票显示约六成用户选择“会在意，但没地方查”。跟帖建议行业出台统一的数据流向公示格式。讨论中提及合规要求，无具体企业指控。",
+    "source": {
+      "platform": "weibo",
+      "site": "微博",
+      "account": "数据合规漫谈",
+      "url": "https://weibo/example/op-20261008-007",
+      "followers": 52000
+    },
+    "author": {
+      "name": "数据合规漫谈",
+      "type": "koc",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-08T18:02:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "low",
+    "heat": 780,
+    "spread": {
+      "reposts": 96,
+      "comments": 164,
+      "likes": 890,
+      "trend": "stable"
+    },
+    "topics": [
+      "行业标准",
+      "合规"
+    ],
+    "company_tags": [],
+    "company_relation": "industry",
+    "links": []
+  },
+  {
+    "id": "op-20261008-008",
+    "title": "黑猫投诉：企业客户要求新译科技删除已上传合同并退款",
+    "summary": "投诉人称要求平台删除已上传合同并退还剩余服务费，商家回复文件可随时自行删除退款需审核。",
+    "content": "投诉人称，公司在得知文档可能被传输至境外后，要求平台删除已上传的合同文件并退还剩余服务费。投诉记录显示，商家回复“文件可随时自行删除，退款需按合同条款审核”。投诉人对“需要自行删除”的答复表示不满，认为平台应主动处理。该投诉附有上传记录截图。",
+    "source": {
+      "platform": "heimao",
+      "site": "黑猫投诉",
+      "account": "法务小陈",
+      "url": "https://tousu.sina/example/op-20261008-008",
+      "followers": 0
+    },
+    "author": {
+      "name": "法务小陈",
+      "type": "user",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-08T18:44:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "high",
+    "heat": 3900,
+    "spread": {
+      "reposts": 108,
+      "comments": 96,
+      "likes": 1700,
+      "trend": "stable"
+    },
+    "topics": [
+      "退款",
+      "数据出境"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261008-009",
+    "title": "贴吧对比帖：两款翻译工具处理 PDF 排版的效果差异",
+    "summary": "楼主用同一份双栏 PDF 测试两款工具的保留排版能力，结论是一款保住分栏一款全串成一段。",
+    "content": "楼主用同一份双栏 PDF 测试两款工具的保留排版能力，贴出结果截图。结论是“一款保住分栏，一款全串成一段”。跟帖补充了另外两款工具的表现。讨论对事不对公司，未使用贬损性语言。",
+    "source": {
+      "platform": "tieba",
+      "site": "百度贴吧",
+      "account": "排版洁癖",
+      "url": "https://tieba.baidu/example/op-20261008-009",
+      "followers": 7000
+    },
+    "author": {
+      "name": "排版洁癖",
+      "type": "user",
+      "influence": "low"
+    },
+    "published_at": "2026-10-08T19:15:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "low",
+    "heat": 560,
+    "spread": {
+      "reposts": 16,
+      "comments": 84,
+      "likes": 460,
+      "trend": "rising"
+    },
+    "topics": [
+      "竞品",
+      "对比"
+    ],
+    "company_tags": [],
+    "company_relation": "competitor",
+    "links": []
+  },
+  {
+    "id": "op-20261008-010",
+    "title": "语言技术赛道融资回暖，三季度三家厂商完成新一轮融资",
+    "summary": "报道称三季度语言技术领域出现三笔融资，投资关注点从通用翻译转向垂直场景与数据合规能力。",
+    "content": "报道称，三季度语言技术领域出现三笔融资，规模从数千万元到两亿元不等。文章认为，投资关注点从通用翻译转向垂直场景与数据合规能力。报道未涉及具体企业的经营评价。",
+    "source": {
+      "platform": "news",
+      "site": "新闻媒体",
+      "account": "创投风向标",
+      "url": "https://news.example/example/op-20261008-010",
+      "followers": 47000
+    },
+    "author": {
+      "name": "创投风向标",
+      "type": "media",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-08T19:52:00+08:00",
+    "sentiment": "positive",
+    "risk_level": "low",
+    "heat": 1600,
+    "spread": {
+      "reposts": 130,
+      "comments": 38,
+      "likes": 980,
+      "trend": "stable"
+    },
+    "topics": [
+      "融资",
+      "行业"
+    ],
+    "company_tags": [],
+    "company_relation": "industry",
+    "links": []
+  },
+  {
+    "id": "op-20261008-011",
+    "title": "用户反馈新译科技工单回复变慢，多个帖子指向同一问题",
+    "summary": "近两日多条微博反馈客服响应变慢，一位用户写道以前半天有回复现在两天没动静。",
+    "content": "近两日微博出现多条关于新译科技客服响应变慢的反馈，集中在工单等待时间与自动关闭。一位用户写道：“以前半天就有回复，现在两天没动静。”多位用户提到同一时间点，推测与近期事件导致的咨询量激增有关。也有人表示已收到人工回复，处理结果满意。",
+    "source": {
+      "platform": "weibo",
+      "site": "微博",
+      "account": "等回复的甲方",
+      "url": "https://weibo/example/op-20261008-011",
+      "followers": 41000
+    },
+    "author": {
+      "name": "等回复的甲方",
+      "type": "koc",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-08T20:36:00+08:00",
+    "sentiment": "negative",
+    "risk_level": "medium",
+    "heat": 2700,
+    "spread": {
+      "reposts": 386,
+      "comments": 240,
+      "likes": 2600,
+      "trend": "rising"
+    },
+    "topics": [
+      "客服",
+      "响应时效"
+    ],
+    "company_tags": [
+      "新译科技"
+    ],
+    "company_relation": "direct",
+    "links": []
+  },
+  {
+    "id": "op-20261008-012",
+    "title": "抖音效率博主推荐文档翻译的三种用法，播放量稳定",
+    "summary": "视频介绍文档翻译的三个使用场景：合同速览、论文摘要、外文说明书，强调正式签约前一定人工核一遍。",
+    "content": "视频介绍文档翻译工具的三个使用场景：合同速览、论文摘要、外文说明书。博主强调“速览可以，正式签约前一定人工核一遍”。视频内容为工具推荐，未比较具体品牌优劣。",
+    "source": {
+      "platform": "douyin",
+      "site": "抖音",
+      "account": "效率工具箱",
+      "url": "https://douyin/example/op-20261008-012",
+      "followers": 230000
+    },
+    "author": {
+      "name": "效率工具箱",
+      "type": "kol",
+      "influence": "medium"
+    },
+    "published_at": "2026-10-08T21:10:00+08:00",
+    "sentiment": "neutral",
+    "risk_level": "low",
+    "heat": 1200,
+    "spread": {
+      "reposts": 88,
+      "comments": 140,
+      "likes": 5200,
+      "trend": "stable"
+    },
+    "topics": [
+      "工具推荐",
+      "效率"
+    ],
+    "company_tags": [],
+    "company_relation": "none",
+    "links": []
+  }
+]

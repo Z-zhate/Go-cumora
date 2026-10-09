@@ -13,6 +13,7 @@ import ImageExtension from '@tiptap/extension-image'
 import { TableKit } from '@tiptap/extension-table'
 import * as Y from 'yjs'
 import { openDocument, type YDocSession } from '@/lib/yjsClient'
+import { DocumentReader } from '@/components/DocumentReader'
 import { buildMentionExtension } from '@/lib/mentionExtension'
 import { useDocuments } from '@/stores/documents'
 import { useAuth } from '@/stores/auth'
@@ -127,7 +128,19 @@ export function DocumentEditor({ documentId, variant = 'full', onClose, onOpenFu
   const [synced, setSynced] = useState(false)
   const [titleDraft, setTitleDraft] = useState(doc?.title ?? '')
 
+  // 'read' re-serializes the Y.Doc fragment to markdown and renders it
+  // formatted; 'edit' is the TipTap WYSIWYG (which shows the fragment's
+  // source text verbatim, because agent writes store one paragraph of raw
+  // markdown per line). The defaults are deliberately asymmetric — the peek
+  // side-panel is for reading, the full view is for authoring — and are NOT
+  // persisted: switching documents or reloading returns to the default.
+  const [mode, setMode] = useState<'edit' | 'read'>(variant === 'peek' ? 'read' : 'edit')
+
   useEffect(() => { setTitleDraft(doc?.title ?? '') }, [doc?.id, doc?.title])
+
+  // Switching documents keeps this component mounted (only props change), so
+  // the initial state above wouldn't re-run without this.
+  useEffect(() => { setMode(variant === 'peek' ? 'read' : 'edit') }, [variant, documentId])
 
   useEffect(() => {
     if (!user) return
@@ -189,6 +202,29 @@ export function DocumentEditor({ documentId, variant = 'full', onClose, onOpenFu
           placeholder="未命名"
           aria-label="文档标题"
         />
+        <button
+          type="button"
+          onClick={() => setMode((m) => (m === 'edit' ? 'read' : 'edit'))}
+          className="shrink-0 w-8 h-8 rounded-[8px] grid place-items-center text-ink-500 hover:text-skype-deep hover:bg-sky2-100 transition"
+          title={mode === 'edit' ? '阅读模式' : '编辑模式'}
+          aria-label={mode === 'edit' ? '切换到阅读模式' : '切换到编辑模式'}
+          data-testid="doc-mode-toggle"
+          data-mode={mode}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+            {mode === 'edit' ? (
+              <>
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                <circle cx="12" cy="12" r="3" />
+              </>
+            ) : (
+              <>
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </>
+            )}
+          </svg>
+        </button>
         <div className="shrink-0">
           <PresenceStrip session={session} synced={synced} />
         </div>
@@ -239,6 +275,7 @@ export function DocumentEditor({ documentId, variant = 'full', onClose, onOpenFu
         userColor={colorForId(user.id)}
         documentId={documentId}
         variant={variant}
+        mode={mode}
       />
     </div>
   )
@@ -251,9 +288,10 @@ interface CollaborativeEditorProps {
   userColor: string
   documentId: string
   variant: 'full' | 'peek'
+  mode: 'edit' | 'read'
 }
 
-function CollaborativeEditor({ session, synced, userName, userColor, documentId, variant }: CollaborativeEditorProps) {
+function CollaborativeEditor({ session, synced, userName, userColor, documentId, variant, mode }: CollaborativeEditorProps) {
   const refreshingImagesRef = useRef(new Set<string>())
   // Memoize the awareness object reference for the cursor extension —
   // TipTap reads it once at mount.
@@ -300,10 +338,12 @@ function CollaborativeEditor({ session, synced, userName, userColor, documentId,
     },
   }, [session, userName, userColor, variant])
 
-  // Flip the editor to editable when sync completes.
+  // Editability is the conjunction of "synced" and "user is in edit mode" —
+  // in read mode the editor stays mounted (so collaboration state survives)
+  // but must not accept input.
   useEffect(() => {
-    if (editor) editor.setEditable(synced)
-  }, [editor, synced])
+    if (editor) editor.setEditable(synced && mode === 'edit')
+  }, [editor, synced, mode])
 
   // Detect newly-inserted @mentions and notify the server. We diff
   // against the mention set we observed at the LAST tick so:
@@ -392,9 +432,11 @@ function CollaborativeEditor({ session, synced, userName, userColor, documentId,
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <Toolbar editor={editor} disabled={!synced} />
+      {mode === 'edit' ? <Toolbar editor={editor} disabled={!synced} /> : null}
       <div className="flex-1 overflow-y-auto">
-        <EditorContent editor={editor} className="h-full" />
+        {mode === 'edit'
+          ? <EditorContent editor={editor} className="h-full" />
+          : <DocumentReader doc={session.doc} variant={variant} />}
       </div>
     </div>
   )

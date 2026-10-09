@@ -202,7 +202,7 @@ export function CodeBlock({ lang, code }: { lang: string; code: string }) {
     <div
       className="my-1.5 rounded-[8px] overflow-hidden font-mono"
       style={{
-        background: 'rgba(255, 255, 255, 0.03)',
+        background: 'var(--rich-code-bg, rgba(255, 255, 255, 0.03))',
         border: '1px solid var(--ink-100)',
         maxWidth: '100%',
       }}
@@ -488,7 +488,14 @@ const cgpoolMarkdownComponents = {
     return (
       <code
         className="font-mono text-[12.5px] py-px px-1.5 rounded-[5px] mx-px align-[0.05em]"
-        style={{ background: 'rgba(255, 255, 255, 0.05)', color: 'var(--ink-900)', border: '1px solid rgba(255, 255, 255, 0.09)' }}
+        // The overlay vars default to the dark-surface values; `.doc-sheet`
+        // (the document reader's paper sheet) redefines them for light
+        // backgrounds, where a white overlay would be invisible.
+        style={{
+          background: 'var(--rich-chip-bg, rgba(255, 255, 255, 0.05))',
+          color: 'var(--ink-900)',
+          border: '1px solid var(--rich-chip-border, rgba(255, 255, 255, 0.09))',
+        }}
       >{children}</code>
     )
   },

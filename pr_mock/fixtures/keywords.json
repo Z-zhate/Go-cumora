@@ -1,0 +1,8 @@
+[
+  { "word": "新译科技", "level": "critical", "platforms": ["weibo", "news", "zhihu", "heimao"], "enabled": true },
+  { "word": "数据出境", "level": "critical", "platforms": ["weibo", "news", "zhihu"], "enabled": true },
+  { "word": "翻译质量", "level": "high", "platforms": ["weibo", "zhihu", "tieba"], "enabled": true },
+  { "word": "客服", "level": "high", "platforms": ["weibo", "xiaohongshu", "heimao"], "enabled": true },
+  { "word": "合规", "level": "medium", "platforms": ["news", "wechat"], "enabled": true },
+  { "word": "竞品", "level": "medium", "platforms": ["zhihu", "douyin"], "enabled": false }
+]

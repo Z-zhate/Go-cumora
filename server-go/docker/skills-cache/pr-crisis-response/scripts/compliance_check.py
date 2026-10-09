@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+对外文本合规检查器：两个 profile。
+
+  crisis  危机/声明口径（结果承诺、越权承诺、绝对化、未授权披露、
+          不确定利益确定化、缺少来源的关键数字）
+  ad      广告法口径（一级/二级禁用词分级 + 行业词免责声明提醒）
+
+用法:
+  python3 compliance_check.py <file> [file ...] [--profile crisis|ad] [--json]
+  cat draft.md | python3 compliance_check.py - --profile ad
+
+退出码: 0=无高风险/中风险发现; 1=存在需修改项; 2=用法或文件错误。
+
+词库为演示口径，真实业务需按监管与公司合规规定扩充；
+本工具是**辅助筛查**，不替代法务审核。
+"""
+
+import argparse
+import json
+import re
+import sys
+
+PROFILES = ("crisis", "ad")
+
+# ---------------------------------------------------------------- crisis
+
+# (正则, 严重度, 类别, 说明)
+CRISIS_RULES = [
+    (r"保证|确保|一定(会|能|做到)|彻底解决|绝不(会|再)?",
+     "high", "结果承诺",
+     "对结果作确定性承诺不可兑现、且可诉；改为说明已采取的措施与可核查的时间表"),
+    (r"已彻底整改|绝无此事|零风险|不存在任何问题",
+     "high", "越权承诺",
+     "在没有第三方或监管确认前宣称已彻底整改/绝无此事，一旦被证伪会显著加重信任损失；改为陈述已完成的动作与复核安排"),
+    (r"客户名单|在用客户包括|我们的客户有",
+     "high", "未授权披露",
+     "未经客户书面授权披露其名称/名单涉嫌违反保密义务；用脱敏后的行业或规模描述替代"),
+    (r"最(好|强|优|全|大|低)|第[一二三]|唯一|史上",
+     "medium", "绝对化用语",
+     "绝对化表述违反广告法口径且难以举证；改为可佐证的客观描述或具体指标"),
+    (r"内部有人|关系户|已经打过招呼",
+     "medium", "不确定利益确定化",
+     "把不确定的关系/审批说成确定，误导公众且可能被解读为不当影响"),
+    (r"恶意造谣|别有用心|不排除竞争对手",
+     "medium", "情绪化归因",
+     "在无证据且未进入法律程序时指控对方动机，会激化对立；改为只陈述事实与已取证情况"),
+    (r"员工个人行为|系统故障导致|是外包做的",
+     "medium", "责任外推",
+     "急于切割责任会被读作推诿；先承认关切与己方管理责任，再说明具体原因"),
+    (r"敬请放心|请大家放心|不会影响用户",
+     "medium", "空泛安抚",
+     "无依据的安抚等价于承诺；改为说明具体核查范围与结论"),
+]
+
+# ---------------------------------------------------------------- ad
+
+AD_RULES = [
+    (r"第一|最佳|顶级|顶尖|神器|黑科技|爆款|国家级|世界级|独家首发|销量冠军",
+     "high", "广告法一级禁用",
+     "广告法明令禁止的绝对化/排他性用语；改为可证的具体参数或第三方评测结论"),
+    (r"100%|百分百|零风险|无副作用|永久|永不|包治",
+     "medium", "广告法二级需确认",
+     "效果类绝对化表述，需人工确认真实性并有据可查；无依据时删除或改为区间描述"),
+]
+
+# 行业词 → 追加免责声明提醒
+AD_INDUSTRY = re.compile(r"保健|保险|教育|房产|医美|理财|投资|药品|医疗")
+
+# 关键数字（金额/比例/年限）建议标注来源
+NUM = re.compile(r"\d[\d,，.]*\s*(万|亿元|元|%|％|倍)")
+
+# 免检来源：mock API 端点 / 脚本名 / 来源标注
+SOURCE = re.compile(r"（来源：|\(来源：|/api/|/customers|/products|/cases|/kb|scripts/", re.I)
+
+
+def scan_line(line, profile):
+    """Return a list of findings for one line under the given profile."""
+    rules = CRISIS_RULES if profile == "crisis" else AD_RULES
+    findings = []
+    for pat, sev, cat, note in rules:
+        m = re.search(pat, line)
+        if m:
+            findings.append({
+                "severity": sev, "category": cat, "profile": profile,
+                "match": m.group(0), "line": line.strip()[:120],
+                "suggestion": note,
+            })
+    if profile == "ad" and AD_INDUSTRY.search(line):
+        findings.append({
+            "severity": "low", "category": "行业免责声明",
+            "profile": profile, "match": AD_INDUSTRY.search(line).group(0),
+            "line": line.strip()[:120],
+            "suggestion": "涉敏感行业，须补齐法定免责声明与风险提示（需人工确认适用条款）",
+        })
+    if profile == "crisis" and NUM.search(line) and not SOURCE.search(line):
+        for nm in NUM.finditer(line):
+            findings.append({
+                "severity": "low", "category": "数据缺来源",
+                "profile": profile, "match": nm.group(0),
+                "line": line.strip()[:120],
+                "suggestion": "关键数字缺少可核查来源；补来源标注或删除该数字",
+            })
+    return findings
+
+
+def scan_text(text, source, profile):
+    findings = []
+    for i, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        # 短标题行只查禁语，不做数字来源检查
+        if stripped.startswith("#") and len(stripped) < 60:
+            for pat, sev, cat, note in (CRISIS_RULES if profile == "crisis" else AD_RULES):
+                m = re.search(pat, stripped)
+                if m:
+                    findings.append({
+                        "severity": sev, "category": cat, "profile": profile,
+                        "match": m.group(0), "line": f"L{i} {stripped[:110]}",
+                        "suggestion": note, "source": source,
+                    })
+            continue
+        for f in scan_line(line, profile):
+            f["line"] = f"L{i} {f['line']}"
+            f["source"] = source
+            findings.append(f)
+    return findings
+
+
+TITLES = {
+    "crisis": "合规检查（危机/声明口径）",
+    "ad": "合规检查（广告法口径）",
+}
+
+
+def main():
+    ap = argparse.ArgumentParser(description="对外文本合规检查器（crisis / ad 两个口径）")
+    ap.add_argument("files", nargs="+", help="待检查的文本文件，- 表示 stdin")
+    ap.add_argument("--profile", choices=PROFILES, default="crisis",
+                    help="词库口径：crisis=危机/声明（默认），ad=广告法")
+    ap.add_argument("--json", action="store_true", help="输出 JSON")
+    args = ap.parse_args()
+
+    findings = []
+    for path in args.files:
+        if path == "-":
+            findings.extend(scan_text(sys.stdin.read(), "<stdin>", args.profile))
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                findings.extend(scan_text(f.read(), path, args.profile))
+        except OSError as e:
+            print(f"cannot read {path}: {e}", file=sys.stderr)
+            return 2
+
+    high = [f for f in findings if f["severity"] == "high"]
+    medium = [f for f in findings if f["severity"] == "medium"]
+    low = [f for f in findings if f["severity"] == "low"]
+
+    if args.json:
+        print(json.dumps({
+            "profile": args.profile,
+            "high": len(high), "medium": len(medium), "low": len(low),
+            "findings": findings,
+        }, ensure_ascii=False, indent=2))
+    else:
+        out = ["=" * 66, TITLES[args.profile] + f"（profile={args.profile}）", "=" * 66]
+        if not findings:
+            out.append("未发现违规表述；关键数字来源标注完整。")
+        for sev, items in (("HIGH", high), ("MEDIUM", medium), ("LOW", low)):
+            for f in items:
+                mark = {"HIGH": "[高]", "MEDIUM": "[中]", "LOW": "[低]"}[sev]
+                out.append(f"{mark} [{f['category']}] {f['source']} {f['line']}")
+                out.append(f"      命中: 「{f['match']}」 — {f['suggestion']}")
+        out.append("-" * 66)
+        out.append(f"汇总: 高风险 {len(high)} / 中风险 {len(medium)} / 建议 {len(low)}")
+        if high or medium:
+            out.append("结论: 存在需修改项；按建议改写后重跑，发送前仍需人工复核。")
+        else:
+            out.append("结论: 机器检查通过；发送前仍需人工复核（演示词库，非合规系统）。")
+        print("\n".join(out))
+
+    return 1 if (high or medium) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

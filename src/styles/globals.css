@@ -545,6 +545,49 @@ input, textarea { font: inherit; }
   will-change: transform;
 }
 
+/* ============== Document reader (read-only paper sheet) ==============
+ *
+ * The document pane is a light "paper" surface inside the dark app shell
+ * (see `.tiptap` below, which hardcodes its ink for the same reason). The
+ * reader renders markdown through RichBody, whose colors are theme tokens
+ * tuned for dark surfaces — on this white sheet `--ink-900` resolves to
+ * near-white and the text vanishes.
+ *
+ * Both variable sets must be redefined, because RichBody uses both: Tailwind
+ * classes read the `--x-rgb` triplets, while inline styles and `.cgpool-code`
+ * read the `--x` hex values. Every color below is a light-surface ramp;
+ * text tones are >=4.5:1 on white (WCAG AA). Scoped to `.doc-sheet` so
+ * RichBody's dark-surface callers are unaffected. */
+.doc-sheet {
+  /* Ink ramp, dark→light (text on white). */
+  --ink-900: #1c1917;  --ink-900-rgb: 28 25 23;
+  --ink-800: #292524;  --ink-800-rgb: 41 37 36;
+  --ink-700: #44403c;  --ink-700-rgb: 68 64 60;
+  --ink-600: #57534e;  --ink-600-rgb: 87 83 78;
+  --ink-500: #78716c;  --ink-500-rgb: 120 113 108;
+  --ink-400: #78716c;  --ink-400-rgb: 120 113 108;
+  --ink-300: #57534e;  --ink-300-rgb: 87 83 78;
+  /* 200/100/50 are rules and fills, not text. */
+  --ink-200: #d6d3d1;  --ink-200-rgb: 214 211 209;
+  --ink-100: #e7e5e4;  --ink-100-rgb: 231 229 228;
+  --ink-50: #fafaf9;   --ink-50-rgb: 250 250 249;
+  /* Accents: the dark-theme hues are pastel-by-design and fail as text on
+   * white, so each is deepened one step while keeping the same hue. */
+  --skype-deep: #0369a1;    --skype-deep-rgb: 3 105 161;    /* links, code keywords */
+  --coral-deep: #c2410c;    --coral-deep-rgb: 194 65 12;    /* code strings */
+  --gold-deep: #92620a;     --gold-deep-rgb: 146 98 10;     /* code numbers */
+  --whisper-deep: #6d28d9;  --whisper-deep-rgb: 109 40 217; /* code titles */
+  --avail: #2f7d32;         --avail-rgb: 47 125 50;
+  --cloud: #f5f5f4;         --cloud-rgb: 245 245 244;       /* image letterbox */
+  /* Inline `code` chips paint a translucent overlay in RichBody so they read
+   * as chips on the dark surface; on paper that overlay is invisible, so
+   * supply a dark-on-light equivalent. */
+  --rich-chip-bg: rgba(15, 30, 50, 0.06);
+  --rich-chip-border: rgba(15, 30, 50, 0.12);
+  --rich-code-bg: rgba(15, 30, 50, 0.04);
+  --rich-code-border: rgba(15, 30, 50, 0.10);
+}
+
 /* ============== TipTap rich-text editor ==============
  *
  * Project hasn't pulled in @tailwindcss/typography, so we ship a tight,

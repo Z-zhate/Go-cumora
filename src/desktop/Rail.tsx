@@ -6,7 +6,7 @@ import { useComputers } from '@/stores/computers'
 import { useDevtools } from '@/stores/devtools'
 import { useParticipants } from '@/stores/participants'
 import { Avatar } from '@/components/Avatar'
-import { IChat, IWhisper, IAgent, IAgents, IDoc, ICalendar, IObserve, IExit } from '@/components/icons'
+import { IChat, IWhisper, IAgent, IAgents, IBoard, IDoc, ICalendar, IObserve, IExit } from '@/components/icons'
 import { api } from '@/api/client'
 import { cn } from '@/lib/utils'
 import type { Participant, ViewKey } from '@/types'
@@ -14,6 +14,7 @@ import type { Participant, ViewKey } from '@/types'
 const baseItems: Array<{ key: ViewKey['view']; Icon: typeof IChat; label: string }> = [
   { key: 'conversations', Icon: IChat, label: '会话' },
   { key: 'whispers', Icon: IWhisper, label: '私语' },
+  { key: 'boards', Icon: IBoard, label: '看板' },
   { key: 'calendar', Icon: ICalendar, label: '日历' },
   { key: 'documents', Icon: IDoc, label: '文档' },
   { key: 'agents', Icon: IAgent, label: '智能体' },

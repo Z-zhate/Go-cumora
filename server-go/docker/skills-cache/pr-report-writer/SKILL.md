@@ -79,8 +79,9 @@ bash scripts/yy.sh POST "/reports/stream?type=daily&task_id=16&date_from=2026-10
 - `type=topic` 必须带 `event_description`（≥20 字）；月报必须传 `task_ids=1,2,3`。
 - **幂等**：同参数已有 pending/running 报告 → **409**，`existing_id` 嵌在 body 的 `detail` 里
   （`{"detail":{"message":"...","existing_id":333}}`）→ `GET /reports/{existing_id}` 拉已有的，**不要重生成**。
-- **报告会失败**：平台侧聚合/LLM 异常会让 `status=failed`（实测同一天成功与失败并存）。
-  所以**先看 `GET /reports` 有没有 `ready` 的现成报告**；没有、新生成的又失败时走兜底自撰路径。
+- **报告会失败，也会长时间停在 `running`**：实测同一天有连续的 `failed`，也有一份
+  `running` 停了 10 分钟以上。所以**先看 `GET /reports` 有没有 `ready` 的现成报告**；
+  轮询几次仍 `running` 就先干别的，`failed` 或久等不来才走兜底自撰路径——**别死等**。
 
 平台报告 `content` 里的可用字段（完整结构见 `../pr-opinion-monitor/references/api-fields.md`）：
 

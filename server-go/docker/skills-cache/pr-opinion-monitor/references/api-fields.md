@@ -249,9 +249,11 @@ url, notified, extra_info, created_at, updated_at
   `{"detail":{"message":"Duplicate pending or running report already exists","existing_id":333}}`
   —— `existing_id` **嵌在 `detail` 里**（不是顶层字段）。拿到就
   `GET /reports/{existing_id}` 拉已有的，**不重生成**。
-- **报告会失败**：实测同一天的重试里就有 `status=failed` 的行（平台侧聚合/LLM 异常），
-  成功与失败并存。所以**先查 `GET /reports` 有没有 `ready` 的现成报告**，
-  没有且新生成的也失败时，走 `pr-report-writer` 的兜底自撰路径。
+- **报告会失败，也会长时间停在 `running`**：实测同一天的重试里出现过连续 `failed`，
+  也有一份 `running` 停了 10 分钟以上（平台侧聚合/LLM 慢）。所以：
+  1. **先查 `GET /reports` 有没有 `ready` 的现成报告**（同类型按天幂等，多半已经有）；
+  2. 没有就生成，生成后**不要死等**——`GET /reports/{id}` 轮询几次仍 `running` 就先
+     干别的，稍后再看；`failed` 或久等不来就走 `pr-report-writer` 的兜底自撰路径。
 - **报告配额独立**：按类型按天各 1 篇（失败自动回滚），**不占订单额度**。
 
 **报告 `content` 结构**（实测）：

@@ -1,7 +1,7 @@
 # 危机分级与「是否回应」判定（crisis-classification）
 
 本文件是 `pr-crisis-response` 第 1 段的判定依据。**分级只有 S1/S2/S3/S4 四个级别**，
-定义、判定表与升级路径沿用 `../pr-opinion-watch/references/opinion-grading.md`——
+定义、判定表与升级路径沿用 `../pr-opinion-monitor/references/opinion-grading.md`——
 本文件不定义第二套级别，只补三点：危机语境下的级别含义、时间窗口归属、跨市场差异。
 
 ## 一、四级在危机语境下的含义

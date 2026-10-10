@@ -33,13 +33,26 @@ const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6380'
 
 const REPO = join(import.meta.dirname, '..')
 const CACHE_DIR = join(REPO, 'server-go', 'docker', 'skills-cache')
-const SKILL_PREFIX = 'pr-'
 const PERSONA_FILE = join(import.meta.dirname, 'pr-agent-persona.md')
 
+// 白名单，不是前缀。`pr-` 前缀过滤会把言謹的 `pr-compliance-review` 也发给陆知远
+// （合规技能必须是独立角色持有的，见 provision-compliance-agent.mjs）。
+const LUZHIYUAN_SKILLS = [
+  'pr-opinion-monitor',
+  'pr-crisis-response',
+  'pr-brand-copy',
+  'pr-report-writer',
+]
+// 已废弃的技能：目录删了，但 agent_workspace 里的行还在，不删就会残留在工作区里
+// 被 loadSkillsIndex 扫到，agent 会看到一个指向不存在脚本的技能。
+const RETIRED_SKILLS = ['pr-opinion-watch']
+
 const NAME = '陆知远'
-const ROLE = '舆情与公关顾问'
-const BIO = '舆情与公关顾问。先给事件分级，再给能落地的口径与时间表；不写空话，反对"先拖一拖"。'
-  + '对老板直说，替团队挡雷。默认走 pr-* 三个技能（舆情监测 / 危机应对 / 宣传与发言），mock 数据通路。'
+const ROLE = '危机公关专家 / 舆情分析专家'
+const BIO = '危机公关专家 / 舆情分析专家。先给数据再给判断，每条结论都能指回某条记录或一句原文；'
+  + '先落级（S1–S4）再谈口径，「不回应」也是结论但必须给理由。是唯一能操作舆情系统的角色：'
+  + '只读随便用，建改删任务与启动爬取先问人并说明扣额度，默认不 start（任务靠自动追踪自己跑）。'
+  + '高危项交言謹复核，未经复核不得对外。对老板直说，替团队挡雷。'
 const TOOLS = ['bash']
 const AVATAR_BG = 'linear-gradient(135deg, #2F6F8F, #1B3B54)'
 const INITIAL = '陆'
@@ -49,6 +62,9 @@ const hex = (bytes) => randomBytes(bytes).toString('hex')
 function walk(dir) {
   const out = []
   for (const name of readdirSync(dir)) {
+    // Skip Python bytecode caches: they are machine-generated, contain NUL
+    // bytes (Postgres rejects the import), and are useless to the agent.
+    if (name === '__pycache__' || name.endsWith('.pyc')) continue
     const full = join(dir, name)
     if (statSync(full).isDirectory()) out.push(...walk(full))
     else out.push(full)
@@ -59,10 +75,15 @@ function walk(dir) {
 // ---------------------------------------------------------------- step 2 data
 
 const skillNames = readdirSync(CACHE_DIR)
-  .filter((n) => n.startsWith(SKILL_PREFIX) && statSync(join(CACHE_DIR, n)).isDirectory())
+  .filter((n) => statSync(join(CACHE_DIR, n)).isDirectory() && LUZHIYUAN_SKILLS.includes(n))
   .sort()
 if (skillNames.length === 0) {
-  console.error(`no ${SKILL_PREFIX}* skill dirs under ${CACHE_DIR}`)
+  console.error(`none of the whitelisted skills exist under ${CACHE_DIR}: ${LUZHIYUAN_SKILLS.join(', ')}`)
+  process.exit(1)
+}
+const missing = LUZHIYUAN_SKILLS.filter((n) => !skillNames.includes(n))
+if (missing.length > 0) {
+  console.error(`whitelisted skill(s) missing from ${CACHE_DIR}: ${missing.join(', ')}`)
   process.exit(1)
 }
 
@@ -116,6 +137,18 @@ for (const f of skillFiles) {
     [AGENT_ID, f.path, f.body, COMPANY],
   )
   imported++
+}
+
+// 2b) drop retired skills -----------------------------------------------------
+// The upsert above only writes; a skill removed from the whitelist would linger
+// in the workspace forever and stay discoverable to the agent.
+let retired = 0
+for (const skill of RETIRED_SKILLS) {
+  const { rowCount } = await client.query(
+    `DELETE FROM agent_workspace WHERE agent_id = $1 AND company_id = $2 AND path LIKE $3`,
+    [AGENT_ID, COMPANY, `skills/${skill}/%`],
+  )
+  retired += rowCount
 }
 
 // 3) owner ↔ agent direct -----------------------------------------------------
@@ -231,9 +264,9 @@ if (!convID) {
 
 const { rows: pathRows } = await client.query(
   `SELECT path FROM agent_workspace
-    WHERE agent_id = $1 AND company_id = $2 AND path LIKE $3
+    WHERE agent_id = $1 AND company_id = $2 AND path LIKE 'skills/%'
     ORDER BY path`,
-  [AGENT_ID, COMPANY, `skills/${SKILL_PREFIX}%`],
+  [AGENT_ID, COMPANY],
 )
 
 console.log(JSON.stringify({
@@ -242,6 +275,7 @@ console.log(JSON.stringify({
   persona: 'upserted',
   imported,
   perSkill,
+  retiredSkills: retired,
   direct: directId,
   joinedAllHands,
   rows: pathRows.map((r) => r.path),

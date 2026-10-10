@@ -72,3 +72,7 @@ vite.config.d.ts
 server/k8s/*.prod.yaml
 docs/HANDOFF.md
 android/app/google-services.json
+
+# Python bytecode caches (skill scripts are run in-place on the host too)
+__pycache__/
+*.pyc

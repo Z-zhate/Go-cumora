@@ -75,12 +75,28 @@ NUM = re.compile(r"\d[\d,，.]*\s*(万|亿元|元|%|％|倍)")
 SOURCE = re.compile(r"（来源：|\(来源：|/api/|/customers|/products|/cases|/kb|scripts/", re.I)
 
 
+# 专有名词白名单：这些名字里含有会被规则误命中的字（「中国第一历史档案馆」里的
+# 「第一」、「第一财经」里的「第一」）。扫描前先把它们从行内去掉，
+# 否则本租户的实际文本（到处都有「第一历史档案馆」）会淹没在误报里。
+PROPER_NOUNS = re.compile(
+    r"中国第一历史档案馆|第一历史档案馆|第一财经|第一汽车|第一医院|第一附属医院|"
+    r"第一中学|第一小学|第一人民医院|第一太平戴维斯"
+)
+
+
+def _strip_proper_nouns(line):
+    return PROPER_NOUNS.sub("口口口口口口", line)
+
+
 def scan_line(line, profile):
     """Return a list of findings for one line under the given profile."""
     rules = CRISIS_RULES if profile == "crisis" else AD_RULES
+    # Proper nouns are masked first so their internal characters can't trip a
+    # rule; the original text is still reported in `line`.
+    masked = _strip_proper_nouns(line)
     findings = []
     for pat, sev, cat, note in rules:
-        m = re.search(pat, line)
+        m = re.search(pat, masked)
         if m:
             findings.append({
                 "severity": sev, "category": cat, "profile": profile,
@@ -113,8 +129,9 @@ def scan_text(text, source, profile):
             continue
         # 短标题行只查禁语，不做数字来源检查
         if stripped.startswith("#") and len(stripped) < 60:
+            masked = _strip_proper_nouns(stripped)
             for pat, sev, cat, note in (CRISIS_RULES if profile == "crisis" else AD_RULES):
-                m = re.search(pat, stripped)
+                m = re.search(pat, masked)
                 if m:
                     findings.append({
                         "severity": sev, "category": cat, "profile": profile,

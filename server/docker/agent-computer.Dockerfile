@@ -91,6 +91,24 @@ RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debia
        poppler-utils \
   && rm -rf /var/lib/apt/lists/*
 
+# ─── Report generation deps: python-docx + openpyxl ───────────────────
+# The pr-report-writer / pr-compliance-review skills render .docx reports and
+# .xlsx tables from structured JSON through python3. Both are pure-Python and
+# add ~5 MB. --break-system-packages is required because Debian's python3 is
+# PEP 668 "externally managed" (no venv in the pod: scripts are invoked as
+# `python3 scripts/x.py`).
+#
+# Offline build (no PyPI egress): pre-download the wheels and replace this
+# line with
+#   COPY wheels /wheels
+#   RUN pip3 install --no-cache-dir --break-system-packages \
+#         --no-index --find-links=/wheels python-docx==1.1.2 openpyxl==3.1.5
+# See deploy/README.md.
+RUN pip3 install --no-cache-dir --break-system-packages \
+      python-docx==1.1.2 \
+      openpyxl==3.1.5 \
+  && python3 -c "import docx, openpyxl; print('docx', docx.__version__ if hasattr(docx,'__version__') else 'ok', 'openpyxl', openpyxl.__version__)"
+
 # ─── uv: Astral's Rust-built Python package/project manager ───────────
 # Bundled because skill packages and many agent scripts assume `uv` for
 # venv + dependency resolution. Sourced from the named `uv-stage` at

@@ -60,9 +60,19 @@ bash scripts/yy.sh POST "<path>" '<json-body>'
 
 ## 分页
 
-- **参数是 `page_size`，不是 `size`。** 实测 `?page=1&size=2` 被忽略、仍返回默认 20 条。
-- `GET /monitoring/data` 的 `page_size` 上限 **500**；`GET /monitoring/tasks` 用 `page=1&page_size=100` 拿全量列表。
-- 预警列表用的是 `page` + `size`（不是 `page_size`）——这是平台的历史不一致，照它写。
+**三种口径并存，别照抄文档**（下表全部实测）：
+
+| 端点 | 分页参数 | 上限 |
+|---|---|---|
+| `GET /monitoring/tasks` | `page` + **`page_size`** | 用 `page=1&page_size=100` 拿全量 |
+| `GET /monitoring/data` | `page` + **`page_size`** | **500** |
+| `GET /reports` | `page` + **`page_size`** | |
+| `GET /alerts` | `page` + **`page_size`** | 传 `size` 会被忽略 |
+| `GET /monitoring/data/{id}/comments` | `page` + **`size`** | 这个端点才用 `size` |
+
+- **`size` 在任务/数据/预警列表上会被静默忽略**（实测 `?page=1&size=1` 仍回 10 条），
+  所以写错参数不会报错、只会拿到错的条数——**优先用 `page_size`**。
+- `GET /monitoring/data` 的 `page_size` 上限 **500**。
 
 ---
 
@@ -167,7 +177,7 @@ GET /monitoring/data?task_id=16&platform=weibo&sentiment=negative&keyword=一史
 | 端点 | 用途 |
 |---|---|
 | `GET /monitoring/data/{id}` | 单条全字段 |
-| `GET /monitoring/data/{id}/comments?page=&size=` | 层级评论（一级分页 + 二级嵌套） |
+| `GET /monitoring/data/{id}/comments?page=&size=` | 层级评论（一级分页 + 二级嵌套）；**这里的分页参数是 `size`**（与列表不同，别混），响应回显 `{items,page,size,total}` |
 | `POST /monitoring/data/{id}/correct` | 人工纠偏：`{"corrected_sentiment":"positive\|neutral\|negative","reason":"..."}` |
 | `POST /monitoring/export` / `GET /export/csv` | 导出 CSV |
 
@@ -195,16 +205,33 @@ bash scripts/yy.sh POST "/vector/hybrid-search" '{"query":"一史馆 开放日",
 ### 预警 `/alerts`
 
 ```
-GET /alerts?status=open&severity=high&page=1&size=20
+GET /alerts?status=pending&severity=high&page=1&page_size=20
 POST /alerts/{id}/acknowledge
 POST /alerts/{id}/ignore
 ```
 
-字段：`{id, task_id, task_name, data_id, title, content, description, alert_type,
-severity(high/medium/low), status(open/acknowledged/ignored), source, url, created_at}`。
+**参数（实测口径，别照抄文档）**：
 
-> 处理动作对**不存在的 id 也返回 200**（幂等）。所以"没报错"不等于"真处理了"——
-> 处理前先确认 id 在列表里，并在 `cgpool memory` 留下处理记录与理由。
+| 参数 | 取值 |
+|---|---|
+| `status` | **`pending` / `acknowledged` / `ignored` / `resolved`** —— **没有 `open`**，传 `open` 直接 **422** |
+| `severity` | `high` / `medium` / `low` |
+| 分页 | **`page` + `page_size`**（与任务/数据列表一致）；传 `size` 会被忽略 |
+
+**条目字段**（实测）：
+
+```
+id, task_id, task_name, data_id, title, content, ai_summary, alert_type,
+severity(high/medium/low), status(pending/acknowledged/ignored/resolved),
+url, notified, extra_info, created_at, updated_at
+```
+
+`data` 里还带一个 `stats`：`{pending, acknowledged, ignored, pending_high, pending_medium}`
+—— 判断"还有多少没处理"直接看它，不用自己数。
+
+> 处理动作对**不存在的 id 也返回 HTTP 200**，但 body 是 `{"code":404,"message":"Alert not found"}`。
+> 所以"没报错"不等于"真处理了"——**要判 `code`**，并先确认 id 在列表里，
+> 同时在 `cgpool memory` 留下处理记录与理由。
 
 ### 报告 `/reports`
 
@@ -260,7 +287,8 @@ severity(high/medium/low), status(open/acknowledged/ignored), source, url, creat
 2. **没有微信视频号 / 公众号数据源**（枚举里没有，传了 422）。
 3. **平台只有 7 个**（见上表）。
 4. **没有 `GET /monitoring/tasks/{id}`**，任务详情只能从列表里按 id 找。
-5. **分页参数是 `page_size`，不是 `size`**（任务列表与数据列表）；预警列表才用 `size`。
+5. **分页参数以 `page_size` 为准**（任务/数据/报告/预警列表）；只有
+   `GET /monitoring/data/{id}/comments` 用 `size`。传错不会报错，只会拿到错的条数。
 6. **改他账号资源返回 404**（防探测），不是 403。
 7. **`keyword-ai/generate` 对无具体对象名的描述返回空数组**，不是错误，是设计。
 

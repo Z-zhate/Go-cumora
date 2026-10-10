@@ -62,7 +62,7 @@ cd /workspace/skills/pr-opinion-monitor
 bash scripts/yy.sh GET "/monitoring/data?task_id=16&sentiment=negative&page_size=50"
 bash scripts/yy.sh GET "/monitoring/data/61367"
 bash scripts/yy.sh GET "/monitoring/data/61367/comments?page=1&size=20"
-bash scripts/yy.sh GET "/alerts?status=open&page=1&size=20"
+bash scripts/yy.sh GET "/alerts?status=pending&page=1&page_size=20"
 ```
 
 本段产出**事实清单**，每条一行：

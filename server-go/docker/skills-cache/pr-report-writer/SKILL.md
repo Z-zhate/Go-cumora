@@ -42,7 +42,7 @@ bash scripts/yy.sh GET "/dashboard/insights"
 bash scripts/yy.sh GET "/monitoring/data?task_id=16&date_from=2026-10-01&date_to=2026-10-09&page_size=200"
 
 # 预警
-bash scripts/yy.sh GET "/alerts?status=open&page=1&size=50"
+bash scripts/yy.sh GET "/alerts?status=pending&page=1&page_size=50"
 
 # 话题分布（热词与子话题）
 bash scripts/yy.sh POST "/vector/topics"

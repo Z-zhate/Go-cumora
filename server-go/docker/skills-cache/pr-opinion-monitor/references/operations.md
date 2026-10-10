@@ -25,7 +25,7 @@
 | 相似内容 | `GET /vector/similar/{id}` | 与某条相似的内容推荐 |
 | 话题聚类 | `GET /vector/topics`、`/topics/evolution`、`/topics/{cluster_id}` | 大家在讨论什么子话题、如何演化 |
 | 向量化进度 | `GET /vector/status` | pending / success / failed 计数 |
-| 预警列表 | `GET /alerts?status=&severity=&page=&size=` | 负面/风险检出（字段含 `severity`/`status`/`url`） |
+| 预警列表 | `GET /alerts?status=&severity=&page=&page_size=` | 负面/风险检出（`status` 只能是 `pending/acknowledged/ignored/resolved`） |
 | 报告列表/详情 | `GET /reports`、`GET /reports/{id}` | 报告本体与结构化 `content` |
 | 大盘 | `GET /dashboard/overview`、`/realtime`、`/trends`、`/insights` | 声量/情感/风险/来源分布 |
 | 站内通知 | `GET /notifications` | 报告就绪 / Cookie 失效 / 爬取异常 |
@@ -52,7 +52,7 @@
 
 | 操作 | 端点 | 注意 |
 |---|---|---|
-| 处理预警 | `POST /alerts/{id}/acknowledge`、`/ignore` | 对不存在的 id 也返回 **200**（幂等）。有留痕，处理前须记理由 |
+| 处理预警 | `POST /alerts/{id}/acknowledge`、`/ignore` | 对不存在的 id **HTTP 仍是 200，但 body `code=404`** → 要判 `code`。有留痕，处理前须记理由 |
 | 情感纠偏 | `POST /monitoring/data/{id}/correct` `{corrected_sentiment, reason}` | 会把 `manual_corrected` **永久置 true 且不可撤销** → 只在有把握时改，**必须写 reason** |
 | 补向量化 | `POST /vector/vectorize` | 补积压，无破坏性 |
 

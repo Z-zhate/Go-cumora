@@ -212,12 +212,16 @@ bash scripts/yy.sh GET "/monitoring/data/64206/comments?page=1&size=20"
 
 ```bash
 cd /workspace/skills/pr-opinion-monitor
-bash scripts/yy.sh GET "/alerts?status=open&page=1&size=20"
-bash scripts/yy.sh GET "/alerts?severity=high&status=open&page=1&size=20"
+bash scripts/yy.sh GET "/alerts?status=pending&page=1&page_size=20"
+bash scripts/yy.sh GET "/alerts?severity=high&status=pending&page=1&page_size=20"
 ```
 
-字段：`{id, task_id, task_name, data_id, title, content, description, alert_type,
-severity(high/medium/low), status(open/acknowledged/ignored), source, url, created_at}`。
+字段：`{id, task_id, task_name, data_id, title, content, ai_summary, alert_type,
+severity(high/medium/low), status(pending/acknowledged/ignored/resolved), url, notified, created_at}`。
+响应的 `data.stats` 直接给 `{pending, acknowledged, ignored, pending_high, pending_medium}`
+——"还有多少没处理"看它就行。
+
+> `status` **没有 `open`**，传了直接 422；分页用 `page_size`（不是 `size`）。
 
 **处理（C 档，可自主，但必须留理由）**：
 
@@ -227,8 +231,9 @@ bash scripts/yy.sh POST "/alerts/347/acknowledge"
 bash scripts/yy.sh POST "/alerts/347/ignore"
 ```
 
-- 对不存在的 id 上游也返回 **200**（幂等），所以"没报错"不等于"真处理了"——
-  处理前先确认该 id 确实在列表里，并把它记进 `cgpool memory`。
+- 对不存在的 id **HTTP 状态码仍是 200**，但 body 是 `{"code":404,"message":"Alert not found"}`
+  —— 所以"没报错"不等于"真处理了"，**要判 `code`**。处理前先确认该 id 确实在列表里，
+  并把处理结果记进 `cgpool memory`。
 - 处理前必须想清楚理由并在回复里说出来。清单为空也要如实报"暂无预警"，不要凑条目。
 
 **中间结论**：预警条数 + 前 3 条（id / 标题 / severity）+ 处理动作与理由。

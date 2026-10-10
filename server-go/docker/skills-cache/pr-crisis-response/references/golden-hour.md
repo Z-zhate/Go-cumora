@@ -49,7 +49,7 @@ cd /workspace/skills/pr-opinion-monitor
 bash scripts/yy.sh GET "/monitoring/data?task_id=<id>&sentiment=negative&page_size=50"
 bash scripts/yy.sh GET "/monitoring/data/<id>"
 bash scripts/yy.sh GET "/monitoring/data/<id>/comments?page=1&size=20"
-bash scripts/yy.sh GET "/alerts?status=open&severity=high&page=1&size=20"
+bash scripts/yy.sh GET "/alerts?status=pending&severity=high&page=1&page_size=20"
 bash scripts/yy.sh POST "/vector/hybrid-search" '{"query":"<事件关键词> 细节","top_k":20}'
 ```
 

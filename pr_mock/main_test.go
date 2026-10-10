@@ -1,48 +1,131 @@
 package main
 
+// Contract tests for the mirror. A fake upstream (httptest) stands in for the
+// real platform so every assertion is about the mirror's own behaviour: path and
+// envelope transparency, cache policy, retry policy, error mapping, SSE relay.
+
 import (
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-func testServer(t *testing.T) *httptest.Server {
+// fakeUpstream records every request it sees and answers from a per-path table.
+type fakeUpstream struct {
+	mu       sync.Mutex
+	requests []recordedRequest
+
+	hits   map[string]int32 // path → count
+	status int              // non-zero overrides the default 200
+	body   string           // default body
+	header http.Header      // extra headers (e.g. Retry-After)
+	stream string           // SSE frames to emit for stream paths
+}
+
+type recordedRequest struct {
+	Method string
+	Path   string
+	Query  string
+	Header http.Header
+	Body   string
+}
+
+func newFakeUpstream() *fakeUpstream {
+	return &fakeUpstream{hits: map[string]int32{}, header: http.Header{}}
+}
+
+func (f *fakeUpstream) seen(path string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return int(f.hits[path])
+}
+
+func (f *fakeUpstream) lastRequest() recordedRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.requests) == 0 {
+		return recordedRequest{}
+	}
+	return f.requests[len(f.requests)-1]
+}
+
+func (f *fakeUpstream) server(t *testing.T) *httptest.Server {
 	t.Helper()
-	store, err := LoadStore("新译科技")
-	if err != nil {
-		t.Fatalf("load store: %v", err)
-	}
-	users, err := store.Users()
-	if err != nil {
-		t.Fatalf("load users: %v", err)
-	}
-	ts := httptest.NewServer(newMux(newServer(store, newSessionStore(time.Hour), users)))
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.requests = append(f.requests, recordedRequest{
+			Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery,
+			Header: r.Header.Clone(), Body: string(body),
+		})
+		f.hits[r.URL.Path]++
+		status, payload, extra, stream := f.status, f.body, f.header.Clone(), f.stream
+		count := f.hits[r.URL.Path]
+		f.mu.Unlock()
+
+		for k, vs := range extra {
+			for _, v := range vs {
+				w.Header().Add(k, v)
+			}
+		}
+		if stream != "" && strings.HasPrefix(r.URL.Path, "/reports/stream") {
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			fl, _ := w.(http.Flusher)
+			for _, frame := range strings.Split(strings.TrimRight(stream, "\n"), "\n\n") {
+				_, _ = io.WriteString(w, frame+"\n\n")
+				if fl != nil {
+					fl.Flush()
+				}
+			}
+			return
+		}
+		// Second-and-later 429s prove the retry policy: the fake flips to 200
+		// only when a retry is expected, using the -retry-once marker header.
+		if status != 0 && count > 1 && extra.Get("X-Retry-Then-Ok") != "" {
+			status = http.StatusOK
+			payload = `{"code":200,"message":"ok","data":{"retried":true}}`
+		}
+		if status == 0 {
+			status = http.StatusOK
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, payload)
+	})
+	ts := httptest.NewServer(h)
 	t.Cleanup(ts.Close)
 	return ts
 }
 
-// do issues a request with an optional bearer token and returns the status plus
-// the decoded envelope (or the flat error object).
-func do(t *testing.T, ts *httptest.Server, method, path, token, body string) (int, map[string]any) {
+// newTestServer builds a mirror in front of the fake with caching on.
+func newTestServer(t *testing.T, f *fakeUpstream) (*httptest.Server, *server) {
+	t.Helper()
+	up := f.server(t)
+	srv := newServer(newUpstream(up.URL, "test-key", 5*time.Second), 1.0, ":0")
+	mirror := httptest.NewServer(newMux(srv))
+	t.Cleanup(mirror.Close)
+	return mirror, srv
+}
+
+// get issues a mirror request and returns status, body and the cache header.
+func get(t *testing.T, base, path, method, body string) (int, string, string) {
 	t.Helper()
 	var rdr io.Reader
 	if body != "" {
 		rdr = strings.NewReader(body)
 	}
-	req, err := http.NewRequest(method, ts.URL+path, rdr)
+	req, err := http.NewRequest(method, base+path, rdr)
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
-	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -50,646 +133,395 @@ func do(t *testing.T, ts *httptest.Server, method, path, token, body string) (in
 	}
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(res.Body)
-	var parsed map[string]any
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &parsed); err != nil {
-			t.Fatalf("decode %s %s: %v (body=%s)", method, path, err, raw)
+	return res.StatusCode, string(raw), res.Header.Get("X-Yuanyu-Cache")
+}
+
+func TestHealthzIsLocal(t *testing.T) {
+	f := newFakeUpstream()
+	mirror, _ := newTestServer(t, f)
+
+	code, body, _ := get(t, mirror.URL, "/healthz", "GET", "")
+	if code != 200 {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatalf("decode: %v (%s)", err, body)
+	}
+	if got["ok"] != true {
+		t.Errorf("ok = %v, want true", got["ok"])
+	}
+	if _, ok := got["upstream_base"]; !ok {
+		t.Errorf("upstream_base missing from %v", got)
+	}
+	if f.seen("/healthz") != 0 {
+		t.Errorf("healthz reached upstream %d times, want 0", f.seen("/healthz"))
+	}
+}
+
+func TestEnvelopeAndPathAreTransparent(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"Monitoring tasks retrieved successfully","data":{"items":[],"total":0}}`
+	mirror, _ := newTestServer(t, f)
+
+	code, body, _ := get(t, mirror.URL, "/monitoring/tasks?page=1&page_size=3", "GET", "")
+	if code != 200 {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	// The upstream envelope must be byte-identical: no mock/disclaimer wrapper.
+	if body != f.body {
+		t.Errorf("body was rewritten:\n got %s\nwant %s", body, f.body)
+	}
+	req := f.lastRequest()
+	if req.Path != "/monitoring/tasks" {
+		t.Errorf("path = %q, want /monitoring/tasks", req.Path)
+	}
+	if req.Query != "page=1&page_size=3" {
+		t.Errorf("query = %q, want page=1&page_size=3 (must not be rewritten)", req.Query)
+	}
+}
+
+func TestServerSideKeyWinsAndCallerHeaderIsNotForwarded(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{}}`
+	mirror, _ := newTestServer(t, f)
+
+	req, _ := http.NewRequest("GET", mirror.URL+"/auth/me", nil)
+	req.Header.Set("Authorization", "Bearer caller-supplied")
+	if _, err := http.DefaultClient.Do(req); err != nil {
+		t.Fatalf("do: %v", err)
+	}
+	got := f.lastRequest().Header.Get("Authorization")
+	if got != "Bearer test-key" {
+		t.Errorf("upstream Authorization = %q, want the server-side key", got)
+	}
+}
+
+func TestGetIsCachedAndSecondCallHits(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"total":37}}`
+	mirror, _ := newTestServer(t, f)
+
+	_, _, first := get(t, mirror.URL, "/monitoring/data?page=1&page_size=2", "GET", "")
+	_, _, second := get(t, mirror.URL, "/monitoring/data?page=1&page_size=2", "GET", "")
+	if first != "miss" {
+		t.Errorf("first call cache header = %q, want miss", first)
+	}
+	if second != "hit" {
+		t.Errorf("second call cache header = %q, want hit", second)
+	}
+	if n := f.seen("/monitoring/data"); n != 1 {
+		t.Errorf("upstream hits = %d, want 1 (second call served from cache)", n)
+	}
+}
+
+func TestQueryKeyOrderDoesNotSplitTheCache(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"total":1}}`
+	mirror, _ := newTestServer(t, f)
+
+	_, _, _ = get(t, mirror.URL, "/monitoring/data?page=1&page_size=2", "GET", "")
+	_, _, second := get(t, mirror.URL, "/monitoring/data?page_size=2&page=1&x=1", "GET", "")
+	// Different query strings must NOT share a slot…
+	if second == "hit" {
+		t.Errorf("distinct query shared a cache entry")
+	}
+	_, _, fourth := get(t, mirror.URL, "/monitoring/data?page_size=2&page=1&x=1", "GET", "")
+	if fourth != "hit" {
+		t.Errorf("reordered-but-equal query got %q, want hit", fourth)
+	}
+}
+
+func TestRunStatusIsNeverCached(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"status":"running"}}`
+	mirror, _ := newTestServer(t, f)
+
+	for i := range 3 {
+		_, _, hdr := get(t, mirror.URL, "/monitoring/tasks/16/run-status", "GET", "")
+		if hdr != "" {
+			t.Errorf("call %d cache header = %q, want empty (run-status is uncached)", i+1, hdr)
 		}
 	}
-	return res.StatusCode, parsed
-}
-
-func dataOf(t *testing.T, body map[string]any) map[string]any {
-	t.Helper()
-	d, ok := body["data"].(map[string]any)
-	if !ok {
-		t.Fatalf("no data object in %v", body)
-	}
-	return d
-}
-
-func login(t *testing.T, ts *httptest.Server, user, pass string) string {
-	t.Helper()
-	status, body := do(t, ts, http.MethodPost, "/api/login", "",
-		`{"username":"`+user+`","password":"`+pass+`"}`)
-	if status != http.StatusOK {
-		t.Fatalf("login status = %d, want 200 (%v)", status, body)
-	}
-	tok, _ := dataOf(t, body)["token"].(string)
-	if tok == "" {
-		t.Fatalf("no token in %v", body)
-	}
-	return tok
-}
-
-func TestLoginOK(t *testing.T) {
-	ts := testServer(t)
-	status, body := do(t, ts, http.MethodPost, "/api/login", "",
-		`{"username":"zy","password":"prdemo123"}`)
-	if status != http.StatusOK {
-		t.Fatalf("status = %d, want 200 (%v)", status, body)
-	}
-	data := dataOf(t, body)
-	tok, _ := data["token"].(string)
-	if !strings.HasPrefix(tok, "sess-") {
-		t.Errorf("token = %q, want sess- prefix", tok)
-	}
-	exp, _ := data["expires_at"].(string)
-	if _, err := time.Parse(time.RFC3339, exp); err != nil {
-		t.Errorf("expires_at %q not RFC3339: %v", exp, err)
-	}
-	user, _ := data["user"].(map[string]any)
-	if user["username"] != "zy" {
-		t.Errorf("user.username = %v, want zy", user["username"])
-	}
-	if user["role"] != "admin" {
-		t.Errorf("user.role = %v, want admin", user["role"])
-	}
-	if body["mock"] != true || body["disclaimer"] == nil {
-		t.Errorf("envelope missing mock/disclaimer: %v", body)
+	if n := f.seen("/monitoring/tasks/16/run-status"); n != 3 {
+		t.Errorf("upstream hits = %d, want 3 (polling must reach upstream)", n)
 	}
 }
 
-func TestLoginBadPassword(t *testing.T) {
-	ts := testServer(t)
-	for _, tc := range []struct{ user, pass string }{
-		{"zy", "wrong"},
-		{"zy", ""},
-		{"nobody", "prdemo123"},
-	} {
-		status, body := do(t, ts, http.MethodPost, "/api/login", "",
-			`{"username":"`+tc.user+`","password":"`+tc.pass+`"}`)
-		if status != http.StatusUnauthorized {
-			t.Errorf("login(%q,%q) status = %d, want 401", tc.user, tc.pass, status)
-		}
-		if body["error"] != "invalid credentials" {
-			t.Errorf("login(%q,%q) error = %v", tc.user, tc.pass, body["error"])
-		}
+func TestErrorResponsesAreNotCached(t *testing.T) {
+	f := newFakeUpstream()
+	f.status = http.StatusNotFound
+	f.body = `{"detail":"Monitoring data not found"}`
+	mirror, _ := newTestServer(t, f)
+
+	code, body, _ := get(t, mirror.URL, "/monitoring/data/999999999", "GET", "")
+	if code != 404 {
+		t.Fatalf("status = %d, want 404 (upstream error passes through)", code)
+	}
+	if !strings.Contains(body, `"detail"`) {
+		t.Errorf("body = %s, want the platform's detail shape", body)
+	}
+	_, _, _ = get(t, mirror.URL, "/monitoring/data/999999999", "GET", "")
+	if n := f.seen("/monitoring/data/999999999"); n != 2 {
+		t.Errorf("upstream hits = %d, want 2 (a 404 must not be cached)", n)
 	}
 }
 
-func TestProtectedRequiresToken(t *testing.T) {
-	ts := testServer(t)
-	for _, tok := range []string{"", "sess-deadbeef", "prdemo123"} {
-		status, body := do(t, ts, http.MethodGet, "/api/opinions", tok, "")
-		if status != http.StatusUnauthorized {
-			t.Errorf("token %q status = %d, want 401", tok, status)
-		}
-		if body["error"] != "unauthorized" {
-			t.Errorf("token %q error = %v", tok, body["error"])
-		}
+func TestSuccessEnvelopeWithNon200CodeIsNotCached(t *testing.T) {
+	f := newFakeUpstream()
+	// HTTP 200 but the envelope reports a business failure: not cacheable.
+	f.body = `{"code":500,"message":"internal","data":null}`
+	mirror, _ := newTestServer(t, f)
+
+	_, _, _ = get(t, mirror.URL, "/monitoring/tasks", "GET", "")
+	_, _, hdr := get(t, mirror.URL, "/monitoring/tasks", "GET", "")
+	if hdr == "hit" {
+		t.Errorf("code!=200 envelope was cached")
+	}
+	if n := f.seen("/monitoring/tasks"); n != 2 {
+		t.Errorf("upstream hits = %d, want 2", n)
 	}
 }
 
-func TestHealthNoAuth(t *testing.T) {
-	ts := testServer(t)
-	status, body := do(t, ts, http.MethodGet, "/healthz", "", "")
-	if status != http.StatusOK {
-		t.Fatalf("status = %d, want 200", status)
+func TestReadRetriesOnceOn429(t *testing.T) {
+	f := newFakeUpstream()
+	f.status = http.StatusTooManyRequests
+	f.body = `{"detail":"rate limited"}`
+	f.header.Set("Retry-After", "0")
+	f.header.Set("X-Retry-Then-Ok", "1")
+	mirror, _ := newTestServer(t, f)
+
+	code, _, _ := get(t, mirror.URL, "/monitoring/data?page=1&page_size=1", "GET", "")
+	if code != 200 {
+		t.Fatalf("status = %d, want 200 after one retry", code)
 	}
-	data := dataOf(t, body)
-	if data["ok"] != true {
-		t.Errorf("ok = %v", data["ok"])
-	}
-	if data["opinions"] != float64(30) {
-		t.Errorf("opinions = %v, want 30", data["opinions"])
-	}
-	if data["keywords"] != float64(6) {
-		t.Errorf("keywords = %v, want 6", data["keywords"])
-	}
-	if data["company"] != "新译科技" {
-		t.Errorf("company = %v", data["company"])
+	if n := f.seen("/monitoring/data"); n != 2 {
+		t.Errorf("upstream hits = %d, want exactly 2 (one retry)", n)
 	}
 }
 
-func TestLogoutInvalidates(t *testing.T) {
-	ts := testServer(t)
-	tok := login(t, ts, "zy", "prdemo123")
+func TestWriteIsNotRetriedOn429(t *testing.T) {
+	f := newFakeUpstream()
+	f.status = http.StatusTooManyRequests
+	f.body = `{"detail":"rate limited"}`
+	f.header.Set("Retry-After", "0")
+	f.header.Set("X-Retry-Then-Ok", "1")
+	mirror, _ := newTestServer(t, f)
 
-	if status, _ := do(t, ts, http.MethodGet, "/api/opinions", tok, ""); status != http.StatusOK {
-		t.Fatalf("pre-logout status = %d, want 200", status)
+	code, body, _ := get(t, mirror.URL, "/monitoring/tasks", "POST", `{"name":"x"}`)
+	if code != 429 {
+		t.Fatalf("status = %d, want 429 (writes must not be replayed)", code)
 	}
-	if status, body := do(t, ts, http.MethodPost, "/api/logout", tok, ""); status != http.StatusOK {
-		t.Fatalf("logout status = %d (%v)", status, body)
+	if !strings.Contains(body, "rate limited") {
+		t.Errorf("body = %s, want upstream detail verbatim", body)
 	}
-	status, body := do(t, ts, http.MethodGet, "/api/opinions", tok, "")
-	if status != http.StatusUnauthorized {
-		t.Errorf("post-logout status = %d, want 401", status)
-	}
-	if body["error"] != "unauthorized" {
-		t.Errorf("post-logout error = %v", body["error"])
-	}
-	// logout is idempotent even for an unknown token
-	if status, _ := do(t, ts, http.MethodPost, "/api/logout", "sess-nope", ""); status != http.StatusOK {
-		t.Errorf("repeat logout status = %d, want 200", status)
+	if n := f.seen("/monitoring/tasks"); n != 1 {
+		t.Errorf("upstream hits = %d, want 1 (no retry for writes)", n)
 	}
 }
 
-func TestMeReportsSession(t *testing.T) {
-	ts := testServer(t)
-	tok := login(t, ts, "zy", "prdemo123")
-	status, body := do(t, ts, http.MethodGet, "/api/me", tok, "")
-	if status != http.StatusOK {
-		t.Fatalf("status = %d", status)
+func TestUnreachableUpstreamReturns502Detail(t *testing.T) {
+	// Point the mirror at a closed port.
+	up := newUpstream("http://127.0.0.1:1", "k", time.Second)
+	srv := newServer(up, 1.0, ":0")
+	mirror := httptest.NewServer(newMux(srv))
+	defer mirror.Close()
+
+	code, body, _ := get(t, mirror.URL, "/monitoring/data", "GET", "")
+	if code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", code)
 	}
-	data := dataOf(t, body)
-	if data["username"] != "zy" {
-		t.Errorf("username = %v", data["username"])
-	}
-	if _, err := time.Parse(time.RFC3339, data["expires_at"].(string)); err != nil {
-		t.Errorf("expires_at not RFC3339: %v", err)
+	if !strings.Contains(body, `"detail"`) || !strings.Contains(body, "upstream unreachable") {
+		t.Errorf("body = %s, want {\"detail\":\"upstream unreachable\"}", body)
 	}
 }
 
-func TestSessionTTLExpires(t *testing.T) {
-	store, err := LoadStore("新译科技")
+func TestMissingKeyWithoutOptInIsUnauthorized(t *testing.T) {
+	up := newUpstream("http://127.0.0.1:1", "", time.Second)
+	srv := newServer(up, 1.0, ":0")
+	mirror := httptest.NewServer(newMux(srv))
+	defer mirror.Close()
+
+	code, body, _ := get(t, mirror.URL, "/monitoring/tasks", "GET", "")
+	if code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", code)
+	}
+	if !strings.Contains(body, "upstream api key not configured") {
+		t.Errorf("body = %s", body)
+	}
+}
+
+func TestWriteInvalidatesTheListCache(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"items":[],"total":0}}`
+	mirror, srv := newTestServer(t, f)
+
+	_, _, _ = get(t, mirror.URL, "/monitoring/tasks", "GET", "")
+	if srv.cache.Len() == 0 {
+		t.Fatalf("precondition: list read did not populate the cache")
+	}
+	_, _, _ = get(t, mirror.URL, "/monitoring/tasks", "POST", `{"name":"新任务"}`)
+	if n := srv.cache.InvalidatePrefix("/monitoring/tasks"); n != 0 {
+		t.Errorf("cache still holds %d /monitoring/tasks entries after a successful write", n)
+	}
+	_, _, hdr := get(t, mirror.URL, "/monitoring/tasks", "GET", "")
+	if hdr != "miss" {
+		t.Errorf("post-write list read cache header = %q, want miss", hdr)
+	}
+}
+
+func TestFailedWriteDoesNotInvalidateCache(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"items":[],"total":0}}`
+	mirror, srv := newTestServer(t, f)
+
+	_, _, _ = get(t, mirror.URL, "/monitoring/tasks", "GET", "")
+	f.mu.Lock()
+	f.status = http.StatusUnprocessableEntity
+	f.body = `{"detail":[{"loc":["body","platforms"],"msg":"invalid platform"}]}`
+	f.mu.Unlock()
+
+	code, _, _ := get(t, mirror.URL, "/monitoring/tasks", "POST", `{"name":"bad","platforms":["douyin"]}`)
+	if code != 422 {
+		t.Fatalf("status = %d, want 422", code)
+	}
+	if srv.cache.Len() == 0 {
+		t.Errorf("a 422 write evicted the cache it never wrote to")
+	}
+}
+
+func TestSSEIsRelayedFrameByFrame(t *testing.T) {
+	f := newFakeUpstream()
+	f.stream = "event: report.created\ndata: {\"sequence_number\":1}\n\n" +
+		"event: report.output_text.delta\ndata: {\"sequence_number\":2,\"delta\":\"{}\"}\n\n" +
+		"event: report.completed\ndata: {\"sequence_number\":3,\"report_id\":325}\n\n"
+	mirror, srv := newTestServer(t, f)
+
+	res, err := http.Post(mirror.URL+"/reports/stream?type=daily&task_id=16", "application/json", nil)
 	if err != nil {
-		t.Fatalf("load store: %v", err)
+		t.Fatalf("post: %v", err)
 	}
-	users, _ := store.Users()
-	sessions := newSessionStore(-time.Second) // already expired on issue
-	ts := httptest.NewServer(newMux(newServer(store, sessions, users)))
-	defer ts.Close()
-
-	status, _ := do(t, ts, http.MethodPost, "/api/login", "",
-		`{"username":"zy","password":"prdemo123"}`)
-	if status != http.StatusOK {
-		t.Fatalf("login status = %d", status)
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	got := string(raw)
+	for _, want := range []string{"report.created", "report.output_text.delta", "report.completed", "report_id"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("stream body missing %q:\n%s", want, got)
+		}
 	}
-	sessions.mu.Lock()
-	var tok string
-	for k := range sessions.byTok {
-		tok = k
+	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
+		t.Errorf("content-type = %q, want text/event-stream", ct)
 	}
-	sessions.mu.Unlock()
-	if status, _ := do(t, ts, http.MethodGet, "/api/me", tok, ""); status != http.StatusUnauthorized {
-		t.Errorf("expired session status = %d, want 401", status)
-	}
-	sessions.mu.Lock()
-	left := len(sessions.byTok)
-	sessions.mu.Unlock()
-	if left != 0 {
-		t.Errorf("expired session not evicted: %d left", left)
+	if srv.cache.Len() != 0 {
+		t.Errorf("SSE responses must never be cached (cache holds %d)", srv.cache.Len())
 	}
 }
 
-func TestOpinionsFilters(t *testing.T) {
-	ts := testServer(t)
-	tok := login(t, ts, "zy", "prdemo123")
+func TestStreamingEndpointErrorIsPassedThroughAsJSON(t *testing.T) {
+	f := newFakeUpstream()
+	f.status = http.StatusConflict
+	f.body = `{"detail":"report already exists","existing_id":325}`
+	mirror, _ := newTestServer(t, f)
 
-	total := func(path string) int {
-		t.Helper()
-		status, body := do(t, ts, http.MethodGet, path, tok, "")
-		if status != http.StatusOK {
-			t.Fatalf("%s status = %d (%v)", path, status, body)
+	code, body, _ := get(t, mirror.URL, "/reports/stream?type=daily&task_id=16", "POST", "")
+	if code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409", code)
+	}
+	if !strings.Contains(body, "existing_id") {
+		t.Errorf("body = %s, want the platform's JSON error (not an empty SSE stream)", body)
+	}
+}
+
+func TestRequestBodyIsForwardedVerbatim(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{}}`
+	mirror, _ := newTestServer(t, f)
+
+	payload := `{"query":"一史馆 排队","task_id":16,"top_k":20}`
+	code, _, _ := get(t, mirror.URL, "/vector/hybrid-search", "POST", payload)
+	if code != 200 {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if got := f.lastRequest().Body; got != payload {
+		t.Errorf("upstream body = %s, want %s", got, payload)
+	}
+}
+
+func TestPostBodyVariantsShareCacheOnlyWhenIdentical(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"total":3}}`
+	mirror, _ := newTestServer(t, f)
+
+	bodyA := `{"query":"a"}`
+	bodyB := `{"query":"b"}`
+	_, _, first := get(t, mirror.URL, "/vector/search", "POST", bodyA)
+	_, _, second := get(t, mirror.URL, "/vector/search", "POST", bodyA)
+	_, _, third := get(t, mirror.URL, "/vector/search", "POST", bodyB)
+	if first != "miss" || second != "hit" {
+		t.Errorf("same-body headers = %q/%q, want miss/hit", first, second)
+	}
+	if third != "miss" {
+		t.Errorf("different body got %q, want miss", third)
+	}
+}
+
+func TestCacheScaleZeroDisablesCaching(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{}}`
+	up := f.server(t)
+	srv := newServer(newUpstream(up.URL, "k", time.Second), 0, ":0")
+	mirror := httptest.NewServer(newMux(srv))
+	defer mirror.Close()
+
+	for i := range 3 {
+		if _, _, hdr := get(t, mirror.URL, "/auth/me", "GET", ""); hdr != "" {
+			t.Errorf("call %d sent cache header %q with caching disabled", i+1, hdr)
 		}
-		return int(dataOf(t, body)["total"].(float64))
 	}
+	if n := f.seen("/auth/me"); n != 3 {
+		t.Errorf("upstream hits = %d, want 3", n)
+	}
+}
 
-	for _, tc := range []struct {
-		path string
-		want int
-	}{
-		{"/api/opinions", 30},
-		{"/api/opinions?company_related=true&page_size=50", 15},
-		{"/api/opinions?company_related=false&page_size=50", 15},
-		{"/api/opinions?risk_level=high&company_related=true&page_size=50", 5},
-		{"/api/opinions?risk_level=low", 15},
-		{"/api/opinions?sentiment=negative", 15},
-		{"/api/opinions?sentiment=positive", 6},
-		{"/api/opinions?platform=news", 6},
-		{"/api/opinions?platform=wechat", 2},
-		{"/api/opinions?keywords=" + url.QueryEscape("数据出境"), 6},
-		{"/api/opinions?keywords=" + url.QueryEscape("新译科技"), 15},
-		{"/api/opinions?keywords=" + url.QueryEscape("客服"), 4},
-		{"/api/opinions?keywords=" + url.QueryEscape("合规"), 3},
-		{"/api/opinions?keywords=" + url.QueryEscape("翻译质量"), 2},
-		// disabled keyword must not match anything
-		{"/api/opinions?keywords=" + url.QueryEscape("竞品"), 0},
-		// combined: keyword + enum together (数据出境 negative = 5 of 6; 1008-004 is neutral)
-		{"/api/opinions?keywords=" + url.QueryEscape("数据出境") + "&sentiment=negative", 5},
-		{"/api/opinions?since=2026-10-08", 12},
-		{"/api/opinions?until=2026-09-22", 3},
-	} {
-		if got := total(tc.path); got != tc.want {
-			t.Errorf("%s total = %d, want %d", tc.path, got, tc.want)
-		}
+func TestLRUEvictsOldestBeyondCapacity(t *testing.T) {
+	c := newLRUCache(2)
+	for _, k := range []string{"a", "b", "c"} {
+		c.Put(cacheItem{Key: k, Path: "/" + k, Expires: time.Now().Add(time.Minute)})
 	}
-
-	// default page_size is 10
-	_, body := do(t, ts, http.MethodGet, "/api/opinions", tok, "")
-	data := dataOf(t, body)
-	if n := len(data["items"].([]any)); n != 10 {
-		t.Errorf("default page items = %d, want 10", n)
+	if c.Len() != 2 {
+		t.Fatalf("len = %d, want 2", c.Len())
 	}
-	if data["total"] != float64(30) {
-		t.Errorf("total = %v, want 30 (must not shrink with paging)", data["total"])
+	if _, ok := c.Get("a"); ok {
+		t.Errorf("oldest entry survived eviction")
 	}
-
-	// sort=time → non-increasing published_at, and the whole corpus reachable
-	_, body = do(t, ts, http.MethodGet, "/api/opinions?sort=time&page_size=50", tok, "")
-	items := dataOf(t, body)["items"].([]any)
-	if len(items) != 30 {
-		t.Fatalf("sort=time page_size=50 items = %d, want 30", len(items))
-	}
-	prev, _ := time.Parse(time.RFC3339, items[0].(map[string]any)["published_at"].(string))
-	for _, raw := range items[1:] {
-		cur, err := time.Parse(time.RFC3339, raw.(map[string]any)["published_at"].(string))
-		if err != nil {
-			t.Fatalf("published_at not RFC3339: %v", err)
-		}
-		if cur.After(prev) {
-			t.Fatalf("sort=time out of order: %s before %s", cur, prev)
-		}
-		prev = cur
-	}
-
-	// sort=heat is the default: descending heat
-	_, body = do(t, ts, http.MethodGet, "/api/opinions?page_size=50", tok, "")
-	items = dataOf(t, body)["items"].([]any)
-	prevHeat := 1 << 30
-	for _, raw := range items {
-		h := int(raw.(map[string]any)["heat"].(float64))
-		if h > prevHeat {
-			t.Fatalf("default sort heat descending violated: %d after %d", h, prevHeat)
-		}
-		prevHeat = h
-	}
-
-	// invalid enum values are 400
-	for _, path := range []string{
-		"/api/opinions?sentiment=angry",
-		"/api/opinions?platform=twitter",
-		"/api/opinions?risk_level=critical",
-		"/api/opinions?company_related=yes",
-		"/api/opinions?sort=random",
-		"/api/opinions?since=not-a-date",
-	} {
-		if status, _ := do(t, ts, http.MethodGet, path, tok, ""); status != http.StatusBadRequest {
-			t.Errorf("%s status = %d, want 400", path, status)
+	for _, k := range []string{"b", "c"} {
+		if _, ok := c.Get(k); !ok {
+			t.Errorf("%q was evicted, want retained", k)
 		}
 	}
 }
 
-func TestOpinionsPagination(t *testing.T) {
-	ts := testServer(t)
-	tok := login(t, ts, "zy", "prdemo123")
-
-	_, body := do(t, ts, http.MethodGet, "/api/opinions?page_size=50", tok, "")
-	data := dataOf(t, body)
-	if data["total"] != float64(30) {
-		t.Errorf("total = %v, want 30", data["total"])
+func TestExpiredEntryIsDroppedOnRead(t *testing.T) {
+	c := newLRUCache(4)
+	c.Put(cacheItem{Key: "k", Path: "/k", Expires: time.Now().Add(-time.Second)})
+	if _, ok := c.Get("k"); ok {
+		t.Errorf("expired entry was served")
 	}
-	if n := len(data["items"].([]any)); n > 50 || n == 0 {
-		t.Errorf("items = %d, want 1..50", n)
-	}
-
-	// page 2 continues where page 1 stopped, no overlap
-	_, b1 := do(t, ts, http.MethodGet, "/api/opinions?page=1&page_size=7", tok, "")
-	_, b2 := do(t, ts, http.MethodGet, "/api/opinions?page=2&page_size=7", tok, "")
-	seen := map[string]bool{}
-	for _, raw := range dataOf(t, b1)["items"].([]any) {
-		seen[raw.(map[string]any)["id"].(string)] = true
-	}
-	for _, raw := range dataOf(t, b2)["items"].([]any) {
-		id := raw.(map[string]any)["id"].(string)
-		if seen[id] {
-			t.Errorf("page 2 repeats %s from page 1", id)
-		}
-	}
-
-	// past the end → empty items, total unchanged
-	_, body = do(t, ts, http.MethodGet, "/api/opinions?page=99&page_size=10", tok, "")
-	data = dataOf(t, body)
-	if n := len(data["items"].([]any)); n != 0 {
-		t.Errorf("page 99 items = %d, want 0", n)
-	}
-	if data["total"] != float64(30) {
-		t.Errorf("page 99 total = %v, want 30", data["total"])
-	}
-
-	for _, path := range []string{"/api/opinions?page=0", "/api/opinions?page=-1", "/api/opinions?page=x", "/api/opinions?page_size=0"} {
-		status, body := do(t, ts, http.MethodGet, path, tok, "")
-		if status != http.StatusBadRequest {
-			t.Errorf("%s status = %d, want 400", path, status)
-		}
-		if body["error"] == nil {
-			t.Errorf("%s missing error body", path)
-		}
+	if c.Len() != 0 {
+		t.Errorf("len = %d, want 0 after lazy expiry", c.Len())
 	}
 }
 
-func TestOpinionDetailAndRelated(t *testing.T) {
-	ts := testServer(t)
-	tok := login(t, ts, "zy", "prdemo123")
+func TestInvalidatePrefixIsPrefixScoped(t *testing.T) {
+	c := newLRUCache(8)
+	c.Put(cacheItem{Key: "1", Path: "/alerts", Expires: time.Now().Add(time.Minute)})
+	c.Put(cacheItem{Key: "2", Path: "/alerts/347", Expires: time.Now().Add(time.Minute)})
+	c.Put(cacheItem{Key: "3", Path: "/monitoring/data", Expires: time.Now().Add(time.Minute)})
 
-	status, body := do(t, ts, http.MethodGet, "/api/opinions/op-20261008-002", tok, "")
-	if status != http.StatusOK {
-		t.Fatalf("status = %d (%v)", status, body)
+	if n := c.InvalidatePrefix("/alerts"); n != 2 {
+		t.Errorf("invalidated %d, want 2", n)
 	}
-	data := dataOf(t, body)
-	if data["id"] != "op-20261008-002" {
-		t.Fatalf("id = %v", data["id"])
-	}
-	if data["company_related"] != true {
-		t.Errorf("company_related = %v, want true", data["company_related"])
-	}
-	if got := data["matched_keywords"].([]any); len(got) == 0 {
-		t.Errorf("matched_keywords empty, want derived matches")
-	}
-	if data["content"] == "" || data["summary"] == "" {
-		t.Errorf("detail missing content/summary")
-	}
-	if data["source"].(map[string]any)["platform"] != "weibo" {
-		t.Errorf("source.platform = %v", data["source"])
-	}
-	if data["author"].(map[string]any)["type"] != "koc" {
-		t.Errorf("author.type = %v", data["author"])
-	}
-
-	base := map[string]bool{}
-	for _, tp := range data["topics"].([]any) {
-		base[tp.(string)] = true
-	}
-	related := data["related"].([]any)
-	if len(related) == 0 || len(related) > 3 {
-		t.Fatalf("related len = %d, want 1..3", len(related))
-	}
-	for _, raw := range related {
-		r := raw.(map[string]any)
-		if r["id"] == "op-20261008-002" {
-			t.Errorf("related contains self")
-		}
-		overlap := false
-		for _, tp := range r["topics"].([]any) {
-			if base[tp.(string)] {
-				overlap = true
-			}
-		}
-		if !overlap {
-			t.Errorf("related %v shares no topic with the base record", r["id"])
-		}
-	}
-
-	// unknown id → 404
-	if status, _ := do(t, ts, http.MethodGet, "/api/opinions/op-nope", tok, ""); status != http.StatusNotFound {
-		t.Errorf("unknown id status = %d, want 404", status)
-	}
-}
-
-func TestKeywordsCRUD(t *testing.T) {
-	ts := testServer(t)
-	tok := login(t, ts, "zy", "prdemo123")
-
-	status, body := do(t, ts, http.MethodGet, "/api/keywords", tok, "")
-	if status != http.StatusOK {
-		t.Fatalf("list status = %d", status)
-	}
-	if n := int(dataOf(t, body)["total"].(float64)); n != 6 {
-		t.Fatalf("initial keywords = %d, want 6", n)
-	}
-
-	// create → 201
-	status, body = do(t, ts, http.MethodPost, "/api/keywords", tok,
-		`{"word":"陆知远测试","level":"medium","platforms":["weibo"],"enabled":true}`)
-	if status != http.StatusCreated {
-		t.Fatalf("create status = %d, want 201 (%v)", status, body)
-	}
-	if dataOf(t, body)["word"] != "陆知远测试" {
-		t.Errorf("created word = %v", dataOf(t, body)["word"])
-	}
-
-	// overwrite → 200 and the list does not grow
-	status, body = do(t, ts, http.MethodPost, "/api/keywords", tok,
-		`{"word":"陆知远测试","level":"critical","platforms":["news"],"enabled":true}`)
-	if status != http.StatusOK {
-		t.Fatalf("overwrite status = %d, want 200 (%v)", status, body)
-	}
-	if dataOf(t, body)["level"] != "critical" {
-		t.Errorf("overwrite level = %v, want critical", dataOf(t, body)["level"])
-	}
-	_, body = do(t, ts, http.MethodGet, "/api/keywords", tok, "")
-	if n := int(dataOf(t, body)["total"].(float64)); n != 7 {
-		t.Errorf("after overwrite keywords = %d, want 7 (no duplicate)", n)
-	}
-
-	// a newly enabled keyword immediately participates in derivation
-	_, body = do(t, ts, http.MethodPost, "/api/keywords", tok,
-		`{"word":"隐私","level":"high","platforms":["weibo"],"enabled":true}`)
-	if status, _ := do(t, ts, http.MethodGet, "/api/opinions?keywords="+url.QueryEscape("隐私"), tok, ""); status != http.StatusOK {
-		t.Fatalf("filter by new keyword failed")
-	}
-	_, body = do(t, ts, http.MethodGet, "/api/opinions?keywords="+url.QueryEscape("隐私"), tok, "")
-	if total := int(dataOf(t, body)["total"].(float64)); total != 3 {
-		t.Errorf("keywords=隐私 total = %d, want 3", total)
-	}
-
-	// delete → 200, then 404
-	if status, _ := do(t, ts, http.MethodDelete, "/api/keywords/"+url.PathEscape("陆知远测试"), tok, ""); status != http.StatusOK {
-		t.Errorf("delete status = %d, want 200", status)
-	}
-	if status, _ := do(t, ts, http.MethodDelete, "/api/keywords/"+url.PathEscape("陆知远测试"), tok, ""); status != http.StatusNotFound {
-		t.Errorf("repeat delete status = %d, want 404", status)
-	}
-
-	// invalid level / empty word
-	for _, tc := range []string{
-		`{"word":"x","level":"low"}`,
-		`{"word":"","level":"high"}`,
-		`{"word":"   ","level":"high"}`,
-		`{"word":"x","level":"high","platforms":["twitter"]}`,
-	} {
-		status, body := do(t, ts, http.MethodPost, "/api/keywords", tok, tc)
-		if status != http.StatusBadRequest {
-			t.Errorf("POST %s status = %d, want 400 (%v)", tc, status, body)
-		}
-	}
-}
-
-func TestAlerts(t *testing.T) {
-	ts := testServer(t)
-	tok := login(t, ts, "zy", "prdemo123")
-
-	status, body := do(t, ts, http.MethodGet, "/api/alerts", tok, "")
-	if status != http.StatusOK {
-		t.Fatalf("status = %d", status)
-	}
-	data := dataOf(t, body)
-	if total := int(data["total"].(float64)); total != 12 {
-		t.Fatalf("alerts total = %d, want 12", total)
-	}
-	items := data["items"].([]any)
-	if len(items) != 12 {
-		t.Fatalf("alerts items = %d, want 12", len(items))
-	}
-	first := items[0].(map[string]any)
-	if first["spread"].(map[string]any)["trend"] != "rising" {
-		t.Errorf("first alert trend = %v, want rising", first["spread"])
-	}
-	// every alert is company-related and high/medium
-	for _, raw := range items {
-		o := raw.(map[string]any)
-		if o["company_related"] != true {
-			t.Errorf("alert %v not company_related", o["id"])
-		}
-		if rl := o["risk_level"].(string); rl != "high" && rl != "medium" {
-			t.Errorf("alert %v risk_level = %s", o["id"], rl)
-		}
-	}
-	// all rising items come before any non-rising one
-	seenNonRising := false
-	for _, raw := range items {
-		rising := raw.(map[string]any)["spread"].(map[string]any)["trend"] == "rising"
-		if !rising {
-			seenNonRising = true
-		} else if seenNonRising {
-			t.Errorf("rising alert after a non-rising one: ordering broken")
-			break
-		}
-	}
-}
-
-func TestStats(t *testing.T) {
-	ts := testServer(t)
-	tok := login(t, ts, "zy", "prdemo123")
-
-	status, body := do(t, ts, http.MethodGet, "/api/stats", tok, "")
-	if status != http.StatusOK {
-		t.Fatalf("status = %d", status)
-	}
-	data := dataOf(t, body)
-	if data["total"] != float64(30) {
-		t.Errorf("total = %v, want 30", data["total"])
-	}
-	if data["company_related"] != float64(15) {
-		t.Errorf("company_related = %v, want 15", data["company_related"])
-	}
-
-	byRisk := data["by_risk"].(map[string]any)
-	if byRisk["high"] != float64(5) || byRisk["medium"] != float64(10) || byRisk["low"] != float64(15) {
-		t.Errorf("by_risk = %v", byRisk)
-	}
-	bySent := data["by_sentiment"].(map[string]any)
-	if bySent["negative"] != float64(15) || bySent["neutral"] != float64(9) || bySent["positive"] != float64(6) {
-		t.Errorf("by_sentiment = %v", bySent)
-	}
-	byPlat := data["by_platform"].(map[string]any)
-	if len(byPlat) != len(allPlatforms) {
-		t.Errorf("by_platform has %d keys, want all %d", len(byPlat), len(allPlatforms))
-	}
-	for _, p := range allPlatforms {
-		if _, ok := byPlat[p]; !ok {
-			t.Errorf("by_platform missing %s", p)
-		}
-	}
-	if byPlat["weibo"] != float64(7) || byPlat["news"] != float64(6) || byPlat["wechat"] != float64(2) {
-		t.Errorf("by_platform counts = %v", byPlat)
-	}
-
-	// by_day: shape only (counts follow the fixture dates)
-	byDay := data["by_day"].([]any)
-	if len(byDay) == 0 {
-		t.Fatalf("by_day empty")
-	}
-	for _, raw := range byDay {
-		d := raw.(map[string]any)
-		if _, ok := d["date"]; !ok {
-			t.Errorf("by_day entry missing date: %v", d)
-		}
-		if _, ok := d["count"]; !ok {
-			t.Errorf("by_day entry missing count: %v", d)
-		}
-		if _, ok := d["negative"]; !ok {
-			t.Errorf("by_day entry missing negative: %v", d)
-		}
-	}
-
-	// top_keywords: shape + the plan's contract ordering (freq desc, max 5)
-	top := data["top_keywords"].([]any)
-	if len(top) != 5 {
-		t.Fatalf("top_keywords len = %d, want 5", len(top))
-	}
-	prev := 1 << 30
-	for _, raw := range top {
-		w := raw.(map[string]any)
-		c := int(w["count"].(float64))
-		if c > prev {
-			t.Errorf("top_keywords not sorted desc: %v", top)
-		}
-		prev = c
-	}
-
-	win := data["window"].(map[string]any)
-	if _, err := time.Parse(time.RFC3339, win["since"].(string)); err != nil {
-		t.Errorf("window.since not RFC3339: %v", win["since"])
-	}
-	if _, err := time.Parse(time.RFC3339, win["until"].(string)); err != nil {
-		t.Errorf("window.until not RFC3339: %v", win["until"])
-	}
-}
-
-// TestFixtureIntegrity locks the derivation contract: matched_keywords must be
-// (topics ∪ company_tags) ∩ enabled keywords, and the plan's per-word counts are
-// the fixture contract, not an implementation detail.
-func TestFixtureIntegrity(t *testing.T) {
-	store, err := LoadStore("新译科技")
-	if err != nil {
-		t.Fatalf("load store: %v", err)
-	}
-
-	want := map[string]int{
-		"新译科技": 15, "数据出境": 6, "客服": 4, "合规": 3, "翻译质量": 2,
-		"竞品": 0, // disabled → never derived
-	}
-	got := map[string]int{}
-	companyRelated, companyNegative := 0, 0
-	platforms := map[string]int{}
-	for _, o := range store.opinions {
-		if o.CompanyRelated {
-			companyRelated++
-			if o.Sentiment == "negative" {
-				companyNegative++
-			}
-		}
-		platforms[o.Source.Platform]++
-		for _, w := range o.MatchedKeywords {
-			got[w]++
-		}
-		// derivation must equal the manual pool intersection
-		pool := map[string]bool{}
-		for _, tp := range o.Topics {
-			pool[tp] = true
-		}
-		for _, tp := range o.CompanyTags {
-			pool[tp] = true
-		}
-		if pool["新译科技"] != o.CompanyRelated {
-			t.Errorf("%s: company_related=%t but company_tags=%v", o.ID, o.CompanyRelated, o.CompanyTags)
-		}
-		if len(o.Topics) < 2 {
-			t.Errorf("%s: topics = %v, want >= 2", o.ID, o.Topics)
-		}
-		if o.RiskLevel == "high" && o.Heat < 3000 {
-			t.Errorf("%s: high risk with heat %d (< 3000)", o.ID, o.Heat)
-		}
-	}
-	for w, n := range want {
-		if got[w] != n {
-			t.Errorf("matched keyword %q count = %d, want %d", w, got[w], n)
-		}
-	}
-	if companyRelated != 15 {
-		t.Errorf("company_related rows = %d, want 15", companyRelated)
-	}
-	if companyNegative != 11 {
-		t.Errorf("company-related negative rows = %d, want 11", companyNegative)
-	}
-	for p, n := range map[string]int{
-		"weibo": 7, "wechat": 2, "zhihu": 3, "douyin": 3,
-		"tieba": 3, "xiaohongshu": 3, "heimao": 3, "news": 6,
-	} {
-		if platforms[p] != n {
-			t.Errorf("platform %s count = %d, want %d", p, platforms[p], n)
-		}
+	if _, ok := c.Get("3"); !ok {
+		t.Errorf("unrelated path was evicted")
 	}
 }

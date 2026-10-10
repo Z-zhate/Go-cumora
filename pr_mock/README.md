@@ -1,173 +1,129 @@
-# pr_mock — 舆情 Mock 服务
+# pr_mock — 舆情系统镜像服务
 
-模拟舆情系统：舆情记录检索、态势统计、预警清单、监控关键词增删。**带登录流程与
-会话 token**，供公关助手 agent（陆知远）的 `pr-*` 技能调用，后期整体替换为真实舆情系统。
+**真实舆情分析平台（元舆）HTTP API 的镜像（反向代理）**，不是 mock：
+路径、包络（`{code,message,data}`）与错误体（`{"detail":...}`）**1:1 透传**，
+不做任何数据伪造。上游不可达时返回 `502`，**不会**回退到假数据。
+
 Go 标准库实现，**无第三方依赖**。
 
-> ⚠️ **模拟数据，非真实舆情，不构成公关建议。** 30 条记录与全部公司名均为虚构。
-> 关键词改动与会话**仅存内存**，进程重启即回到 fixture 初始值（不做持久化）。
+## 为什么需要一层镜像
+
+| 约束 | 镜像如何解决 |
+|---|---|
+| pod 在 k3s 内需要一个固定 base URL | 镜像给一个内网地址，上游地址只在服务端配 |
+| 不该让每个 pod 各持一把真实 key | key 只配在镜像的 `YUANYU_API_KEY`，调用方**不需要**带凭证 |
+| 真实平台限流 120 次/分 | GET 结果按 TTL 缓存；读请求遇 429 退避重试一次 |
+| 写操作吃订单额度（建任务/启动爬取） | 写请求**不重试**（避免重复扣额度），并原样回 429 |
+| 报告是 SSE 长流 | 三个流式端点**逐帧透传**，不缓冲、不缓存 |
 
 ## 启动
 
 ```bash
 cd pr_mock
-go run .                          # 默认 -addr :8897
-go run . -addr :9000              # 换端口
-go run . -token debug-token       # 额外开一个静态调试 token（可选）
-go run . -user ops -pass 'newpw'  # 覆盖 demo 账号（明文直比，优先于 users.json）
-go run . -company 某某科技        # 换监控公司名（派生 company_related）
-go run . -session-ttl 1h          # 会话有效期
+YUANYU_API_KEY=yqk_... go run .                       # 默认 -addr :8897
+YUANYU_API_KEY=yqk_... go run . -addr :9000            # 换端口
+YUANYU_API_KEY=yqk_... go run . -cache-ttl 0           # 关缓存
+YUANYU_API_KEY=yqk_... go run . -cache-ttl 3.0         # 全部 TTL ×3
+YUANYU_API_KEY=yqk_... go run . -timeout 60            # 上游超时 60s
+go run . -allow-caller-key                             # 无服务端 key 时转发调用方 token（仅本地调试）
 ```
 
-**demo 账号（明文，仅演示用）**：用户名 `zy`，口令 `prdemo123`。
+未配 `YUANYU_API_KEY` 且未显式 `-allow-caller-key` / `YUANYU_ALLOW_CALLER_KEY=1` 时**启动即失败**
+——镜像的存在意义就是持有 key，静默启动只会在生产里变成一片 401。
 
-## 数据概况
+### 环境变量（flag 优先）
 
-- 30 条舆情记录，`op-20260920-001` ~ `op-20261008-012`，时间跨度 2026-09-20 ~ 2026-10-08
-- 平台分布：微博 7 / 新闻 6 / 知乎 3 / 抖音 3 / 贴吧 3 / 小红书 3 / 黑猫 3 / 公众号 2
-- 情感分布：负面 15 / 中性 9 / 正面 6；风险分布：高 5 / 中 10 / 低 15
-- 与本公司（默认 `新译科技`）相关 15 条，其中预警口径（高危/中危且与本司相关）12 条
-- 初始监控关键词 6 个（其中「竞品」`enabled:false`，不参与匹配）
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `YUANYU_BASE` | `https://aihub.cgpool.com/yuanyu/api/v1` | 上游 base URL |
+| `YUANYU_API_KEY` | 空（**必填**） | 上游 API key，`yqk_` 前缀；**不落日志** |
+| `YUANYU_CACHE_SCALE` | `1.0` | 全局 TTL 倍数；`0` 关闭缓存 |
+| `YUANYU_TIMEOUT_SEC` | `30` | 普通请求上游超时（秒）；SSE 无总超时，首字节 60s |
+| `YUANYU_ALLOW_CALLER_KEY` | `0` | `1` 时允许转发调用方 `Authorization`（仅在服务端无 key 时生效） |
 
-## 响应包络
+## 鉴权模型
 
-```json
-{"data": <payload>, "mock": true, "generated_at": "...", "disclaimer": "模拟数据，非真实舆情，不构成公关建议"}
-```
-
-失败：`{"error":"..."}` + 400 / 401 / 404 / 405。
-
-## 鉴权
-
-除 `/healthz` 与 `/api/login` 外，所有端点都需要 `Authorization: Bearer <token>`。
-会话由 `/api/login` 签发；`/api/logout` 本身**不鉴权**（撤销动作幂等，未知 token 也返回 `{"ok":true}`）。
-
-```bash
-TOK=$(curl -s -X POST localhost:8897/api/login -H 'Content-Type: application/json' \
-  -d '{"username":"zy","password":"prdemo123"}' | jq -r .data.token)
-curl -s localhost:8897/api/opinions -H "Authorization: Bearer $TOK" | jq '.data.total'   # 30
-```
-
-口令错误返回 **401** `{"error":"invalid credentials"}`；token 无效/过期返回 **401** `{"error":"unauthorized"}`。
-
-`-user` / `-pass` 覆盖时先做**明文直比**，未命中再查 `fixtures/users.json` 的 `password_sha256`
-（`sha256("prdemo123") = 4c07d857a023b430079a52a6e3ac3dbd74a2a07401d6602bb4ad06c32ceae0bc`）——
-运维改口令不必改 fixture 文件。
-
-## 字段说明（舆情记录）
-
-| 字段 | 含义 |
-|---|---|
-| `id` / `title` / `summary` / `content` | 编号 / 标题 / 摘要 / 正文（含可直接引用的原句） |
-| `source` | `{platform, site, account, url, followers}` 来源 |
-| `author` | `{name, type, influence}`，`type ∈ koc\|kol\|media\|user`，`influence ∈ low\|medium\|high` |
-| `published_at` | RFC3339 发布时间 |
-| `sentiment` | `negative\|neutral\|positive` |
-| `risk_level` | `high\|medium\|low`（`high` 记录 `heat` 恒 ≥ 3000） |
-| `heat` | 热度（非负整数，用于排序） |
-| `spread` | `{reposts, comments, likes, trend}`，`trend ∈ rising\|falling\|stable` |
-| `topics` | 话题标签（≥2 个，跨记录复用；`related` 靠交叠度计算） |
-| `matched_keywords` | **派生字段**（见下），不可手写 |
-| `company_tags` | 公司标签数组 |
-| `company_relation` | `direct\|industry\|competitor\|none` |
-| `company_related` | **派生字段**：`company_tags` 是否含 `-company` 值 |
-| `links` | 关联报道 `[{platform, url, title}]`，可为 `[]` |
-
-**派生规则（唯一口径）**：
-
-- `company_related` = `company_tags` 中存在与 `-company` 全等的一项。
-- `matched_keywords` = `(topics ∪ company_tags) ∩ {enabled:true 的关键词}`，按 `keywords.json` 数组顺序输出。
-  `company_tags` 必须参与，否则公司名（只出现在 `company_tags`）永远命中不了。
-  因此 `?keywords=<词>` 与 `matched_keywords` 恒一致：`?keywords=新译科技` 返回该公司相关的全部 15 条。
+**镜像自己不鉴权**，也不校验调用方 token；调用方**无需**带 `Authorization`。
+带了的也会被忽略（有服务端 key 时），因为转发调用方 token 会把 pod 手里的凭证
+用出去、也会把该 header 泄进上游日志。
 
 ## 端点
 
-|方法 + 路径|说明|
+| 方法 + 路径 | 行为 |
 |---|---|
-|`GET /healthz`|不需要鉴权，返回 `{ok,company,opinions,keywords,auth}`|
-|`POST /api/login`|登录签发会话|
-|`GET /api/me`|当前会话 `{username,expires_at,role}`|
-|`POST /api/logout`|撤销 token，幂等|
-|`GET /api/opinions`|筛选 + 分页|
-|`GET /api/opinions/{id}`|单条全字段 + `related`（同 `topics` 交叠最高的 3 条）|
-|`GET /api/keywords`|监控关键词列表|
-|`POST /api/keywords`|upsert，新建 **201** / 覆盖 **200**|
-|`DELETE /api/keywords/{word}`|删除，不存在 **404**|
-|`GET /api/alerts`|预警清单|
-|`GET /api/stats`|态势统计|
+| `GET /healthz` | **本地**（不打上游）：`{ok, upstream_base, cache_ttl_sec, cache_scale, cache_entries}` |
+| `GET /auth/me` | 缓存 60s |
+| `GET /monitoring/tasks` | 缓存 30s |
+| `POST /monitoring/tasks` / `PUT|DELETE /monitoring/tasks/{id}` / `POST /monitoring/tasks/batch-delete` | 透传；成功后失效 `/monitoring/tasks` 缓存 |
+| `GET /monitoring/tasks/quota` | 缓存 30s |
+| `POST /monitoring/tasks/{id}/start` | 透传；**失效 tasks 缓存**（start 扣额度，缓存的 quota 读数必须作废） |
+| `POST /monitoring/tasks/{id}/stop` | 透传 |
+| `GET /monitoring/tasks/{id}/run-status` | **不缓存**（轮询端点，必须反映当前轮次） |
+| `GET /monitoring/tasks/{id}/logs` | 缓存 60s |
+| `POST /monitoring/tasks/{id}/analyze` | **SSE 透传** |
+| `GET /monitoring/data` | 缓存 30s（按完整 query 串做 key） |
+| `GET /monitoring/data/{id}` | 缓存 120s |
+| `GET /monitoring/data/{id}/comments` | 缓存 120s |
+| `POST /monitoring/data/{id}/correct` | 透传；失效 `/monitoring/data` |
+| `POST /monitoring/export` / `GET /export/csv` | 透传（流/二进制，不缓存） |
+| `POST /vector/search`、`/vector/hybrid-search` | 缓存 60s（按 body 做 key） |
+| `GET /vector/similar/{id}`、`/vector/topics`、`/vector/topics/evolution`、`/vector/topics/{cluster_id}`、`/vector/status` | 缓存 60s |
+| `POST /vector/vectorize` | 透传 |
+| `GET /alerts` | 缓存 30s |
+| `POST /alerts/{id}/acknowledge`、`/alerts/{id}/ignore` | 透传；失效 `/alerts` |
+| `GET /reports`、`/reports/{id}` | 缓存 60s |
+| `POST /reports`、`DELETE /reports/{id}`、`POST /reports/{id}/export` | 透传；失效 `/reports` |
+| `POST /reports/stream`、`POST /reports/{id}/verify` | **SSE 透传** |
+| `GET /dashboard/overview|realtime|trends|insights` | 缓存 60s |
+| `POST /keyword-ai/generate` | 缓存 300s（同 body） |
+| `GET /notifications` | 缓存 30s |
+| `PUT /notifications/read-all` | 透传 |
+| `GET /health` | 透传（上游存活探测） |
 
-### GET /api/opinions
+未列出的路径返回 Go `ServeMux` 的 404 —— 镜像只暴露上面这张表。
 
-查询参数（全部可选、可组合）：
+### 缓存口径
 
-|参数|取值|
+- key = `method + 转义路径 + 排序后的 query + body 的 sha256 前 8 字节`。
+  query 排序意味着 `?b=2&a=1` 与 `?a=1&b=2` 共用一条；不同 query 串**不**共用。
+- 只缓存 **HTTP 200 且 body 能解析出 `code == 200`** 的响应。4xx/5xx、
+  `{"detail":...}`、以及 HTTP 200 但 `code != 200` 的业务失败，**一律不缓存**。
+- 命中时响应头带 `X-Yuanyu-Cache: hit`；未命中（且该路由可缓存）带 `miss`；
+  不可缓存的路由（run-status、SSE）不带该头。
+- 容量 256 条，精确 LRU；TTL 到期在**读取时**惰性驱逐（无后台清扫）。
+- 写操作只在**成功**（2xx）后失效自己那组缓存；422 之类的失败不动缓存。
+
+### 429 / 5xx / 不可达
+
+| 情况 | 行为 |
 |---|---|
-|`keywords`|逗号分隔，**任一命中 `matched_keywords`** 即算命中；空=不过滤|
-|`sentiment`|`negative\|neutral\|positive`|
-|`platform`|`weibo\|wechat\|zhihu\|douyin\|tieba\|xiaohongshu\|heimao\|news`|
-|`risk_level`|`high\|medium\|low`|
-|`company_related`|`true\|false`|
-|`since` / `until`|RFC3339 或 `YYYY-MM-DD`（按 `published_at`，闭区间）|
-|`sort`|`heat`（默认，降序）\| `time`（`published_at` 降序）|
-|`page`|默认 1，`<1` → 400 `invalid page`|
-|`page_size`|默认 10，上限 50，`<1` → 400 `invalid page_size`|
+| 读请求收到 `429` | 按 `Retry-After`（缺省 1s，上限 10s）退避，**重试一次** |
+| 写请求收到 `429` | **不重试**，原样回 429 + 上游 body |
+| 上游 `4xx`/`5xx` | 状态码与 body **原样透传**（错误细节都在 body 里） |
+| 上游不可达 / DNS 失败 | `502 {"detail":"upstream unreachable"}` |
+| 上游超时 | `504 {"detail":"upstream timeout"}` |
+| 无 key 且未开 `-allow-caller-key` | `401 {"detail":"upstream api key not configured"}` |
+| 请求体超过 8 MiB | `413 {"detail":"request body too large"}` |
 
-非法枚举值 → 400 `{"error":"invalid <param>"}`。
+## 调用示例
 
 ```bash
-curl -s "localhost:8897/api/opinions?company_related=true&page_size=50" -H "Authorization: Bearer $TOK" | jq '.data.total'   # 15
-curl -s "localhost:8897/api/opinions?risk_level=high&company_related=true&page_size=50" -H "Authorization: Bearer $TOK" | jq '.data.total'  # 5
-curl -s "localhost:8897/api/opinions?keywords=%E6%95%B0%E6%8D%AE%E5%87%BA%E5%A2%83" -H "Authorization: Bearer $TOK" | jq '.data.total'  # 6（数据出境）
-curl -s "localhost:8897/api/opinions?platform=news" -H "Authorization: Bearer $TOK" | jq '.data.total'   # 6
-curl -s "localhost:8897/api/opinions?since=2026-10-08&page_size=50" -H "Authorization: Bearer $TOK" | jq '.data.total'  # 12
-curl -s "localhost:8897/api/opinions?sort=time" -H "Authorization: Bearer $TOK" | jq '.data.items[0].published_at'
+S=http://127.0.0.1:8897
+
+curl -s $S/healthz | jq -c .
+curl -s "$S/monitoring/tasks?page=1&page_size=3" | jq -c '{code, n: (.data.items|length)}'
+curl -s "$S/monitoring/data?page=1&page_size=2" | jq -c '.data.items[0] | keys'
+curl -s "$S/monitoring/tasks/quota" | jq -c .data
+
+# 二次请求命中缓存
+curl -s -D- -o /dev/null "$S/monitoring/data?page=1&page_size=2" | grep -i x-yuanyu-cache
+
+# SSE 报表流（逐帧到达，不要缓冲）
+curl -sN -X POST "$S/reports/stream?type=daily&task_id=16&date_from=2026-10-08T00:00:00&date_to=2026-10-08T23:59:59"
 ```
 
-### GET /api/opinions/{id}
-
-单条完整记录 + `related`（同 `topics` 交叠度最高的 3 条，去除自身，按交叠数降序、`heat` 降序）。
-
-```bash
-curl -s localhost:8897/api/opinions/op-20261008-002 -H "Authorization: Bearer $TOK" | jq '.data | {id, risk_level, company_related, matched_keywords, related: [.related[].id]}'
-```
-
-### GET /api/keywords / POST /api/keywords / DELETE /api/keywords/{word}
-
-`POST` 请求体 `{word, level, platforms, enabled}`，`level ∈ critical|high|medium`；
-`word` 为空或超 64 字 → 400 `{"error":"word required"}`；非法 `level` → 400 `{"error":"invalid level"}`；
-非法 `platform` → 400 `{"error":"invalid platform"}`。新建返回 **201**，覆盖返回 **200**，均返回整条。
-
-```bash
-curl -s localhost:8897/api/keywords -H "Authorization: Bearer $TOK" | jq '.data.items[].word'
-curl -s -X POST localhost:8897/api/keywords -H "Authorization: Bearer $TOK" \
-  -H 'Content-Type: application/json' \
-  -d '{"word":"数据出境","level":"critical","platforms":["weibo","news"]}' | jq '.data'
-curl -s -X DELETE "localhost:8897/api/keywords/%E6%95%B0%E6%8D%AE%E5%87%BA%E5%A2%83" \
-  -H "Authorization: Bearer $TOK" | jq '.data.ok'   # true
-```
-
-> 关键词改动**不落盘**：进程重启回到 `fixtures/keywords.json` 的初始监控面。
-
-### GET /api/alerts
-
-`risk_level ∈ {high, medium}` 且 `company_related = true`，按 `spread.trend == "rising"` 优先、
-再按 `heat` 降序。响应 `{"total":N,"items":[...]}`，`items` 元素与 `/api/opinions` 列表元素同构。
-
-```bash
-curl -s localhost:8897/api/alerts -H "Authorization: Bearer $TOK" | jq '{total: .data.total, first: .data.items[0] | {id, risk_level, trend: .spread.trend}}'
-```
-
-### GET /api/stats
-
-```bash
-curl -s localhost:8897/api/stats -H "Authorization: Bearer $TOK" | jq '.data | {total, company_related, by_risk}'
-# {"total":30,"company_related":15,"by_risk":{"high":5,"low":15,"medium":10}}
-```
-
-返回 `total` / `company_related` / `by_sentiment` / `by_platform` / `by_risk` / `by_day` / `top_keywords` / `window`。
-`by_platform`（8 个平台）、`by_sentiment`（3 类）、`by_risk`（3 级）**恒包含全部枚举键**（计数为 0 也出现）。
-`top_keywords` 按 `matched_keywords` 词频降序取前 5（不足 5 个则全给，无命中则 `[]`）。
-`window.until` 取当前服务时间，`since` 取最早 `published_at`。
+**分页参数是 `page_size`，不是 `size`**（上游忽略 `size`）。平台枚举只有 7 个：
+`weibo`/`xiaohongshu`/`zhihu`/`baidu_tieba`/`people`/`cecn`/`yicai`；`douyin` 已下线（传 422）。
 
 ## 测试
 
@@ -175,14 +131,12 @@ curl -s localhost:8897/api/stats -H "Authorization: Bearer $TOK" | jq '.data | {
 cd pr_mock && GOTOOLCHAIN=auto go test ./... -count=1
 ```
 
-覆盖：登录成功/失败、受保护端点鉴权、登出失效与幂等、会话过期驱逐、筛选组合
-（公司相关/风险/情感/平台/关键词/日期/排序）、分页边界、单条详情与 `related` 交叠、
-关键词 CRUD（201/200/404/400）与新词即时参与派生、预警条数与排序、统计口径、
-fixture 完整性（平台/情感/风险/关键词计数与派生一致性）。
+用 `httptest` 假上游覆盖：路径/包络/请求体透传、服务端 key 覆盖调用方 header、
+GET 缓存 miss→hit 与 query 排序、run-status 不缓存、失败响应不缓存、
+读重试一次 / 写不重试 429、502/504/401 错误映射、SSE 逐帧透传与流式错误体、
+写成功后失效缓存、失败写不动缓存、LRU 淘汰、惰性过期、前缀失效边界。
 
-## 替换为真实舆情系统
+## 与真实平台的差异
 
-本服务只是占位实现。替换点：让真实系统实现同一组
-`{login, me, logout, opinions, opinions/{id}, keywords, alerts, stats}` 语义
-（含 `data` 包络与 `company_related`/`matched_keywords` 派生口径），然后把
-`PR_MOCK_URL` 指向它即可，`pr-*` 技能无需改动。
+**只有一处**：`GET /healthz` 是镜像自己的（上游没有这个路径，平台的存活探测是 `GET /health`）。
+其余路径与语义完全一致。

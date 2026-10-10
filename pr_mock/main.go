@@ -1,491 +1,393 @@
 package main
 
-// HTTP API for the public-opinion (舆情) mock service.
+// pr_mock — a mirror (reverse proxy) of the real 舆情分析平台 (元舆) HTTP API.
 //
-// Unlike the other mocks in this repo this one has a login flow: clients POST
-// /api/login for a session token and send it as a Bearer token afterwards. The
-// static -token flag still exists for debugging. Sessions and keyword edits live
-// in memory only — a restart returns to the fixture state.
+// Why a mirror instead of direct calls: pods inside k3s need one stable base URL
+// and must not each carry the real API key; the real platform rate-limits at
+// 120 req/min and every write (create task, run a crawl round) burns order
+// quota. The mirror holds the key server-side, caches reads, and passes writes
+// and SSE streams straight through — the caller sees upstream's own paths,
+// envelope ({code,message,data}) and errors ({detail}) unchanged.
 //
-// It stands in for a real 舆情系统: replacing it means implementing the same
-// {login, opinions, keywords, alerts, stats} semantics and repointing
-// PR_MOCK_URL, no skill changes.
+// It is NOT a mock: nothing is fabricated. If upstream is unreachable the
+// caller gets a 502, not plausible-looking data.
+//
+// Auth model: no local authentication. Callers need no token; the mirror
+// attaches YUANYU_API_KEY. A caller-supplied Authorization header is ignored
+// whenever a server-side key exists.
+//
+// Run:  YUANYU_API_KEY=yqk_... go run . -addr :8897
 
 import (
-	"crypto/rand"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"io"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
-var (
-	addr       = flag.String("addr", ":8897", "listen address")
-	loginUser  = flag.String("user", "zy", "demo login username")
-	loginPass  = flag.String("pass", "prdemo123", "demo login password")
-	company    = flag.String("company", "新译科技", "monitored company name; derives company_related")
-	sessionTTL = flag.Duration("session-ttl", 12*time.Hour, "login session lifetime")
-	authToken  = flag.String("token", "", "static bearer token for debugging; empty disables")
+const (
+	// maxUpstreamBody caps a buffered upstream reply. /monitoring/data with
+	// page_size=500 is the largest realistic payload; 64 MiB is pure runaway
+	// protection.
+	maxUpstreamBody = 64 << 20
+	// maxRequestSize caps a client request body. Writes here are small JSON
+	// objects; batch-delete with many ids is the biggest.
+	maxRequestSize = 8 << 20
+	// cacheEntries bounds the LRU. 256 covers a pod's working set of
+	// task/data/report reads without holding a whole data listing per page.
+	cacheEntries = 256
 )
 
-const disclaimer = "模拟数据，非真实舆情，不构成公关建议"
+var (
+	flagAddr        = flag.String("addr", ":8897", "listen address")
+	flagUpstream    = flag.String("upstream", "", "upstream base URL (default $YUANYU_BASE or the public platform)")
+	flagCacheTTL    = flag.Float64("cache-ttl", 0, "global multiplier applied to every route TTL (default $YUANYU_CACHE_SCALE or 1.0; 0 disables caching)")
+	flagTimeout     = flag.Int("timeout", 0, "per-request upstream timeout in seconds (default $YUANYU_TIMEOUT_SEC or 30)")
+	flagAllowCaller = flag.Bool("allow-caller-key", false, "allow a caller-supplied bearer token when $YUANYU_API_KEY is unset (default off: an unset key is fatal)")
+)
 
-// topKeywordLimit caps /api/stats top_keywords.
-const topKeywordLimit = 5
+// defaultUpstream is the production platform. Overridable so tests and local
+// deployments can point at a stub.
+const defaultUpstream = "https://aihub.cgpool.com/yuanyu/api/v1"
 
-type envelope struct {
-	Data        any    `json:"data"`
-	Mock        bool   `json:"mock"`
-	GeneratedAt string `json:"generated_at"`
-	Disclaimer  string `json:"disclaimer"`
+// route is one proxied endpoint. Paths are forwarded verbatim, so the pattern
+// only selects behaviour (TTL / invalidation / streaming).
+type route struct {
+	pattern string // http.ServeMux pattern, e.g. "GET /monitoring/data/{id}"
+	ttl     time.Duration
+	stream  bool
+	// invalidate lists upstream path prefixes to drop from the cache after a
+	// successful write, in addition to the route's own path.
+	invalidate []string
 }
 
-func writeOK(w http.ResponseWriter, data any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_ = json.NewEncoder(w).Encode(envelope{
-		Data: data, Mock: true,
-		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
-		Disclaimer:  disclaimer,
-	})
+// routes is the full surface of the real API that agents use, with the cache
+// policy from the design (read-mostly data cached briefly; a 30s run-status
+// poll and all SSE endpoints are never cached).
+var routes = []route{
+	// ── auth ────────────────────────────────────────────────────────────
+	{pattern: "GET /auth/me", ttl: 60 * time.Second},
+
+	// ── monitoring tasks ────────────────────────────────────────────────
+	{pattern: "GET /monitoring/tasks", ttl: 30 * time.Second},
+	{pattern: "POST /monitoring/tasks", invalidate: []string{"/monitoring/tasks"}},
+	{pattern: "POST /monitoring/tasks/batch-delete", invalidate: []string{"/monitoring/tasks"}},
+	{pattern: "GET /monitoring/tasks/quota", ttl: 30 * time.Second},
+	// run-status is the polling endpoint: it must reflect the current round.
+	{pattern: "GET /monitoring/tasks/{id}/run-status"},
+	{pattern: "GET /monitoring/tasks/{id}/logs", ttl: 60 * time.Second},
+	// start burns one order-quota unit, so the cached quota reading must go.
+	{pattern: "POST /monitoring/tasks/{id}/start", invalidate: []string{"/monitoring/tasks"}},
+	{pattern: "POST /monitoring/tasks/{id}/stop"},
+	{pattern: "POST /monitoring/tasks/{id}/analyze", stream: true},
+	{pattern: "PUT /monitoring/tasks/{id}", invalidate: []string{"/monitoring/tasks"}},
+	{pattern: "DELETE /monitoring/tasks/{id}", invalidate: []string{"/monitoring/tasks"}},
+
+	// ── monitoring data ─────────────────────────────────────────────────
+	{pattern: "GET /monitoring/data", ttl: 30 * time.Second},
+	{pattern: "GET /monitoring/data/{id}", ttl: 120 * time.Second},
+	{pattern: "GET /monitoring/data/{id}/comments", ttl: 120 * time.Second},
+	{pattern: "POST /monitoring/data/{id}/correct", invalidate: []string{"/monitoring/data"}},
+	{pattern: "POST /monitoring/export"},
+
+	// ── vector / semantic search ────────────────────────────────────────
+	{pattern: "POST /vector/search", ttl: 60 * time.Second},
+	{pattern: "POST /vector/hybrid-search", ttl: 60 * time.Second},
+	{pattern: "GET /vector/similar/{id}", ttl: 60 * time.Second},
+	{pattern: "GET /vector/topics", ttl: 60 * time.Second},
+	{pattern: "GET /vector/topics/evolution", ttl: 60 * time.Second},
+	{pattern: "GET /vector/topics/{cluster_id}", ttl: 60 * time.Second},
+	{pattern: "GET /vector/status", ttl: 60 * time.Second},
+	{pattern: "POST /vector/vectorize"},
+
+	// ── alerts ──────────────────────────────────────────────────────────
+	{pattern: "GET /alerts", ttl: 30 * time.Second},
+	{pattern: "POST /alerts/{id}/acknowledge", invalidate: []string{"/alerts"}},
+	{pattern: "POST /alerts/{id}/ignore", invalidate: []string{"/alerts"}},
+
+	// ── reports ─────────────────────────────────────────────────────────
+	{pattern: "GET /reports", ttl: 60 * time.Second},
+	{pattern: "GET /reports/{id}", ttl: 60 * time.Second},
+	{pattern: "POST /reports", invalidate: []string{"/reports"}},
+	{pattern: "DELETE /reports/{id}", invalidate: []string{"/reports"}},
+	{pattern: "POST /reports/stream", stream: true},
+	{pattern: "POST /reports/{id}/verify", stream: true},
+	{pattern: "POST /reports/{id}/export", invalidate: []string{"/reports"}},
+
+	// ── dashboard ───────────────────────────────────────────────────────
+	{pattern: "GET /dashboard/overview", ttl: 60 * time.Second},
+	{pattern: "GET /dashboard/realtime", ttl: 60 * time.Second},
+	{pattern: "GET /dashboard/trends", ttl: 60 * time.Second},
+	{pattern: "GET /dashboard/insights", ttl: 60 * time.Second},
+
+	// ── keyword AI, notifications, exports ──────────────────────────────
+	{pattern: "POST /keyword-ai/generate", ttl: 300 * time.Second},
+	{pattern: "GET /notifications", ttl: 30 * time.Second},
+	{pattern: "PUT /notifications/read-all"},
+	{pattern: "GET /export/csv"},
+	{pattern: "GET /health"},
 }
-
-func writeCreated(w http.ResponseWriter, data any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(envelope{
-		Data: data, Mock: true,
-		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
-		Disclaimer:  disclaimer,
-	})
-}
-
-func writeErr(w http.ResponseWriter, status int, msg string) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
-}
-
-// ---------------------------------------------------------------- sessions
-
-type session struct {
-	Token     string    `json:"token"`
-	Username  string    `json:"username"`
-	ExpiresAt time.Time `json:"expires_at"`
-}
-
-type sessionStore struct {
-	mu    sync.Mutex
-	byTok map[string]session
-	ttl   time.Duration
-}
-
-func newSessionStore(ttl time.Duration) *sessionStore {
-	return &sessionStore{byTok: map[string]session{}, ttl: ttl}
-}
-
-func newSessionToken() string {
-	buf := make([]byte, 16)
-	if _, err := rand.Read(buf); err != nil {
-		// crypto/rand failing means the process is unusable; fall back to a
-		// time-seeded value rather than handing out an empty token.
-		return "sess-" + strconv.FormatInt(time.Now().UnixNano(), 16)
-	}
-	return "sess-" + hex.EncodeToString(buf)
-}
-
-func (s *sessionStore) issue(username string) session {
-	sess := session{
-		Token:     newSessionToken(),
-		Username:  username,
-		ExpiresAt: time.Now().Add(s.ttl),
-	}
-	s.mu.Lock()
-	s.byTok[sess.Token] = sess
-	s.mu.Unlock()
-	return sess
-}
-
-// verify resolves a bearer token: the static debug token first, then the live
-// session table. Expired rows are deleted lazily on lookup — no background
-// sweeper.
-func (s *sessionStore) verify(token string) (session, bool) {
-	if token == "" {
-		return session{}, false
-	}
-	if *authToken != "" && token == *authToken {
-		return session{Token: token, Username: "static", ExpiresAt: time.Now().Add(s.ttl)}, true
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sess, ok := s.byTok[token]
-	if !ok {
-		return session{}, false
-	}
-	if !sess.ExpiresAt.After(time.Now()) {
-		delete(s.byTok, token)
-		return session{}, false
-	}
-	return sess, true
-}
-
-func (s *sessionStore) revoke(token string) {
-	s.mu.Lock()
-	delete(s.byTok, token)
-	s.mu.Unlock()
-}
-
-// ------------------------------------------------------------------ server
 
 type server struct {
-	store    *Store
-	sessions *sessionStore
-	users    []*User
+	up    *upstream
+	cache *lruCache
+	scale float64
+	addr  string
 }
 
-func newServer(store *Store, sessions *sessionStore, users []*User) *server {
-	return &server{store: store, sessions: sessions, users: users}
+func newServer(up *upstream, scale float64, addr string) *server {
+	return &server{up: up, cache: newLRUCache(cacheEntries), scale: scale, addr: addr}
 }
 
-func bearer(r *http.Request) string {
-	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-}
-
-// withAuth requires a bearer token on every /api/* route except /api/login and
-// /healthz. 401 {"error":"unauthorized"} is the single failure signal the
-// agent's script uses to trigger a silent re-login.
-func (s *server) withAuth(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := s.sessions.verify(bearer(r)); !ok {
-			writeErr(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+// scaled applies the global TTL multiplier. A scale <= 0 disables caching.
+func (s *server) scaled(d time.Duration) time.Duration {
+	if d == 0 || s.scale <= 0 {
+		return 0
+	}
+	return time.Duration(float64(d) * s.scale)
 }
 
 func newMux(s *server) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
-	mux.HandleFunc("POST /api/login", s.handleLogin)
-	// Logout is deliberately unauthenticated: revoking a token must be
-	// idempotent, so an unknown/expired token also gets {"ok":true} instead of
-	// 401 (otherwise the agent's "always log out at the end" step would fail
-	// after the session already expired).
-	mux.HandleFunc("POST /api/logout", s.handleLogout)
-
-	api := http.NewServeMux()
-	api.HandleFunc("GET /api/me", s.handleMe)
-	api.HandleFunc("GET /api/opinions", s.handleOpinions)
-	api.HandleFunc("GET /api/opinions/{id}", s.handleOpinion)
-	api.HandleFunc("GET /api/keywords", s.handleKeywords)
-	api.HandleFunc("POST /api/keywords", s.handleKeywordUpsert)
-	api.HandleFunc("DELETE /api/keywords/{word}", s.handleKeywordDelete)
-	api.HandleFunc("GET /api/alerts", s.handleAlerts)
-	api.HandleFunc("GET /api/stats", s.handleStats)
-	mux.Handle("/api/", s.withAuth(api))
+	for _, rt := range routes {
+		rt := rt
+		mux.HandleFunc(rt.pattern, func(w http.ResponseWriter, r *http.Request) {
+			if rt.stream {
+				s.proxyStream(w, r)
+				return
+			}
+			s.proxy(w, r, rt)
+		})
+	}
 	return mux
 }
 
-func main() {
-	flag.Parse()
-	store, err := LoadStore(*company)
-	if err != nil {
-		log.Fatalf("load fixtures: %v", err)
-	}
-	users, err := store.Users()
-	if err != nil {
-		log.Fatalf("load users: %v", err)
-	}
-	srv := newServer(store, newSessionStore(*sessionTTL), users)
+// ---------------------------------------------------------------- middleware
 
-	auth := "login"
-	if *authToken != "" {
-		auth = "login+static"
+// GET /healthz — local only; never touches upstream.
+func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"upstream_base": s.up.base,
+		"cache_ttl_sec": int(s.scaled(30 * time.Second).Seconds()),
+		"cache_scale":   s.scale,
+		"cache_entries": s.cache.Len(),
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// writeDetail emits the platform's error shape. Every failure the mirror itself
+// produces uses it so callers only ever parse one error format.
+func writeDetail(w http.ResponseWriter, status int, detail string) {
+	writeJSON(w, status, map[string]any{"detail": detail})
+}
+
+// cacheKey identifies a response: method + escaped path + normalised query +
+// body hash. url.Values.Encode sorts keys, so ?a=1&b=2 and ?b=2&a=1 share a slot.
+func cacheKey(r *http.Request, body []byte) string {
+	var b strings.Builder
+	b.WriteString(r.Method)
+	b.WriteByte(' ')
+	b.WriteString(r.URL.EscapedPath())
+	if q := r.URL.Query().Encode(); q != "" {
+		b.WriteByte('?')
+		b.WriteString(q)
 	}
-	n, kw := store.Counts()
-	log.Printf("pr_mock listening on %s (company=%s opinions=%d keywords=%d auth=%s)",
-		*addr, *company, n, kw, auth)
-	log.Fatal(http.ListenAndServe(*addr, newMux(srv)))
+	if len(body) > 0 {
+		sum := sha256.Sum256(body)
+		b.WriteString("#")
+		b.WriteString(hex.EncodeToString(sum[:8]))
+	}
+	return b.String()
+}
+
+// cacheable reports whether a response body may be stored: HTTP 200 whose
+// envelope says code==200. Anything else (4xx, 5xx, {"detail":...}) is a
+// failure and must never be replayed from cache.
+func cacheable(status int, body []byte) bool {
+	if status != http.StatusOK {
+		return false
+	}
+	var env struct {
+		Code *int `json:"code"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return false
+	}
+	return env.Code != nil && *env.Code == 200
 }
 
 // ---------------------------------------------------------------- handlers
 
-// GET /healthz — unauthenticated.
-func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	n, kw := s.store.Counts()
-	auth := "login"
-	if *authToken != "" {
-		auth = "login+static"
-	}
-	writeOK(w, map[string]any{
-		"ok": true, "company": s.store.Company(),
-		"opinions": n, "keywords": kw, "auth": auth,
-	})
-}
-
-type loginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
-// POST /api/login — 200 with a session, 401 on bad credentials.
-//
-// The -user/-pass flags are compared in plaintext first (ops can change the demo
-// password without editing the fixture), then fixtures/users.json by sha256.
-func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	var req loginRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid json")
-		return
-	}
-	user, ok := s.authenticate(req.Username, req.Password)
-	if !ok {
-		writeErr(w, http.StatusUnauthorized, "invalid credentials")
-		return
-	}
-	sess := s.sessions.issue(req.Username)
-	writeOK(w, map[string]any{
-		"token": sess.Token, "expires_at": sess.ExpiresAt.Format(time.RFC3339),
-		"user": map[string]any{
-			"username": user.Username, "display_name": user.DisplayName, "role": user.Role,
-		},
-	})
-}
-
-func (s *server) authenticate(username, password string) (*User, bool) {
-	if username == "" || password == "" {
-		return nil, false
-	}
-	if username == *loginUser && password == *loginPass {
-		return &User{Username: username, DisplayName: username, Role: "admin"}, true
-	}
-	sum := sha256.Sum256([]byte(password))
-	got := hex.EncodeToString(sum[:])
-	for _, u := range s.users {
-		if u.Username == username && u.PasswordSHA256 == got {
-			return u, true
-		}
-	}
-	return nil, false
-}
-
-// GET /api/me
-func (s *server) handleMe(w http.ResponseWriter, r *http.Request) {
-	sess, ok := s.sessions.verify(bearer(r))
-	if !ok {
-		writeErr(w, http.StatusUnauthorized, "unauthorized")
-		return
-	}
-	role := "admin"
-	for _, u := range s.users {
-		if u.Username == sess.Username {
-			role = u.Role
-		}
-	}
-	if sess.Username == "static" {
-		role = "static"
-	}
-	writeOK(w, map[string]any{
-		"username": sess.Username, "expires_at": sess.ExpiresAt.Format(time.RFC3339), "role": role,
-	})
-}
-
-// POST /api/logout — idempotent; unknown tokens also report ok.
-func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	s.sessions.revoke(bearer(r))
-	writeOK(w, map[string]any{"ok": true})
-}
-
-// parsePage implements the shared page/page_size contract: page >= 1, page_size
-// in [1,50], both defaulted.
-func parsePage(w http.ResponseWriter, r *http.Request) (page, pageSize int, ok bool) {
-	q := r.URL.Query()
-	page, pageSize = 1, 10
-	if s := q.Get("page"); s != "" {
-		v, err := strconv.Atoi(s)
-		if err != nil || v < 1 {
-			writeErr(w, http.StatusBadRequest, "invalid page")
-			return 0, 0, false
-		}
-		page = v
-	}
-	if s := q.Get("page_size"); s != "" {
-		v, err := strconv.Atoi(s)
-		if err != nil || v < 1 {
-			writeErr(w, http.StatusBadRequest, "invalid page_size")
-			return 0, 0, false
-		}
-		pageSize = v
-	}
-	if pageSize > 50 {
-		pageSize = 50
-	}
-	return page, pageSize, true
-}
-
-func paginate[T any](items []T, page, pageSize int) []T {
-	start := (page - 1) * pageSize
-	if start > len(items) {
-		start = len(items)
-	}
-	end := start + pageSize
-	if end > len(items) {
-		end = len(items)
-	}
-	out := items[start:end]
-	if out == nil {
-		out = []T{}
-	}
-	return out
-}
-
-// GET /api/opinions?keywords=&sentiment=&platform=&risk_level=&company_related=&since=&until=&sort=&page=&page_size=
-func (s *server) handleOpinions(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	page, pageSize, ok := parsePage(w, r)
-	if !ok {
-		return
+// proxy forwards one buffered request, reading from and filling the cache.
+func (s *server) proxy(w http.ResponseWriter, r *http.Request, rt route) {
+	body, err := readBody(w, r)
+	if err != nil {
+		return // readBody already answered
 	}
 
-	query := Query{Keywords: splitCSV(q.Get("keywords")), Sort: q.Get("sort")}
-
-	if v := q.Get("sentiment"); v != "" {
-		if !validEnum(v, allSentiments) {
-			writeErr(w, http.StatusBadRequest, "invalid sentiment")
-			return
-		}
-		query.Sentiment = v
-	}
-	if v := q.Get("platform"); v != "" {
-		if !validEnum(v, allPlatforms) {
-			writeErr(w, http.StatusBadRequest, "invalid platform")
-			return
-		}
-		query.Platform = v
-	}
-	if v := q.Get("risk_level"); v != "" {
-		if !validEnum(v, allRiskLevels) {
-			writeErr(w, http.StatusBadRequest, "invalid risk_level")
-			return
-		}
-		query.RiskLevel = v
-	}
-	if v := q.Get("company_related"); v != "" {
-		if v != "true" && v != "false" {
-			writeErr(w, http.StatusBadRequest, "invalid company_related")
-			return
-		}
-		query.CompanyRelated = v
-	}
-	if v := q.Get("sort"); v != "" && v != "heat" && v != "time" {
-		writeErr(w, http.StatusBadRequest, "invalid sort")
-		return
-	}
-	since, ok := parseBound(q.Get("since"))
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "invalid since")
-		return
-	}
-	until, ok := parseBound(q.Get("until"))
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "invalid until")
-		return
-	}
-	query.Since, query.Until = since, until
-
-	items := s.store.Filter(query)
-	total := len(items)
-	writeOK(w, map[string]any{
-		"total": total, "page": page, "page_size": pageSize,
-		"items": paginate(items, page, pageSize),
-	})
-}
-
-// GET /api/opinions/{id}
-func (s *server) handleOpinion(w http.ResponseWriter, r *http.Request) {
-	op, ok := s.store.ByID(r.PathValue("id"))
-	if !ok {
-		writeErr(w, http.StatusNotFound, "opinion not found")
-		return
-	}
-	writeOK(w, opinionDetail{Opinion: op, Related: s.store.Related(op.ID, 3)})
-}
-
-// GET /api/keywords
-func (s *server) handleKeywords(w http.ResponseWriter, _ *http.Request) {
-	list := s.store.Keywords()
-	writeOK(w, map[string]any{"total": len(list), "items": list})
-}
-
-type keywordRequest struct {
-	Word      string   `json:"word"`
-	Level     string   `json:"level"`
-	Platforms []string `json:"platforms"`
-	Enabled   *bool    `json:"enabled"`
-}
-
-// POST /api/keywords — upsert; 201 on create, 200 on overwrite.
-func (s *server) handleKeywordUpsert(w http.ResponseWriter, r *http.Request) {
-	var req keywordRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, http.StatusBadRequest, "invalid json")
-		return
-	}
-	word := strings.TrimSpace(req.Word)
-	if word == "" || len([]rune(word)) > 64 {
-		writeErr(w, http.StatusBadRequest, "word required")
-		return
-	}
-	if req.Level == "" {
-		req.Level = "medium"
-	}
-	if !validEnum(req.Level, allKeywordLevel) {
-		writeErr(w, http.StatusBadRequest, "invalid level")
-		return
-	}
-	for _, p := range req.Platforms {
-		if !validEnum(p, allPlatforms) {
-			writeErr(w, http.StatusBadRequest, "invalid platform")
+	ttl := s.scaled(rt.ttl)
+	key := cacheKey(r, body)
+	if ttl > 0 {
+		if item, ok := s.cache.Get(key); ok {
+			w.Header().Set("Content-Type", item.ContentType)
+			w.Header().Set("X-Yuanyu-Cache", "hit")
+			w.WriteHeader(item.Status)
+			_, _ = w.Write(item.Body)
 			return
 		}
 	}
-	enabled := true
-	if req.Enabled != nil {
-		enabled = *req.Enabled
-	}
-	kw, created := s.store.UpsertKeyword(Keyword{
-		Word: word, Level: req.Level, Platforms: req.Platforms, Enabled: enabled,
-	})
-	if created {
-		writeCreated(w, kw)
+
+	res, payload, err := s.up.do(r.Context(), r.Method, r.URL.Path, r.URL.RawQuery,
+		r.Header.Get("Content-Type"), r.Header.Get("Authorization"), body, isRead(r.Method))
+	if err != nil {
+		s.writeUpstreamError(w, err)
 		return
 	}
-	writeOK(w, kw)
+	defer res.Body.Close()
+
+	ct := res.Header.Get("Content-Type")
+	if ct == "" {
+		ct = "application/json; charset=utf-8"
+	}
+	w.Header().Set("Content-Type", ct)
+	if ttl > 0 {
+		w.Header().Set("X-Yuanyu-Cache", "miss")
+	}
+	w.WriteHeader(res.StatusCode)
+	_, _ = w.Write(payload)
+
+	if ttl > 0 && cacheable(res.StatusCode, payload) {
+		s.cache.Put(cacheItem{
+			Key: key, Path: r.URL.Path, Status: res.StatusCode,
+			ContentType: ct, Body: payload,
+			Expires: time.Now().Add(ttl),
+		})
+	}
+
+	// Invalidate after a successful write only: a 422 "bad body" must not
+	// evict good cached reads.
+	if len(rt.invalidate) > 0 && res.StatusCode >= 200 && res.StatusCode < 300 {
+		for _, prefix := range rt.invalidate {
+			if n := s.cache.InvalidatePrefix(prefix); n > 0 {
+				log.Printf("cache: invalidated %d entries under %s (%s)", n, prefix, rt.pattern)
+			}
+		}
+	}
 }
 
-// DELETE /api/keywords/{word}
-func (s *server) handleKeywordDelete(w http.ResponseWriter, r *http.Request) {
-	word := r.PathValue("word")
-	if !s.store.DeleteKeyword(word) {
-		writeErr(w, http.StatusNotFound, "keyword not found")
+// writeUpstreamError maps a transport-level failure onto the platform's error
+// shape. Upstream 4xx/5xx are NOT errors here — they are forwarded verbatim by
+// the caller, because their bodies carry the actionable detail.
+func (s *server) writeUpstreamError(w http.ResponseWriter, err error) {
+	if err == errNoAPIKey {
+		writeDetail(w, http.StatusUnauthorized, "upstream api key not configured")
 		return
 	}
-	writeOK(w, map[string]any{"ok": true, "word": word})
+	if err == context.Canceled || err == context.DeadlineExceeded {
+		writeDetail(w, http.StatusGatewayTimeout, "upstream timeout")
+		return
+	}
+	log.Printf("upstream error: %v", err)
+	writeDetail(w, http.StatusBadGateway, "upstream unreachable")
 }
 
-// GET /api/alerts — company-related high/medium risk, rising first.
-func (s *server) handleAlerts(w http.ResponseWriter, _ *http.Request) {
-	items := s.store.Alerts()
-	writeOK(w, map[string]any{"total": len(items), "items": items})
+// readBody slurps the request body once (it is needed both as the cache key and
+// as the upstream payload). Oversized bodies get 413 from MaxBytesReader.
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	if r.Body == nil {
+		return nil, nil
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestSize))
+	if err != nil {
+		writeDetail(w, http.StatusRequestEntityTooLarge, "request body too large")
+		return nil, err
+	}
+	return body, nil
 }
 
-// GET /api/stats
-func (s *server) handleStats(w http.ResponseWriter, _ *http.Request) {
-	writeOK(w, s.store.Stats(topKeywordLimit))
+// isRead decides 429-retry eligibility: idempotent reads retry, writes do not.
+func isRead(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
+}
+
+// ---------------------------------------------------------------- bootstrap
+
+func envOr(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func main() {
+	flag.Parse()
+
+	base := envOr("YUANYU_BASE", defaultUpstream)
+	if *flagUpstream != "" {
+		base = *flagUpstream
+	}
+	key := strings.TrimSpace(os.Getenv("YUANYU_API_KEY"))
+
+	scale := 1.0
+	if v := strings.TrimSpace(os.Getenv("YUANYU_CACHE_SCALE")); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			log.Fatalf("YUANYU_CACHE_SCALE=%q is not a number", v)
+		}
+		scale = f
+	}
+	if *flagCacheTTL != 0 {
+		scale = *flagCacheTTL
+	}
+
+	timeout := 30 * time.Second
+	if v := strings.TrimSpace(os.Getenv("YUANYU_TIMEOUT_SEC")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			log.Fatalf("YUANYU_TIMEOUT_SEC=%q is not a positive integer", v)
+		}
+		timeout = time.Duration(n) * time.Second
+	}
+	if *flagTimeout > 0 {
+		timeout = time.Duration(*flagTimeout) * time.Second
+	}
+
+	// This mirror exists to hold the key. Without one it can only relay a
+	// caller's own token, which is an explicit opt-in (-allow-caller-key) so a
+	// misconfigured deployment fails at boot instead of 401ing in production.
+	allowCaller := *flagAllowCaller || envOr("YUANYU_ALLOW_CALLER_KEY", "") == "1"
+	if key == "" && !allowCaller {
+		log.Fatal("YUANYU_API_KEY is required (set it, or pass -allow-caller-key / YUANYU_ALLOW_CALLER_KEY=1 to relay caller tokens)")
+	}
+	if key == "" {
+		log.Printf("warning: YUANYU_API_KEY unset — relaying caller-supplied bearer tokens (opt-in mode)")
+	}
+
+	srv := newServer(newUpstream(base, key, timeout), scale, *flagAddr)
+	log.Printf("pr_mock mirror listening on %s (upstream=%s cache_scale=%.2f timeout=%s key=%s)",
+		*flagAddr, base, scale, timeout, keyState(key))
+	log.Fatal(http.ListenAndServe(*flagAddr, newMux(srv)))
+}
+
+// keyState describes the credential situation without ever logging the key.
+func keyState(key string) string {
+	if key == "" {
+		return "caller-supplied"
+	}
+	return "server-side"
 }

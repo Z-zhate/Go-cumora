@@ -245,7 +245,13 @@ url, notified, extra_info, created_at, updated_at
 | `DELETE /reports/{id}` | 删除（需确认） |
 
 - `type=topic` **必须带 `event_description`（≥20 字）**；月报必须传 `task_ids=1,2,3`。
-- **幂等**：同参数已有 pending/running 报告 → **409 + `existing_id`** → 拉已有的，**不重生成**。
+- **幂等**：同参数已有 pending/running 报告 → **409**，body 是
+  `{"detail":{"message":"Duplicate pending or running report already exists","existing_id":333}}`
+  —— `existing_id` **嵌在 `detail` 里**（不是顶层字段）。拿到就
+  `GET /reports/{existing_id}` 拉已有的，**不重生成**。
+- **报告会失败**：实测同一天的重试里就有 `status=failed` 的行（平台侧聚合/LLM 异常），
+  成功与失败并存。所以**先查 `GET /reports` 有没有 `ready` 的现成报告**，
+  没有且新生成的也失败时，走 `pr-report-writer` 的兜底自撰路径。
 - **报告配额独立**：按类型按天各 1 篇（失败自动回滚），**不占订单额度**。
 
 **报告 `content` 结构**（实测）：
@@ -254,12 +260,19 @@ url, notified, extra_info, created_at, updated_at
 {
   alerts[], overview{total_volume, volume_change_pct, sentiment_distribution{...}},
   narrative{overview, trend, risk, outlook},
-  references, chapter_meta[{key, title}],
-  daily_trends[], top_contents[], event_clusters[],
+  references[{id, seq, url, title, quote}],
+  chapter_meta[{key, title}],
+  daily_trends[], top_contents[{id, url, title, author, views, likes, shares, content}],
+  event_clusters[],
   platform_distribution{by_category{news{count,platforms}, social{...}}, by_platform},
   negative_highlights[], content_version, narrative_title
 }
 ```
+
+> **`narrative` 里的每个论断后面都带 `{{ref:N}}` 占位符**，`N` 指向
+> `references[].seq`（不是数组下标）。引用报告结论时**必须把 ref 解开**，
+> 落到 `references[N].id` / `url` / `quote` 上 —— 这就是报告"数字能回查"的实现方式。
+> 写报告时若照抄 narrative 却丢掉 `{{ref:N}}`，结论就不可回查了。
 
 `chapter_meta` 的章节顺序（实测）：**舆情综述 → 趋势与平台 → 预警与风险 → 研判建议**。
 

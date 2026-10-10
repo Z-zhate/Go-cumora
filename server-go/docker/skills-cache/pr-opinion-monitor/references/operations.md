@@ -60,7 +60,7 @@
 
 | 操作 | 端点 | 注意 |
 |---|---|---|
-| 生成（异步） | `POST /reports?type=daily\|weekly\|monthly\|topic&task_id=&date_from=&date_to=` | 按类型按天各 1 篇；同参数重复提交拿 **409 + `existing_id`** → 拉已有的，**不要重生成** |
+| 生成（异步） | `POST /reports?type=daily\|weekly\|monthly\|topic&task_id=&date_from=&date_to=` | 按类型按天各 1 篇；同参数重复提交拿 **409**（`existing_id` 在 `detail` 里）→ 拉已有的，**不要重生成**；平台侧也会 `failed`，失败时走兜底自撰 |
 | 生成（流式） | `POST /reports/stream?type=...` | SSE 给编排程序用，**优先走这条**拿结构化 `content` |
 | 查状态 | `GET /reports/{id}` | `pending → running → ready/failed` |
 | 导出 PDF | `POST /reports/{id}/export` | |

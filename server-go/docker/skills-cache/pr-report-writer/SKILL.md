@@ -77,19 +77,24 @@ bash scripts/yy.sh POST "/reports/stream?type=daily&task_id=16&date_from=2026-10
   **不要自己重排**。
 - 数字对不上时用 `POST /reports/{id}/verify`（SSE：`scan → review → repairing → completed`）。
 - `type=topic` 必须带 `event_description`（≥20 字）；月报必须传 `task_ids=1,2,3`。
-- **幂等**：同参数已有 pending/running 报告 → **409 + `existing_id`** → 拉已有的，**不要重生成**。
+- **幂等**：同参数已有 pending/running 报告 → **409**，`existing_id` 嵌在 body 的 `detail` 里
+  （`{"detail":{"message":"...","existing_id":333}}`）→ `GET /reports/{existing_id}` 拉已有的，**不要重生成**。
+- **报告会失败**：平台侧聚合/LLM 异常会让 `status=failed`（实测同一天成功与失败并存）。
+  所以**先看 `GET /reports` 有没有 `ready` 的现成报告**；没有、新生成的又失败时走兜底自撰路径。
 
-平台报告 `content` 里的可用字段：
+平台报告 `content` 里的可用字段（完整结构见 `../pr-opinion-monitor/references/api-fields.md`）：
 
 ```
 overview{total_volume, volume_change_pct, sentiment_distribution{...}}
 narrative{overview, trend, risk, outlook}
 daily_trends[], top_contents[], event_clusters[], negative_highlights[]
 platform_distribution{by_category{news{...}, social{...}}, by_platform}
-alerts[], references[], chapter_meta[], content_version, narrative_title
+alerts[], references[{id, seq, url, title, quote}], chapter_meta[], content_version, narrative_title
 ```
 
-> **`references[]` 是原文出处**：报告里的每条结论都要能落到它。引用时带 `id`。
+> **`narrative` 每条论断都带 `{{ref:N}}`，`N` 指向 `references[].seq`**（不是数组下标）。
+> 引用平台的结论时**必须把 ref 解开**落到 `references[N]` 的 `id`/`url`/`quote`；
+> 照抄 narrative 却丢掉 ref，结论就不可回查了——那是本技能的第一条硬约束。
 
 ### 兜底：自己按模板成文
 
@@ -220,7 +225,7 @@ cgpool memory note "舆情日报 2026-10-10 已出，来源=平台报告 <report
 2. **数据不足就留空**："数据不足，本节留空"是合格产出，编造是不合格产出。
 3. **平台不提供的维度不留空列、不硬填**：地域、转载量、视频号/公众号——写"数据源不提供"。
 4. **章节顺序以 `chapter_meta` 为准**（走平台报告时）。
-5. **报告幂等**：`POST /reports` 拿 409 → 拉 `existing_id` 的报告，**不重生成**。
+5. **报告幂等**：`POST /reports` 拿 409 → 从 `detail.existing_id` 取 id 拉已有报告，**不重生成**。
 6. **`confidence < 0.7` 不加情感结论**：写"尚未完成情感判定"。
 7. **时间口径要写清**：用的是 `publish_time`（发布）还是 `created_at`（入库）。
 8. **每个指标配对照**，每个洞察配建议，不写无信息量的套话。

@@ -40,20 +40,31 @@ const SCHEDULE = [
     title: '每日舆情巡检与报告',
     assignee: 'luzhiyuan',
     at: '08:30',
-    description: '运营公关小组 · 陆知远每日例行',
-    prompt: `每日舆情巡检与报告。步骤：
-1) 先跑 bash /workspace/skills/pr-opinion-monitor/scripts/patrol.sh 巡查所有监测任务——auto_tracking 为 false 的任务提示用户去开启（不要自己改）；run-status 里 login_status 是 blocked/error/cookie_expired 的单独点出来。
-2) 读已有数据（/monitoring/data、/vector/hybrid-search、/vector/topics）、待处理预警（/alerts?status=pending）与大盘（/dashboard/*），按 pr-opinion-monitor 的 references/opinion-grading.md 落 S1–S4。
-3) 高危项（sentiment=negative 且 riskLevel 偏高 且 confidence>=0.7）在群里预警，并开复核卡指派 yanjin。
-4) 出当日报告：先查 GET /reports 有没有现成 ready 的；没有才生成；拿到 409 就从 body 的 detail.existing_id 拉已有报告；轮询几次仍 running 就先干别的，failed 或久等不来才走兜底自撰。按三路交付（cgpool 文档 / .docx 附件 / 群内摘要 ≤200 字）。
-纪律：默认不要调用 start（任务靠 auto_tracking 自己跑）；写操作前先查 /monitoring/tasks/quota；数据不足就如实说「数据不足，本节留空」，不得编造。`,
+    description: '运营公关小组 · 陆知远每日例行（步进：本事件只做第 1 步）',
+    prompt: `每日舆情巡检 —— **只做第 1 步：巡查**。
+
+执行 bash /workspace/skills/pr-opinion-monitor/scripts/patrol.sh，并对有异常的任务看 run-status 的 platform_status[].login_status，再查一次 GET /monitoring/tasks/quota。
+
+然后**发一条 ≤200 字的群消息就结束本轮**，内容只有三件：
+1) 停止自动追踪的任务（auto_tracking=false）——**提示用户去开启，不要自己改**；没有就说"全部正常在跑"；
+2) 平台登录态异常（blocked / error / cookie_expired）——单独点出来，说明那是平台侧要补 Cookie；没有就说没有；
+3) 剩余额度。
+
+结尾**必须**问一句：「要现在进第 2 步（取数 + 落级）吗？」
+
+**本轮不要做**：不要取数、不要落级、不要出报告、不要交付、不要开卡。那些是第 2–4 步，等用户说继续再做。
+这是硬纪律：一步一个 turn，用户要在中间插话改方向。`,
   },
   {
     title: '每日热搜与历史映射',
     assignee: 'agent-62f6',
     at: '09:00',
-    description: '运营公关小组 · 史鉴每日例行',
-    prompt: '执行 history-trend-writer：取最新热搜，映射可写的历史选题，产出当天的发文建议，发到本群。',
+    description: '运营公关小组 · 史鉴每日例行（步进：本事件只做第 1 步）',
+    prompt: `执行 history-trend-writer —— **只做第 1 步：取热搜**。
+
+取最新热搜，把候选列出来（来源 + 标题 + 排名即可），然后**发一条群消息就结束本轮**，结尾问一句「要现在进第 2 步（映射历史选题）吗？」
+
+**本轮不要做**：不要映射历史选题、不要写提案、不要出文档——那些等用户说继续。一步一个 turn。`,
   },
 ]
 

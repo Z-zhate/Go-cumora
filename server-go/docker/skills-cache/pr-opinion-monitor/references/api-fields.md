@@ -128,7 +128,7 @@ similarity_threshold(默认 0.35), created_at, updated_at
 | 字段 | 取值 |
 |---|---|
 | `status` | `queued` / `queued_waiting` / `running` / `completed` / `completed_with_warnings` / `completed_with_failures` / `failed` / `stopped` |
-| `platform_status[].status` | 同上词汇表 + `queued_waiting` |
+| `platform_status[].status` | 同上词汇表 + `queued_waiting` + **`warning`**（本轮爬取部分失败，实测出现过） |
 | `platform_status[].login_status` | `success` / `anonymous`（媒体通道免登录）/ `partial_harvest`（登录态但截断）/ `blocked`（平台封控）/ `failed` / `error`（崩溃兜底）/ `cookie_expired`（登录失效） |
 | `platform_status[].session_crawled_count` | 本轮已爬条数 |
 | `platform_status[].total_crawled_count` | 历史累计条数 |
@@ -136,7 +136,17 @@ similarity_threshold(默认 0.35), created_at, updated_at
 | `analysis_progress` | 情感分析进度（按条） |
 
 `queued_waiting` = 已入队等待（全局同时只跑一个任务），**不是故障**。
-`blocked`/`error`/`cookie_expired` 才是异常，且是**平台侧要人去补 Cookie**，不是任务设置问题。
+
+**两个字段各管一件事，别混**（实测：xiaohongshu 出现过 `status=warning` 而 `login_status=success`
+——爬虫子进程挂了、但登录态是好的）：
+
+| 信号 | 说明 | 谁去处理 |
+|---|---|---|
+| `login_status` ∈ `blocked`/`error`/`cookie_expired` | 登录态坏了 | **平台侧要人去补录 Cookie**，不是任务设置问题 |
+| `status` ∈ `failed`/`warning` | 这一轮爬取挂了 | 看 `last_error_message`；多数等下一轮自愈，复现才升级 |
+
+**异常最常出现在正在自动追踪的任务上**——巡查时两类都要在**全部任务**上查，
+只查"已停止的任务"会漏掉最常见的一类。
 
 ### 数据查询 `/monitoring/data`
 

@@ -109,8 +109,8 @@ S2 ──(主流媒体介入 或 监管问询 或 互动量破万)─▶ S1
 id 61367 | S2 | 命中「一史馆」任务，sentiment=negative，riskLevel=high，confidence=0.82，
                  riskLevel 高但热度集中在单一平台（weibo），互动 1016 赞 / 40 评论，
                  未进入权威媒体源 → 按判定表落 S1，因非跨平台扩散修正为 S2；已开复核卡。
-id 64206 | S3 | platform=xiaohongshu，sentiment=null（尚未分析），confidence=0，
-                 与「尊界V800」任务匹配但该任务 volume=388 且本条零互动 → 只能记录待观察。
+id 64206 | 待核实 | platform=xiaohongshu，sentiment=null（尚未分析），confidence=0，
+                 与「尊界V800」任务匹配但该条零互动 → 情感未判定，不落级，记录待观察。
 ```
 
 每条结论必须能落成上面这种格式：**id + 级别 + 用到的字段值 + 为什么是这个级别**。

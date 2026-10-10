@@ -287,6 +287,20 @@ docker exec cumora-postgres psql -U postgres -d cgpool -c \
 `.mdx` 由 `dict_mock` 进程读取，pod 不接触辞典文件；`mdict` 二进制默认自动解析
 （`PATH` 上的 `mdict` → `uvx --from mdict-utils mdict`）。
 
+`pr_mock`(:8897) **不是 mock**：它是真实舆情平台（元舆）API 的**镜像/反向代理**，
+路径与包络 1:1 透传，不伪造数据；上游不可达时回 502 而不是假数据。
+它存在的理由是 pod 需要固定 base URL、且不该每个 pod 各持一把真实凭据。
+启动需要 key：
+
+```bash
+cd pr_mock
+YUANYU_API_KEY=yqk_... go run .            # 默认 -addr :8897
+```
+
+技能侧用 `YUANYU_URL` 指向它（默认已写 `http://host.docker.internal:8897`）。
+端点表、缓存口径、错误语义见 `pr_mock/README.md`；
+操作分档与配额纪律见 `server-go/docker/skills-cache/pr-opinion-monitor/references/operations.md`。
+
 ---
 
 ## 5. 运行期注意
@@ -294,7 +308,19 @@ docker exec cumora-postgres psql -U postgres -d cgpool -c \
 - **`XXAPI_KEY` 走服务端 env**（`launch.json` 的 pods 配置 / shell `export`），已由 `cmd/server/main.go` 转发进 pod env；不再需要写进 `user_pod_configs`（个别用户同名值仍优先）。pod 创建时才注入，**改 env 不影响已运行的 pod**，需 `kubectl delete pod agent-<id>` 后由下次唤醒重建。
 - **`server-go/docker/skills-cache` 是第二技能根**：claude 只认一个 skills 根，故 entrypoint 先 `cp -rn /opt/skills-go/. /opt/skills/`，再 `ln -sfn /opt/skills /root/.claude/skills` 与 `ln -sfn /opt/skills /root/.codex/skills`（两个引擎各有自己的发现根，缺一不可）。
 - **`.dockerignore` 必须放行** `server-go/docker/skills-cache/**`，否则 `COPY` 报 `not found`（本轮的第一次构建就是这么挂的）。
-- **定时**：`cgpool calendar create … --assignee <agentId> --prompt "…"`，`kind` 留空自动成 `agent_task`。Go CLI **未暴露 `--every`**，无法设 recurrence；每日复用靠 agent 跑完自建次日一条，创建失败如实报告。
+- **定时**：`cgpool calendar create … --assignee <agentId> --prompt "…"`，`kind` 留空自动成 `agent_task`。Go CLI **未暴露 `--every`**，所以**循环排期要走 REST**：`POST /api/calendar/events` 带 `recurrence`（`{freq,interval,byweekday,until,count}`，见 `server-go/internal/api/calendar.go:274 parseRecurrence`），dispatcher 按 `last_fired_at` 推进（`server-go/internal/workers/calendar.go`）。运营公关小组的两条每日任务就是这么建的（见 §5.1）；不要再走「agent 跑完自建次日一条」的绕法。
+
+### 5.1 运营公关小组（陆知远 / 言謹 / 史鉴）
+
+- 群：`运营公关小组`（`kind='group'`，成员 = owner + `luzhiyuan` + `yanjin` + `agent-62f6`）。
+- 每日定时（REST 建，已生效）：08:30 `luzhiyuan` 每日舆情巡检与报告；09:00 `agent-62f6` 每日热搜与历史映射。
+- 手动触发：在群里对陆知远说「生成舆情报告」即可。
+- 停排期：把该 event 的 `status` 置为非 `active`（`PUT /calendar/events/{id}` 或 `calendar cancel`）。
+
+舆情侧的操作分档（A 只读免费 / B 须问人且扣额度 / C 可自主 / D 报告独立额度）、
+任务巡查规则、字段与平台枚举、报告章节模板，分别见
+`server-go/docker/skills-cache/pr-opinion-monitor/references/{operations,api-fields,report-template}.md`;
+镜像服务的端点表与错误语义见 `pr_mock/README.md`。
 
 ### 本轮修掉的三个既有缺陷
 
@@ -309,3 +335,18 @@ docker exec cumora-postgres psql -U postgres -d cgpool -c \
 - 提案是**写作素材整理**，不是史学研究结论；识典链接只是人工复核入口，不表示已核验到该原文。
 - `bilibilihot` 无热度无链接；`douyinhot` 无链接——候选列表里该两源只有标题与排名。
 - 映射的是**议题结构**，不是「用古人给今人站台」；提案第 2 节强制写古今差异与「不可写的断言」。
+
+### 6.1 舆情侧（陆知远 / 言謹）
+
+- **平台枚举只有 7 个**：`weibo` / `xiaohongshu` / `zhihu` / `baidu_tieba` /
+  `people` / `cecn` / `yicai`。**`douyin` 已下线**（传了 422）；
+  **没有微信视频号 / 公众号数据源**——报告里那两章在数据接入前不产出。
+- **没有 `GET /monitoring/tasks/{id}`**：任务详情只能从列表里按 id 找。
+- **分页参数是 `page_size` 而不是 `size`**（任务与数据列表）；预警列表才用 `size`。
+- **订单额度极紧张**（实测 `remaining=2~3`）：每日流程默认只读就是为了不烧额度。
+  额度耗尽（403）时如实报「额度不足，用现有数据出报告」，**不得编造数据**。
+- **报告凭证与订单额度独立**：按类型按天各 1 篇，失败自动回滚。
+- **言謹与方姐分工**：公关对外口径归言謹，保险/销售/合同条款归方姐；
+  两者对同一文本判定冲突时，**公关口径以言謹为准**。
+- 报告里**平台不提供的维度**（地域、转载量、视频号/公众号）一律留空并写明「数据源不提供」，
+  不许用相近字段硬填。

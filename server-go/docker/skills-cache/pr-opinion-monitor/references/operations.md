@@ -95,7 +95,7 @@
 
 **「是否在跑」只有一个字段：`auto_tracking`**（任务对象**没有** `status`/`enabled`/`last_run_at`）。
 
-实测样本：
+实测样本（`volume` 随采集变化，这里只是当时的快照）：
 
 ```
 task 16 | auto_tracking = true  | volume=431
@@ -168,8 +168,11 @@ task 20 | auto_tracking = true  | volume=443
 | 方式 | 端点 | 何时用 |
 |---|---|---|
 | 任务内取数 | `GET /monitoring/data?task_id={id}&keyword={关键词}&page_size=…` | 要**该任务下**该关键词相关条目（实测 `task_id=16&keyword=一史馆` → `total=37`） |
-| 跨任务全文 | `GET /monitoring/data?keyword={关键词}&page_size=…` | 要**全账号范围**该关键词命中（实测「档案」→297、「中国第一历史档案馆」→250、「一史馆」→67、「皇史宬」→73）；**注意这会跨任务**，不是某个任务的子集 |
+| 跨任务全文 | `GET /monitoring/data?keyword={关键词}&page_size=…` | 要**全账号范围**该关键词命中（实测「档案」→290+、「中国第一历史档案馆」→240+、「一史馆」→67、「皇史宬」→73）；**注意这会跨任务**，不是某个任务的子集 |
 | 语义打捞 | `POST /vector/hybrid-search {"query":"<关键词> 细节","task_id":{id}}` | 关键词字形不匹配但语义相关时（如「排队体验」） |
+
+> 上面的条数只是**取数量级的示例**，会随平台采集变化——**每次都要按实际返回值说数，
+> 不要把文档里的数字当结论**。
 
 ### 三个坑（实测，必须记住）
 

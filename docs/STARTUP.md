@@ -97,6 +97,20 @@ kubectl --context orbstack get pods -A    # 仅 kube-system 3 Pod 为干净
 | `quay.io/yetoneful/cgpool-agent-computer:dev` | 1Agent1Pod 全功能（FUSE / Chromium/Xvfb/OpenCLI / workspace） `server/docker/agent-computer.Dockerfile` | `bash server/docker/build-agent-image.sh`（必经此脚本：先重打 `dist/agent` 包再 `docker build`，直接 `docker build` 会装入过期包） OrbStack 自动同步到 k3s |
 | `node:22-bookworm-slim + claude-code` | 烟测轻量，仅对话 `server/k8s/claude-minimax-smoke.yaml` | 无需构建，`kubectl apply` 时拉取 |
 
+镜像内的报告生成依赖：`python-docx==1.1.2`、`openpyxl==3.1.5`（构建期 `pip3 install
+--break-system-packages`，约 5 MB），供 `pr-report-writer` 在 pod 内产出 `.docx` / `.xlsx`。
+**无外网的构建机**改为预下载 wheel 后走 `--no-index`：
+
+```bash
+pip3 download python-docx==1.1.2 openpyxl==3.1.5 -d server/docker/wheels
+# 然后把 Dockerfile 里那条 pip3 install 换成：
+#   COPY server/docker/wheels /wheels
+#   RUN pip3 install --no-cache-dir --break-system-packages \
+#         --no-index --find-links=/wheels python-docx==1.1.2 openpyxl==3.1.5
+```
+
+不装 `libreoffice` / `pandoc`（体积过大）：`.docx` 生成即可，`.docx → .pdf` 另行处理。
+
 选型：每用户 AI 对话用轻量；需 Kanban/日历/浏览器/记忆协作用重镜像。当前默认重镜像（`cmd/server/main.go:177 CGPOOL_AGENT_COMPUTER_IMAGE`）。
 
 ### 1Agent1Pod 三段式（Go 已复刻 Node）

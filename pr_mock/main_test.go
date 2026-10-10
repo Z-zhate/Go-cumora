@@ -107,7 +107,7 @@ func (f *fakeUpstream) server(t *testing.T) *httptest.Server {
 func newTestServer(t *testing.T, f *fakeUpstream) (*httptest.Server, *server) {
 	t.Helper()
 	up := f.server(t)
-	srv := newServer(newUpstream(up.URL, "test-key", 5*time.Second), 1.0, ":0")
+	srv := newServer(newUpstream(up.URL, "test-key", 5*time.Second, 5*time.Second), 1.0, ":0")
 	mirror := httptest.NewServer(newMux(srv))
 	t.Cleanup(mirror.Close)
 	return mirror, srv
@@ -322,7 +322,7 @@ func TestWriteIsNotRetriedOn429(t *testing.T) {
 
 func TestUnreachableUpstreamReturns502Detail(t *testing.T) {
 	// Point the mirror at a closed port.
-	up := newUpstream("http://127.0.0.1:1", "k", time.Second)
+	up := newUpstream("http://127.0.0.1:1", "k", time.Second, time.Second)
 	srv := newServer(up, 1.0, ":0")
 	mirror := httptest.NewServer(newMux(srv))
 	defer mirror.Close()
@@ -337,7 +337,7 @@ func TestUnreachableUpstreamReturns502Detail(t *testing.T) {
 }
 
 func TestMissingKeyWithoutOptInIsUnauthorized(t *testing.T) {
-	up := newUpstream("http://127.0.0.1:1", "", time.Second)
+	up := newUpstream("http://127.0.0.1:1", "", time.Second, time.Second)
 	srv := newServer(up, 1.0, ":0")
 	mirror := httptest.NewServer(newMux(srv))
 	defer mirror.Close()
@@ -469,7 +469,7 @@ func TestCacheScaleZeroDisablesCaching(t *testing.T) {
 	f := newFakeUpstream()
 	f.body = `{"code":200,"message":"ok","data":{}}`
 	up := f.server(t)
-	srv := newServer(newUpstream(up.URL, "k", time.Second), 0, ":0")
+	srv := newServer(newUpstream(up.URL, "k", time.Second, time.Second), 0, ":0")
 	mirror := httptest.NewServer(newMux(srv))
 	defer mirror.Close()
 
@@ -480,6 +480,58 @@ func TestCacheScaleZeroDisablesCaching(t *testing.T) {
 	}
 	if n := f.seen("/auth/me"); n != 3 {
 		t.Errorf("upstream hits = %d, want 3", n)
+	}
+}
+
+func TestStreamHeaderTimeoutIsGatewayTimeout(t *testing.T) {
+	// An upstream that accepts the connection and never writes headers: the
+	// mirror's first-byte budget must expire and map to 504, not 502 ("unreachable"
+	// would be wrong — the upstream is up, it just never answered).
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(3 * time.Second)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer slow.Close()
+
+	up := newUpstream(slow.URL, "k", 5*time.Second, 200*time.Millisecond)
+	srv := newServer(up, 1.0, ":0")
+	mirror := httptest.NewServer(newMux(srv))
+	defer mirror.Close()
+
+	code, body, _ := get(t, mirror.URL, "/reports/stream?type=daily", "POST", "")
+	if code != http.StatusGatewayTimeout {
+		t.Fatalf("status = %d, want 504", code)
+	}
+	if !strings.Contains(body, "upstream timeout") {
+		t.Errorf("body = %s, want the timeout detail", body)
+	}
+}
+
+func TestSSEStartDelayWithinBudgetIsRelayed(t *testing.T) {
+	// A cold report spends tens of seconds before its first frame; verify a
+	// delayed-but-live stream still relays instead of being cut off.
+	delayed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+		time.Sleep(400 * time.Millisecond)
+		_, _ = io.WriteString(w, "event: report.completed\ndata: {\"sequence_number\":1}\n\n")
+	}))
+	defer delayed.Close()
+
+	up := newUpstream(delayed.URL, "k", 5*time.Second, 5*time.Second)
+	srv := newServer(up, 1.0, ":0")
+	mirror := httptest.NewServer(newMux(srv))
+	defer mirror.Close()
+
+	code, body, _ := get(t, mirror.URL, "/reports/stream?type=daily", "POST", "")
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if !strings.Contains(body, "report.completed") {
+		t.Errorf("body = %s, want the relayed frame", body)
 	}
 }
 

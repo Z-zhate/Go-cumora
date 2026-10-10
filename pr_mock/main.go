@@ -23,9 +23,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -51,6 +53,7 @@ var (
 	flagUpstream    = flag.String("upstream", "", "upstream base URL (default $YUANYU_BASE or the public platform)")
 	flagCacheTTL    = flag.Float64("cache-ttl", 0, "global multiplier applied to every route TTL (default $YUANYU_CACHE_SCALE or 1.0; 0 disables caching)")
 	flagTimeout     = flag.Int("timeout", 0, "per-request upstream timeout in seconds (default $YUANYU_TIMEOUT_SEC or 30)")
+	flagStreamWait  = flag.Int("stream-wait", 0, "first-byte timeout for SSE endpoints in seconds (default $YUANYU_STREAM_WAIT_SEC or 180)")
 	flagAllowCaller = flag.Bool("allow-caller-key", false, "allow a caller-supplied bearer token when $YUANYU_API_KEY is unset (default off: an unset key is fatal)")
 )
 
@@ -294,11 +297,16 @@ func (s *server) proxy(w http.ResponseWriter, r *http.Request, rt route) {
 // shape. Upstream 4xx/5xx are NOT errors here — they are forwarded verbatim by
 // the caller, because their bodies carry the actionable detail.
 func (s *server) writeUpstreamError(w http.ResponseWriter, err error) {
-	if err == errNoAPIKey {
+	if errors.Is(err, errNoAPIKey) {
 		writeDetail(w, http.StatusUnauthorized, "upstream api key not configured")
 		return
 	}
-	if err == context.Canceled || err == context.DeadlineExceeded {
+	// A ResponseHeaderTimeout surfaces as a *url.Error wrapping context.DeadlineExceeded,
+	// and a client disconnect surfaces as context.Canceled — both are timeouts from
+	// the caller's point of view, not "the upstream is down".
+	var netErr net.Error
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		(errors.As(err, &netErr) && netErr.Timeout()) {
 		writeDetail(w, http.StatusGatewayTimeout, "upstream timeout")
 		return
 	}
@@ -367,6 +375,18 @@ func main() {
 		timeout = time.Duration(*flagTimeout) * time.Second
 	}
 
+	streamWait := defaultStreamHeaderTimeout
+	if v := strings.TrimSpace(os.Getenv("YUANYU_STREAM_WAIT_SEC")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n <= 0 {
+			log.Fatalf("YUANYU_STREAM_WAIT_SEC=%q is not a positive integer", v)
+		}
+		streamWait = time.Duration(n) * time.Second
+	}
+	if *flagStreamWait > 0 {
+		streamWait = time.Duration(*flagStreamWait) * time.Second
+	}
+
 	// This mirror exists to hold the key. Without one it can only relay a
 	// caller's own token, which is an explicit opt-in (-allow-caller-key) so a
 	// misconfigured deployment fails at boot instead of 401ing in production.
@@ -378,9 +398,9 @@ func main() {
 		log.Printf("warning: YUANYU_API_KEY unset — relaying caller-supplied bearer tokens (opt-in mode)")
 	}
 
-	srv := newServer(newUpstream(base, key, timeout), scale, *flagAddr)
-	log.Printf("pr_mock mirror listening on %s (upstream=%s cache_scale=%.2f timeout=%s key=%s)",
-		*flagAddr, base, scale, timeout, keyState(key))
+	srv := newServer(newUpstream(base, key, timeout, streamWait), scale, *flagAddr)
+	log.Printf("pr_mock mirror listening on %s (upstream=%s cache_scale=%.2f timeout=%s stream_wait=%s key=%s)",
+		*flagAddr, base, scale, timeout, streamWait, keyState(key))
 	log.Fatal(http.ListenAndServe(*flagAddr, newMux(srv)))
 }
 

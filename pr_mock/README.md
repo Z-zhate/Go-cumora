@@ -24,7 +24,8 @@ YUANYU_API_KEY=yqk_... go run .                       # 默认 -addr :8897
 YUANYU_API_KEY=yqk_... go run . -addr :9000            # 换端口
 YUANYU_API_KEY=yqk_... go run . -cache-ttl 0           # 关缓存
 YUANYU_API_KEY=yqk_... go run . -cache-ttl 3.0         # 全部 TTL ×3
-YUANYU_API_KEY=yqk_... go run . -timeout 60            # 上游超时 60s
+YUANYU_API_KEY=yqk_... go run . -timeout 60            # 普通请求上游超时 60s
+YUANYU_API_KEY=yqk_... go run . -stream-wait 300       # SSE 首字节预算 300s（冷启动出报告要几十秒）
 go run . -allow-caller-key                             # 无服务端 key 时转发调用方 token（仅本地调试）
 ```
 
@@ -38,7 +39,8 @@ go run . -allow-caller-key                             # 无服务端 key 时转
 | `YUANYU_BASE` | `https://aihub.cgpool.com/yuanyu/api/v1` | 上游 base URL |
 | `YUANYU_API_KEY` | 空（**必填**） | 上游 API key，`yqk_` 前缀；**不落日志** |
 | `YUANYU_CACHE_SCALE` | `1.0` | 全局 TTL 倍数；`0` 关闭缓存 |
-| `YUANYU_TIMEOUT_SEC` | `30` | 普通请求上游超时（秒）；SSE 无总超时，首字节 60s |
+| `YUANYU_TIMEOUT_SEC` | `30` | 普通请求上游超时（秒） |
+| `YUANYU_STREAM_WAIT_SEC` | `180` | **SSE 首字节预算**（秒）。报告冷启动要在聚合与 LLM 上花几十秒才发第一帧（实测 TTFB≈29s），所以这里比普通超时宽得多；SSE **无总超时**（长报告可以跑几分钟） |
 | `YUANYU_ALLOW_CALLER_KEY` | `0` | `1` 时允许转发调用方 `Authorization`（仅在服务端无 key 时生效） |
 
 ## 鉴权模型
@@ -101,7 +103,7 @@ go run . -allow-caller-key                             # 无服务端 key 时转
 | 写请求收到 `429` | **不重试**，原样回 429 + 上游 body |
 | 上游 `4xx`/`5xx` | 状态码与 body **原样透传**（错误细节都在 body 里） |
 | 上游不可达 / DNS 失败 | `502 {"detail":"upstream unreachable"}` |
-| 上游超时 | `504 {"detail":"upstream timeout"}` |
+| 上游超时（普通请求或 SSE 首字节） | `504 {"detail":"upstream timeout"}` |
 | 无 key 且未开 `-allow-caller-key` | `401 {"detail":"upstream api key not configured"}` |
 | 请求体超过 8 MiB | `413 {"detail":"request body too large"}` |
 

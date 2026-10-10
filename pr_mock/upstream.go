@@ -33,9 +33,18 @@ type upstream struct {
 	stream *http.Client
 }
 
-func newUpstream(base, key string, timeout time.Duration) *upstream {
+// defaultStreamHeaderTimeout is the first-byte budget for an SSE call. A cold
+// report generation spends tens of seconds on aggregation + LLM before the first
+// frame; measured TTFB is ~29s, so 180s leaves room without hanging forever on a
+// truly dead connection.
+const defaultStreamHeaderTimeout = 180 * time.Second
+
+func newUpstream(base, key string, timeout time.Duration, streamHeaderTimeout time.Duration) *upstream {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
+	}
+	if streamHeaderTimeout <= 0 {
+		streamHeaderTimeout = defaultStreamHeaderTimeout
 	}
 	noRedirect := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &upstream{
@@ -47,7 +56,7 @@ func newUpstream(base, key string, timeout time.Duration) *upstream {
 			CheckRedirect: noRedirect,
 			Transport: &http.Transport{
 				Proxy:                 http.ProxyFromEnvironment,
-				ResponseHeaderTimeout: 60 * time.Second,
+				ResponseHeaderTimeout: streamHeaderTimeout,
 				IdleConnTimeout:       90 * time.Second,
 			},
 		},

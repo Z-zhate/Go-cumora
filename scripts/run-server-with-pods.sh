@@ -5,9 +5,9 @@
 # model keys and k8s knobs come from .vscode/launch.json, so this script
 # extracts them at run time rather than duplicating secrets in a second place.
 #
-# Two name mappings are required: launch.json still uses the CUMORA-era
-# PERSONAL_ENTERPRISE_ASSISTANT_* keys, while the Go server reads
-# CGPOOL_AGENT_*.
+# The profile already uses the CGPOOL_AGENT_* names the Go server reads, so no
+# renaming happens here — the only additions are defaults for the two knobs the
+# profile leaves implicit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,9 +25,9 @@ set -a
 . "$ENV_SRC"
 set +a
 
-# CUMORA-era names → the CGPOOL_* names the Go server actually reads.
-export CGPOOL_AGENT_NAMESPACE="${PERSONAL_ENTERPRISE_ASSISTANT_AGENT_NAMESPACE:-default}"
-export CGPOOL_AGENT_COMPUTER_IMAGE="${CGPOOL_AGENT_COMPUTER_IMAGE:-${PERSONAL_ENTERPRISE_ASSISTANT_AGENT_COMPUTER_IMAGE:-quay.io/yetoneful/cgpool-agent-computer:dev}}"
+# Defaults for knobs the launch profile does not spell out.
+export CGPOOL_AGENT_NAMESPACE="${CGPOOL_AGENT_NAMESPACE:-default}"
+export CGPOOL_AGENT_COMPUTER_IMAGE="${CGPOOL_AGENT_COMPUTER_IMAGE:-quay.io/yetoneful/cgpool-agent-computer:dev}"
 export CGPOOL_KUBECTL_CONTEXT="${CGPOOL_KUBECTL_CONTEXT:-orbstack}"
 
 exec /tmp/cgpool-server -addr :8787

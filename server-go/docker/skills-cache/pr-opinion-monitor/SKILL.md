@@ -302,6 +302,10 @@ boardId/colId 以 `cgpool kanban ls` / `cgpool kanban columns <board_id>` 为准
 需要出**正式报告**（Markdown / `.docx`）时，转 `../pr-report-writer/SKILL.md`——
 本技能只管监测与研判，不管排版。
 
+**巡检结论属内部文书**：交给言謹时适用「**一轮定稿**」——她给一份合并的必改清单，
+改完即定稿、不再回她复核。但报告里**要对外引用的段落**属对外文本，改一个词就重审。
+详见 `../pr-compliance-review/SKILL.md` 的「收敛规则」。
+
 **中间结论**：回复已发 / 文档路径 / 复核卡 ID（或未开原因）/ 私聊对象。
 
 ---

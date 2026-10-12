@@ -776,3 +776,78 @@ test('summary: items with no call_id (legacy / bare function_call) do NOT confus
   assert.equal(last.type, 'function_call')
   assert.equal(last.name, 'orphan')
 })
+
+// ── Reasoning ↔ pair co-survival ────────────────────────────────────────────
+// Reasoning items carry no call_id; they compact WITH the pair that
+// FOLLOWS them (Responses order: reasoning justifies the calls). Either
+// both survive or both drop — an orphan reasoning (or an output whose
+// reasoning vanished) 400s the next hop on the thinking channel.
+
+const reasoning = (id: string, text = 'thinking'): ResponseInputItem => ({
+  id,
+  type: 'reasoning',
+  summary: [{ type: 'summary_text', text }],
+}) as unknown as ResponseInputItem
+
+test('compactHistory: reasoning before a dropped pair drops WITH it (no orphan reasoning survives)', () => {
+  const history: ResponseInputItem[] = [
+    userMsg('q'),
+    reasoning('rs_1'),
+    fnCall('call_1'), fnOutput('call_1', 'a'),
+    fnCall('call_2'), fnOutput('call_2', 'b'),
+    fnCall('call_3'), fnOutput('call_3', 'c'),
+  ]
+  const result = compactHistory(history, ALWAYS_OVER)
+  const types = result.newHistory.map((i) => (i as unknown as { type: string }).type)
+  assert.ok(!types.includes('reasoning'), 'rs_1 compacted away with its call_1 pair')
+  assert.ok(!result.newHistory.some((i) => (i as unknown as { call_id?: string }).call_id === 'call_1'))
+})
+
+test('compactHistory: reasoning before a KEPT pair survives WITH it', () => {
+  const history: ResponseInputItem[] = [
+    userMsg('q'),
+    fnCall('call_1'), fnOutput('call_1', 'a'),
+    reasoning('rs_3'),
+    fnCall('call_3'), fnOutput('call_3', 'c'),
+    fnCall('call_4'), fnOutput('call_4', 'd'),
+  ]
+  const result = compactHistory(history, ALWAYS_OVER)
+  // call_1's pair drops (oldest); call_3/call_4 survive as KEEP_RECENT_PAIRS.
+  const ids = result.newHistory.map((i) => (i as unknown as { id?: string }).id)
+  assert.ok(ids.includes('rs_3'), 'reasoning of a surviving pair is kept')
+})
+
+test('compactHistory: reasoning is never truncated, only grouped (truncate stage leaves it verbatim)', () => {
+  const long = 'R'.repeat(COMPACTED_OUTPUT_BYTES * 10)
+  const history: ResponseInputItem[] = [
+    userMsg('q'),
+    reasoning('rs_1', long),
+    fnCall('call_1'), fnOutput('call_1', 'x'),
+  ]
+  const result = compactHistory(history, NEVER_OVER)
+  assert.equal(result.truncatedOutputCount, 0)
+  const kept = result.newHistory.find((i) => (i as unknown as { id?: string }).id === 'rs_1') as unknown as {
+    summary: Array<{ text: string }>
+  }
+  assert.ok(kept, 'reasoning item untouched by the truncate pass')
+  assert.equal(kept.summary[0].text, long)
+})
+
+test('compactHistoryWithSummary: dropped pairs hand their reasoning to summarize() together', async () => {
+  const history: ResponseInputItem[] = [
+    userMsg('q'),
+    reasoning('rs_1'),
+    fnCall('call_1'), fnOutput('call_1', 'a'),
+    fnCall('call_2'), fnOutput('call_2', 'b'),
+    fnCall('call_3'), fnOutput('call_3', 'c'),
+  ]
+  let seen: ResponseInputItem[] = []
+  const result = await compactHistoryWithSummary(history, ALWAYS_OVER, async (items) => {
+    seen = items
+    return 'summary'
+  })
+  assert.ok(seen.some((i) => (i as unknown as { id?: string }).id === 'rs_1'),
+    'summarizer sees the reasoning alongside its pair')
+  assert.ok(!result.newHistory.some((i) => (i as unknown as { id?: string }).id === 'rs_1'),
+    'dropped reasoning does not leak back into history')
+})

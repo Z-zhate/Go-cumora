@@ -379,6 +379,39 @@ function stripImageInputs(input: ResponseInputItem[]): ResponseInputItem[] {
   })
 }
 
+/** Did the hop fail because the thinking channel demands the earlier
+ *  hops' reasoning items back? Defensive only — the collector + replay
+ *  above should make this unreachable — but if a future change drops a
+ *  reasoning item again, the 400 names `reasoning_content` explicitly. */
+export function isReasoningReplayMissingError(err: unknown): boolean {
+  const text = errorText(err).toLowerCase()
+  return text.includes('reasoning_content') && text.includes('must be passed back')
+}
+
+/** Did the hop fail because the receiver choked on a REPLAYED reasoning
+ *  item? This is the old sub2api OAuth path (404 on `rs_*` replays, the
+ *  reason reasoning used to be dropped) resurfacing. Stripping reasoning
+ *  for one retry keeps the turn alive on that path. */
+export function isReasoningReplayRejectedError(err: unknown): boolean {
+  const text = errorText(err).toLowerCase()
+  if (text.includes('rs_')) return true
+  if (text.includes('reasoning') && text.includes('404')) return true
+  if (text.includes('item with id') && text.includes('not found')) return true
+  return false
+}
+
+/** Return a copy of `input` with every `type==='reasoning'` item dropped.
+ *  One-retry fallback for the old OAuth path (see above): the turn loses
+ *  the thinking transcript but keeps the tool-call pairing intact. */
+export function stripReasoningInputs(input: ResponseInputItem[]): ResponseInputItem[] {
+  return input.filter((item) => {
+    const raw = item as unknown as { type?: unknown } | null
+    if (raw === null || typeof raw !== 'object') return true
+    return raw.type !== 'reasoning'
+  })
+}
+
+
 /** Resolve a message URL to something OpenAI's input_image can fetch. */
 function publicUrlFor(url: string): string {
   if (/^https?:\/\//.test(url)) return url
@@ -2385,15 +2418,16 @@ Mechanics:
   // "previous_response_id is only supported on Responses WebSocket v2").
   //
   // So we now carry the full per-turn history in this process. `history`
-  // grows each hop with the assistant's `function_call` items and our
-  // matching `function_call_output` items. The model reasons over the same
-  // transcript it would have reconstructed from a previous_response_id
-  // pointer, just re-sent on the wire. Trade-off: every hop re-pays the
-  // input tokens for the prior tool I/O — the auto-compaction path below
-  // (triggered at COMPACT_THRESHOLD_TOKENS) reshapes `history` in place
-  // so a long turn doesn't blow the context window. We deliberately omit
-  // reasoning items (`rs_*`) — sub2api's OAuth path can 404 on those
-  // replays.
+  // grows each hop with the assistant's reasoning + `function_call` items
+  // and our matching `function_call_output` items. The model reasons over
+  // the same transcript it would have reconstructed from a
+  // previous_response_id pointer, just re-sent on the wire. Trade-off:
+  // every hop re-pays the input tokens for the prior tool I/O — the
+  // auto-compaction path below (triggered at COMPACT_THRESHOLD_TOKENS)
+  // reshapes `history` in place so a long turn doesn't blow the context
+  // window. Reasoning items (`rs_*`) MUST replay: the thinking channel
+  // 400s when they are dropped. If sub2api's old OAuth path 404s on a
+  // reasoning replay, the strip-and-retry below drops them for one retry.
   let history: ResponseInputItem[] = [...input]
   let nextInput: ResponseInputItem[] = history
 
@@ -2586,16 +2620,20 @@ Mechanics:
       }
     }
     let streamState: ResponseStreamState = newResponseStreamState()
-    // Raw assistant function_call items from this hop, captured for replay
-    // on the next hop's input. Mirror of pendingTools but keeps the full
-    // response item shape so the wire format matches what /v1/responses
-    // wants back. Reasoning / text items are intentionally NOT collected.
+    // Raw assistant items from this hop, captured for replay on the next
+    // hop's input. Reasoning items come FIRST (Responses requires them
+    // before the function_calls they justify — the thinking channel 400s
+    // when they are dropped), then the function_call mirror of
+    // pendingTools in full response-item shape so the wire format matches
+    // what /v1/responses wants back. Text items stay out: they replay as
+    // output_text deltas already surfaced, never as input items.
     const assistantOutputItems: ResponseInputItem[] = []
     // Retry budget for provider failures. Image fetch failures retry once
     // without pixels; provider transport failures retry briefly before the
     // turn is allowed to fail and post a user-visible notice.
     let inputForAttempt: ResponseInputItem[] = nextInput
     let imageStripRetryUsed = false
+    let reasoningStripRetryUsed = false
     let modelConnectionRetryCount = 0
     const maybeRetryModelProviderConnection = async (err: unknown, phase: 'create' | 'stream'): Promise<boolean> => {
       if (isQuotaExhaustedError(err)) return false
@@ -2721,6 +2759,28 @@ Mechanics:
           }).catch(() => { /* observability best-effort */ })
           continue
         }
+        // Bidirectional reasoning guard. The missing-replay 400 should be
+        // unreachable (the collector replays everything), but if a future
+        // change drops an item again, surfacing a dedicated event beats a
+        // bare model.error. The rejected-replay 404 is the old OAuth path
+        // resurfacing — strip reasoning once and retry so the turn stays
+        // alive there. Either way: one retry, then the original throw path.
+        if (!reasoningStripRetryUsed && (isReasoningReplayMissingError(err) || isReasoningReplayRejectedError(err))) {
+          reasoningStripRetryUsed = true
+          const rejected = isReasoningReplayRejectedError(err)
+          inputForAttempt = stripReasoningInputs(inputForAttempt)
+          await runtime.recordEvent({
+            runId, agentId, companyId: runCompanyId,
+            kind: rejected ? 'model.retry_no_reasoning' : 'model.retry_reasoning_replay',
+            level: 'warn',
+            title: rejected
+              ? 'Upstream rejected the replayed reasoning items; retrying with reasoning stripped'
+              : 'Upstream demanded reasoning replay; retrying with current transcript',
+            data: { hop: hop + 1, error: errorText(err) },
+            stage: rejected ? 'model_retry_no_reasoning' : 'model_retry_reasoning_replay',
+          }).catch(() => { /* observability best-effort */ })
+          continue
+        }
         if (await maybeRetryModelProviderConnection(err, 'create')) continue
         throw err
       }
@@ -2792,6 +2852,13 @@ Mechanics:
     }
 
     const toolCalls = Object.values(streamState.pendingTools)
+    // Reasoning items replay BEFORE the function_calls (Responses order:
+    // reasoning justifies the calls that follow). Verbatim shapes from
+    // the stream collector — ids intact, since the thinking channel keys
+    // the "must be passed back" check on them.
+    for (const reasoningItem of streamState.reasoningItems) {
+      assistantOutputItems.push(reasoningItem as ResponseInputItem)
+    }
     // Rebuild assistantOutputItems from pendingTools — same source of truth
     // as `outs` below — so every function_call_output we emit has a matching
     // function_call in the same input. OpenAI's input validator otherwise

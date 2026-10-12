@@ -11,7 +11,7 @@
  * deltas with a lost final `.done` event) collapses to "a specific event
  * sequence" — exactly what unit tests cover well.
  */
-import type { ResponseStreamEvent } from 'openai/resources/responses/responses'
+import type { ResponseReasoningItem, ResponseStreamEvent } from 'openai/resources/responses/responses'
 
 export const RESPONSE_STREAM_IDLE_TIMEOUT_MS = 4 * 60_000
 export const RESPONSE_STREAM_WALL_TIMEOUT_MS = 6 * 60_000
@@ -47,6 +47,13 @@ export interface ResponseStreamState {
    *  `response.completed` event. The caller surfaces this to the per-turn
    *  75%-budget guard; reset every hop. */
   totalTokens: number
+  /** Full `type==='reasoning'` response items in arrival order, kept
+   *  verbatim (never renamed) for next-hop replay. The thinking-channel
+   *  upstream 400s with "The reasoning_content in the thinking mode must
+   *  be passed back to the API" when a hop's input drops the reasoning
+   *  items an earlier hop produced — so unlike text, reasoning is part
+   *  of the replay transcript, ordered BEFORE the hop's function_calls. */
+  reasoningItems: unknown[]
 }
 
 export function newResponseStreamState(): ResponseStreamState {
@@ -56,6 +63,7 @@ export function newResponseStreamState(): ResponseStreamState {
     responseOutput: [],
     responseUsage: null,
     totalTokens: 0,
+    reasoningItems: [],
   }
 }
 
@@ -137,6 +145,128 @@ export async function consumeResponseStream(
   }
 }
 
+/** Index of the collected reasoning item carrying `id`, or -1.
+ *  Collected items rest as `unknown` on the state (they replay verbatim);
+ *  each helper narrows with `typeof` / `in` at the touch point. Inbound
+ *  events need no guard — the SDK's `ResponseStreamEvent` union already
+ *  discriminates them. */
+function reasoningIndexById(items: unknown[], id: string): number {
+  for (let i = 0; i < items.length; i++) {
+    const candidate = items[i]
+    if (
+      candidate !== null &&
+      typeof candidate === 'object' &&
+      'id' in candidate &&
+      candidate.id === id
+    ) {
+      return i
+    }
+  }
+  return -1
+}
+
+/** Insert a full reasoning item, or replace the earlier snapshot with the
+ *  same `id` (the `done` / `completed` shape is canonical; the `added`
+ *  snapshot is partial). Items without an id append in arrival order —
+ *  never merged, never dropped. */
+function upsertReasoningItem(state: ResponseStreamState, item: ResponseReasoningItem): void {
+  const copy: Record<string, unknown> = { ...item }
+  const id: unknown = copy.id
+  if (typeof id === 'string' && id.length > 0) {
+    const idx = reasoningIndexById(state.reasoningItems, id)
+    if (idx >= 0) {
+      state.reasoningItems[idx] = copy
+      return
+    }
+  }
+  state.reasoningItems.push(copy)
+}
+
+/** Entry a summary/content delta belongs to. When the matching
+ *  `output_item.added` never arrived (dropped upstream), materialize a
+ *  skeleton so the text still lands somewhere replayable instead of
+ *  being silently lost. */
+function reasoningEntryForDelta(state: ResponseStreamState, itemId: string): Record<string, unknown> {
+  const idx = reasoningIndexById(state.reasoningItems, itemId)
+  if (idx >= 0) {
+    const existing = state.reasoningItems[idx]
+    if (existing !== null && typeof existing === 'object' && !Array.isArray(existing)) {
+      // Plain-object entry collected earlier; the keyed writes below need the record view.
+      const entry: Record<string, unknown> = existing as Record<string, unknown>
+      return entry
+    }
+  }
+  const skeleton: Record<string, unknown> = { id: itemId, type: 'reasoning', summary: [] }
+  state.reasoningItems.push(skeleton)
+  return skeleton
+}
+
+/** The `summary` / `content` slot list of a collected entry, created on
+ *  demand. Null when the stored shape is corrupt (left alone — the
+ *  `completed` reconcile replaces it with the canonical item). */
+function reasoningPartList(
+  state: ResponseStreamState,
+  itemId: string,
+  key: 'summary' | 'content',
+): unknown[] | null {
+  const entry = reasoningEntryForDelta(state, itemId)
+  const current: unknown = entry[key]
+  if (current === undefined) {
+    const fresh: unknown[] = []
+    entry[key] = fresh
+    return fresh
+  }
+  return Array.isArray(current) ? current : null
+}
+
+/** Delta semantics: append to the slot's text, creating the slot on
+ *  first sight. */
+function appendReasoningPartText(
+  state: ResponseStreamState,
+  itemId: string,
+  key: 'summary' | 'content',
+  index: number,
+  delta: string,
+  partType: string,
+): void {
+  const list = reasoningPartList(state, itemId, key)
+  if (list === null) return
+  const slot = list[index]
+  if (
+    slot !== null &&
+    typeof slot === 'object' &&
+    !Array.isArray(slot) &&
+    'text' in slot &&
+    typeof slot.text === 'string'
+  ) {
+    slot.text += delta
+    return
+  }
+  list[index] = { type: partType, text: delta }
+}
+
+/** Done semantics: the event carries the canonical full text. */
+function setReasoningPartText(
+  state: ResponseStreamState,
+  itemId: string,
+  key: 'summary' | 'content',
+  index: number,
+  text: string,
+  partType: string,
+): void {
+  const list = reasoningPartList(state, itemId, key)
+  if (list === null) return
+  const slot = list[index]
+  if (slot !== null && typeof slot === 'object' && !Array.isArray(slot)) {
+    // Slot written by an earlier delta; overwrite both fields with the canonical text.
+    const writable: Record<string, unknown> = slot as Record<string, unknown>
+    writable.type = partType
+    writable.text = text
+    return
+  }
+  list[index] = { type: partType, text }
+}
+
 /** Mutate `state` to reflect one Responses API stream event.
  *
  *  Defensive choices encoded here, all driven by real production failures:
@@ -144,11 +274,15 @@ export async function consumeResponseStream(
  *    later `function_call_arguments.delta` events (which carry `item_id`)
  *    can find the entry even when the item never got a real id.
  *  - `response.completed` BACK-FILLS `pendingTools` in case an
- *    `output_item.added` event was dropped upstream. It does NOT populate
- *    a separate assistant-replay buffer — sub2api's OAuth path is known
- *    to emit completed events with `output: []` even when tool calls did
- *    stream, and the caller derives assistant-replay items from
- *    `pendingTools` (single source of truth) after the stream ends.
+ *    `output_item.added` event was dropped upstream. For function_calls
+ *    it does NOT populate a separate assistant-replay buffer —
+ *    sub2api's OAuth path is known to emit completed events with
+ *    `output: []` even when tool calls did stream, and the caller
+ *    derives assistant-replay items from `pendingTools` (single source
+ *    of truth) after the stream ends. Reasoning items ARE collected
+ *    into `reasoningItems` (added → delta stitching → done/completed
+ *    reconcile) because the thinking channel 400s when they are not
+ *    passed back.
  *  - The back-fill merges by `call_id`: the streamed `added` entry and
  *    the `completed` entry for the SAME call can arrive under different
  *    keys (added keyed by one id shape, completed by another). Without
@@ -187,7 +321,37 @@ export function applyResponseStreamEvent(
           name: event.item.name,
           arguments: event.item.arguments ?? '',
         }
+      } else if (event.item.type === 'reasoning') {
+        // Thinking-channel reasoning item, kept verbatim for next-hop
+        // replay. The spread detaches from the SDK event object so later
+        // delta-stitching writes here can't alias it.
+        upsertReasoningItem(state, event.item)
       }
+      break
+    case 'response.output_item.done':
+      if (event.item.type === 'reasoning') {
+        // Canonical full item (post-deltas); replaces the partial `added`
+        // snapshot when ids match.
+        upsertReasoningItem(state, event.item)
+      }
+      break
+    case 'response.reasoning_summary_part.added':
+      appendReasoningPartText(state, event.item_id, 'summary', event.summary_index, event.part.text, 'summary_text')
+      break
+    case 'response.reasoning_summary_part.done':
+      setReasoningPartText(state, event.item_id, 'summary', event.summary_index, event.part.text, 'summary_text')
+      break
+    case 'response.reasoning_summary_text.delta':
+      appendReasoningPartText(state, event.item_id, 'summary', event.summary_index, event.delta, 'summary_text')
+      break
+    case 'response.reasoning_summary_text.done':
+      setReasoningPartText(state, event.item_id, 'summary', event.summary_index, event.text, 'summary_text')
+      break
+    case 'response.reasoning_text.delta':
+      appendReasoningPartText(state, event.item_id, 'content', event.content_index, event.delta, 'reasoning_text')
+      break
+    case 'response.reasoning_text.done':
+      setReasoningPartText(state, event.item_id, 'content', event.content_index, event.text, 'reasoning_text')
       break
     case 'response.function_call_arguments.delta':
       if (state.pendingTools[event.item_id]) {
@@ -223,6 +387,11 @@ export function applyResponseStreamEvent(
             name: item.name,
             arguments: item.arguments ?? '',
           }
+        } else if (item.type === 'reasoning') {
+          // Reconcile against stream-collected items: the completed shape
+          // is canonical (post-deltas), so same-id entries are replaced;
+          // items unseen mid-stream (no `added` event arrived) append.
+          upsertReasoningItem(state, item)
         }
       }
       if (event.response.usage) {

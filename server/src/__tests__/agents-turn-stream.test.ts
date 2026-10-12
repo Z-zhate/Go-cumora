@@ -424,3 +424,87 @@ test('consumeResponseStream aborts a stream that exceeds wall-clock budget', asy
   )
   assert.equal(controller.signal.aborted, true)
 })
+
+// ── Reasoning collection (thinking-channel replay) ──────────────────────────
+// Event → field map, pinned from the OpenAI SDK union
+// (`node_modules/openai/resources/responses/responses.d.ts`):
+//   - `response.output_item.added` / `.done` with item.type==='reasoning':
+//     full item { id, type:'reasoning', summary[], content?, status? }.
+//     `added` is a partial snapshot; `done` is canonical post-deltas.
+//   - `response.reasoning_summary_part.added|done`:
+//     { item_id, summary_index, part: { type:'summary_text', text } } → summary[].
+//   - `response.reasoning_summary_text.delta|done`:
+//     { item_id, summary_index, delta|text } → summary[] append / overwrite.
+//   - `response.reasoning_text.delta|done`:
+//     { item_id, content_index, delta|text } → content[] append / overwrite.
+//   - `response.completed` output[] with type==='reasoning': canonical
+//     whole item; same-id replaces the streamed snapshot, unseen appends.
+
+test('reasoning added + summary deltas stitch into one replayable item, ordered before tool replay', () => {
+  const s = play([
+    { type: 'response.output_item.added', item: { id: 'rs_1', type: 'reasoning', summary: [] } } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_summary_text.delta', item_id: 'rs_1', summary_index: 0, delta: 'checking ' } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_summary_text.delta', item_id: 'rs_1', summary_index: 0, delta: 'the boards' } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_summary_text.done', item_id: 'rs_1', summary_index: 0, text: 'checking the boards' } as unknown as ResponseStreamEvent,
+    { type: 'response.output_item.added', item: { id: 'fc_1', type: 'function_call', call_id: 'call_1', name: 'bash', arguments: '' } } as unknown as ResponseStreamEvent,
+    { type: 'response.function_call_arguments.done', item_id: 'fc_1', arguments: '{}' } as unknown as ResponseStreamEvent,
+    { type: 'response.completed', response: { status: 'completed', output: [], usage: usage(50, 10) } } as unknown as ResponseStreamEvent,
+  ])
+  assert.equal(s.reasoningItems.length, 1)
+  const item = s.reasoningItems[0] as { id: string; type: string; summary: Array<{ type: string; text: string }> }
+  assert.equal(item.id, 'rs_1')
+  assert.equal(item.type, 'reasoning')
+  assert.equal(item.summary[0].text, 'checking the boards')
+  assert.equal(Object.keys(s.pendingTools).length, 1)
+})
+
+test('reasoning done replaces the partial added snapshot (canonical wins)', () => {
+  const s = play([
+    { type: 'response.output_item.added', item: { id: 'rs_1', type: 'reasoning', summary: [] } } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_summary_text.delta', item_id: 'rs_1', summary_index: 0, delta: 'stale' } as unknown as ResponseStreamEvent,
+    { type: 'response.output_item.done', item: { id: 'rs_1', type: 'reasoning', summary: [{ type: 'summary_text', text: 'final' }], status: 'completed' } } as unknown as ResponseStreamEvent,
+  ])
+  assert.equal(s.reasoningItems.length, 1)
+  const item = s.reasoningItems[0] as { summary: Array<{ text: string }>; status: string }
+  assert.equal(item.summary[0].text, 'final')
+  assert.equal(item.status, 'completed')
+})
+
+test('reasoning completed-only (no added event) still appends — dropped upstream tolerated', () => {
+  const s = play([
+    { type: 'response.completed', response: { status: 'completed', output: [{ id: 'rs_9', type: 'reasoning', summary: [{ type: 'summary_text', text: 'late' }] }], usage: usage(5, 1) } } as unknown as ResponseStreamEvent,
+  ])
+  assert.equal(s.reasoningItems.length, 1)
+  assert.equal((s.reasoningItems[0] as { id: string }).id, 'rs_9')
+})
+
+test('multiple reasoning items keep arrival order; deltas route by item_id', () => {
+  const s = play([
+    { type: 'response.output_item.added', item: { id: 'rs_1', type: 'reasoning', summary: [] } } as unknown as ResponseStreamEvent,
+    { type: 'response.output_item.added', item: { id: 'rs_2', type: 'reasoning', summary: [] } } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_summary_text.delta', item_id: 'rs_2', summary_index: 0, delta: 'second' } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_summary_text.delta', item_id: 'rs_1', summary_index: 0, delta: 'first' } as unknown as ResponseStreamEvent,
+  ])
+  assert.deepEqual(
+    s.reasoningItems.map((r) => (r as { id: string }).id),
+    ['rs_1', 'rs_2'],
+  )
+  assert.equal(((s.reasoningItems[0] as { summary: Array<{ text: string }> }).summary[0].text), 'first')
+  assert.equal(((s.reasoningItems[1] as { summary: Array<{ text: string }> }).summary[0].text), 'second')
+})
+
+test('reasoning content deltas land in content[], summary parts complete verbatim', () => {
+  const s = play([
+    { type: 'response.output_item.added', item: { id: 'rs_1', type: 'reasoning', summary: [] } } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_summary_part.done', item_id: 'rs_1', summary_index: 0, part: { type: 'summary_text', text: 'plan' } } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_text.delta', item_id: 'rs_1', content_index: 0, delta: 'deep ' } as unknown as ResponseStreamEvent,
+    { type: 'response.reasoning_text.done', item_id: 'rs_1', content_index: 0, text: 'deep thought' } as unknown as ResponseStreamEvent,
+  ])
+  const item = s.reasoningItems[0] as {
+    summary: Array<{ type: string; text: string }>
+    content: Array<{ type: string; text: string }>
+  }
+  assert.equal(item.summary[0].text, 'plan')
+  assert.equal(item.content[0].type, 'reasoning_text')
+  assert.equal(item.content[0].text, 'deep thought')
+})

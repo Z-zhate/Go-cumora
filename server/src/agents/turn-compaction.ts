@@ -221,25 +221,56 @@ interface PartitionedHistory {
 
 function partitionHistory(history: ResponseInputItem[]): PartitionedHistory {
   let leadingNonToolEnd = 0
-  while (leadingNonToolEnd < history.length && groupKeyOf(history[leadingNonToolEnd]) === null) {
+  // Reasoning items are pair-bound, not leading context: a `type==='reasoning'`
+  // row stops the leading scan so it buffers into the pair that follows it
+  // instead of being pinned as undroppable (which would orphan it when its
+  // pair compacts away).
+  const isReasoningRow = (item: ResponseInputItem): boolean => {
+    const raw = item as unknown as Record<string, unknown> | null
+    return raw !== null && typeof raw === 'object' && raw.type === 'reasoning'
+  }
+  while (
+    leadingNonToolEnd < history.length &&
+    groupKeyOf(history[leadingNonToolEnd]) === null &&
+    !isReasoningRow(history[leadingNonToolEnd])
+  ) {
     leadingNonToolEnd += 1
   }
   const callIdsInOrder: string[] = []
   const pairItems = new Map<string, ResponseInputItem[]>()
   const tailNonTool: ResponseInputItem[] = []
+  // Reasoning items carry no call_id — they replay in the input BEFORE the
+  // function_call they justify, so they compact with the pair that FOLLOWS
+  // them. Buffer until the next call_id group lands; dropping a pair
+  // without its reasoning (or vice versa) orphans the transcript and the
+  // thinking channel 400s on the next hop.
+  let pendingReasoning: ResponseInputItem[] = []
   for (let i = leadingNonToolEnd; i < history.length; i++) {
     const item = history[i]
     const key = groupKeyOf(item)
-    if (key !== null) {
-      if (!pairItems.has(key)) {
-        pairItems.set(key, [])
-        callIdsInOrder.push(key)
+    if (key === null) {
+      const raw = item as unknown as Record<string, unknown>
+      if (raw !== null && typeof raw === 'object' && raw.type === 'reasoning') {
+        pendingReasoning.push(item)
+      } else {
+        tailNonTool.push(item)
       }
-      pairItems.get(key)!.push(item)
-    } else {
-      tailNonTool.push(item)
+      continue
     }
+    if (!pairItems.has(key)) {
+      pairItems.set(key, [])
+      callIdsInOrder.push(key)
+    }
+    if (pendingReasoning.length > 0) {
+      pairItems.get(key)!.push(...pendingReasoning)
+      pendingReasoning = []
+    }
+    pairItems.get(key)!.push(item)
   }
+  // Trailing reasoning with no following pair (defensive only — mid-turn
+  // history always ends in function_call_outputs) stays out of the drop
+  // pool so it can never be orphaned.
+  tailNonTool.push(...pendingReasoning)
   return { leadingNonToolEnd, callIdsInOrder, pairItems, tailNonTool }
 }
 

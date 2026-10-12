@@ -515,3 +515,54 @@ test('[integration] MAX_HOPS cap-out: emit turn.cap_reached event when model is 
   assert.equal(runs[0].tool_call_count, 200)
   assert.match(runs[0].summary, /MAX_HOPS|still requesting tools/i)
 })
+
+// ────────────────────────────────────────────────────────────────────────────
+// J. Reasoning strip-retry on old-OAuth 404 replay rejection
+// ────────────────────────────────────────────────────────────────────────────
+
+test('[integration] reasoning replay 404 on attempt 0 → retry with reasoning stripped → succeeds', async () => {
+  // turn.ts replays thinking-channel reasoning items on every hop. If the
+  // receiver is the OLD sub2api OAuth path it 404s on `rs_*` replays —
+  // the strip-and-retry drops `type==='reasoning'` items once and re-sends
+  // so the turn stays alive there. Assert the retry fires, strips, and the
+  // run completes.
+  const { companyId, agentId, humanId, conversationId } = await seedDirect()
+  await postHuman({ conversationId, companyId, humanId, body: 'do a thinking task' })
+
+  const seenInputs: Array<Array<{ type?: string }>> = []
+  let attempt = 0
+  __setLlmClientOverrideForTesting(async () => {
+    return {
+      responses: {
+        create: async (args: { input?: Array<{ type?: string }> }) => {
+          attempt += 1
+          seenInputs.push([...(args.input ?? [])])
+          if (attempt === 1) {
+            throw new Error("404 Item with id 'rs_abc' not found")
+          }
+          const events = streamTurnStatusDone()
+          return (async function *() {
+            for (const ev of events) yield ev
+          })()
+        },
+      },
+    } as unknown as Awaited<ReturnType<typeof import('../llm.js').getLlmClient>>
+  })
+  __setPodToolOverrideForTesting(async () => turnStatusResult())
+
+  await runAgentTurn(agentId)
+  assert.equal(attempt, 2, 'second attempt fired after the reasoning 404')
+
+  const { rows: ev } = await pool.query<{ kind: string }>(
+    `SELECT kind FROM agent_events WHERE agent_id = $1 AND kind = 'model.retry_no_reasoning'`,
+    [agentId],
+  )
+  assert.equal(ev.length, 1, 'one model.retry_no_reasoning event')
+
+  const { rows: runs } = await pool.query<{ status: string }>(
+    `SELECT status FROM agent_runs WHERE agent_id = $1`,
+    [agentId],
+  )
+  assert.equal(runs.length, 1)
+  assert.equal(runs[0].status, 'completed')
+})

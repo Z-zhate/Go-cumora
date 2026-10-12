@@ -179,7 +179,7 @@ func (s *Store) CardAdd(ctx context.Context, r RedisAccess, sink WakeSink, me, c
 	_, _ = s.Pool.Exec(ctx, `UPDATE boards SET updated_at = NOW() WHERE id = $1`, boardID)
 	// CH_BOARDS card.created.
 	payload, _ := json.Marshal(map[string]any{
-		"type": "board.cli", "kind": "card.created",
+		"type": "board.changed", "kind": "card.created",
 		"companyId": companyID, "boardId": boardID, "cardId": id,
 		"columnId": columnID, "mentions": mentions, "actorId": me,
 	})
@@ -202,7 +202,7 @@ func (s *Store) CardAdd(ctx context.Context, r RedisAccess, sink WakeSink, me, c
 
 // CardClaim assigns the card to the caller (the only real claim — a
 // shared deliverable on the board).
-func (s *Store) CardClaim(ctx context.Context, companyID, cardID, me string) (string, error) {
+func (s *Store) CardClaim(ctx context.Context, r RedisAccess, me, companyID, cardID string) (string, error) {
 	tag, err := s.Pool.Exec(ctx, `
 		UPDATE board_cards SET assignee_id = $1
 		 WHERE id = $2 AND board_id IN (SELECT id FROM boards WHERE company_id = $3)`,
@@ -213,6 +213,7 @@ func (s *Store) CardClaim(ctx context.Context, companyID, cardID, me string) (st
 	if tag.RowsAffected() == 0 {
 		return "", fmt.Errorf("card %s not found", cardID)
 	}
+	s.publishCardChanged(ctx, r, companyID, "card.updated", cardID, me)
 	return cardID, nil
 }
 
@@ -303,7 +304,7 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 		// to keep the (board, title, column) tuple correct.
 		return "", fmt.Errorf("card add must be invoked through the CLI shell (climain.go: cliCardAdd)")
 	case "claim":
-		id, err := s.CardClaim(ctx, companyID, arg1, me)
+		id, err := s.CardClaim(ctx, r, me, companyID, arg1)
 		if err != nil {
 			return "", err
 		}
@@ -312,7 +313,7 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 		if arg1 == "" || arg2 == "" {
 			return "", fmt.Errorf("usage: card move <card_id> <to_column_id>")
 		}
-		if err := s.CardMove(ctx, companyID, arg1, arg2); err != nil {
+		if err := s.CardMove(ctx, r, me, companyID, arg1, arg2); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("moved card %s to column %s", arg1, arg2), nil
@@ -320,7 +321,7 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 		if arg1 == "" {
 			return "", fmt.Errorf("usage: card assign <card_id> <participant_id|null>")
 		}
-		if err := s.CardAssign(ctx, companyID, arg1, arg2); err != nil {
+		if err := s.CardAssign(ctx, r, me, companyID, arg1, arg2); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("assigned card %s to %s", arg1, strOr(&arg2, "(unassigned)")), nil
@@ -328,7 +329,7 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 		if arg1 == "" || arg2 == "" {
 			return "", fmt.Errorf("usage: card %s <card_id> <new_title>", op)
 		}
-		if err := s.CardRename(ctx, companyID, arg1, arg2, nil); err != nil {
+		if err := s.CardRename(ctx, r, me, companyID, arg1, arg2, nil); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("renamed card %s: %s", arg1, arg2), nil
@@ -345,7 +346,7 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 		if arg1 == "" || arg2 == "" {
 			return "", fmt.Errorf("usage: card %s <card_id> <comment_id>", op)
 		}
-		if err := s.CardDeleteComment(ctx, companyID, arg1, arg2, me); err != nil {
+		if err := s.CardDeleteComment(ctx, r, companyID, arg1, arg2, me); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("deleted comment %s", arg2), nil
@@ -353,7 +354,7 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 		if arg1 == "" {
 			return "", fmt.Errorf("usage: card %s <card_id>", op)
 		}
-		if err := s.CardDelete(ctx, companyID, arg1); err != nil {
+		if err := s.CardDelete(ctx, r, me, companyID, arg1); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("deleted card %s", arg1), nil
@@ -363,7 +364,7 @@ func Card(ctx context.Context, s *Store, r RedisAccess, sink WakeSink, me, compa
 }
 
 // CardMove shifts a card to another column in the same board.
-func (s *Store) CardMove(ctx context.Context, companyID, cardID, toColumnID string) error {
+func (s *Store) CardMove(ctx context.Context, r RedisAccess, me, companyID, cardID, toColumnID string) error {
 	tag, err := s.Pool.Exec(ctx,
 		`UPDATE board_cards SET column_id=$3, updated_at=NOW()
 		 WHERE id=$1 AND board_id IN (SELECT id FROM boards WHERE company_id=$2)`,
@@ -374,11 +375,12 @@ func (s *Store) CardMove(ctx context.Context, companyID, cardID, toColumnID stri
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("card %s not found in this workspace", cardID)
 	}
+	s.publishCardChanged(ctx, r, companyID, "card.moved", cardID, me)
 	return nil
 }
 
 // CardAssign (re)assigns a card to a participant (or unsets).
-func (s *Store) CardAssign(ctx context.Context, companyID, cardID, assigneeID string) error {
+func (s *Store) CardAssign(ctx context.Context, r RedisAccess, me, companyID, cardID, assigneeID string) error {
 	var assignee any
 	if assigneeID != "" && assigneeID != "null" {
 		assignee = assigneeID
@@ -393,24 +395,31 @@ func (s *Store) CardAssign(ctx context.Context, companyID, cardID, assigneeID st
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("card %s not found in this workspace", cardID)
 	}
+	s.publishCardChanged(ctx, r, companyID, "card.updated", cardID, me)
 	return nil
 }
 
 // CardRename edits a card's title (description handling omitted in CLI).
-func (s *Store) CardRename(ctx context.Context, companyID, cardID, title string, description *string) error {
+func (s *Store) CardRename(ctx context.Context, r RedisAccess, me, companyID, cardID, title string, description *string) error {
 	title = title[:min200(title)]
 	if description != nil {
-		_, err := s.Pool.Exec(ctx,
+		if _, err := s.Pool.Exec(ctx,
 			`UPDATE board_cards SET title=$3, description=NULLIF($4, ''), updated_at=NOW()
 			 WHERE id=$1 AND board_id IN (SELECT id FROM boards WHERE company_id=$2)`,
-			cardID, companyID, title, *description)
-		return err
+			cardID, companyID, title, *description); err != nil {
+			return err
+		}
+		s.publishCardChanged(ctx, r, companyID, "card.updated", cardID, me)
+		return nil
 	}
-	_, err := s.Pool.Exec(ctx,
+	if _, err := s.Pool.Exec(ctx,
 		`UPDATE board_cards SET title=$3, updated_at=NOW()
 		 WHERE id=$1 AND board_id IN (SELECT id FROM boards WHERE company_id=$2)`,
-		cardID, companyID, title)
-	return err
+		cardID, companyID, title); err != nil {
+		return err
+	}
+	s.publishCardChanged(ctx, r, companyID, "card.updated", cardID, me)
+	return nil
 }
 
 // CardComment appends a Markdown comment (mention extraction handled
@@ -420,6 +429,10 @@ func (s *Store) CardComment(ctx context.Context, r RedisAccess, sink WakeSink, m
 		return "", fmt.Errorf("comment body required")
 	}
 	id := "comment-" + shortID()
+	var boardID string
+	if err := s.Pool.QueryRow(ctx, `SELECT board_id FROM board_cards WHERE id=$1`, cardID).Scan(&boardID); err != nil {
+		return "", fmt.Errorf("card %s not found", cardID)
+	}
 	if _, err := s.Pool.Exec(ctx, `
 		INSERT INTO board_card_comments (id, card_id, author_id, body)
 		SELECT $1, $2, $3, $4
@@ -436,15 +449,32 @@ func (s *Store) CardComment(ctx context.Context, r RedisAccess, sink WakeSink, m
 		}
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"type": "board.cli", "kind": "card.comment.created",
-		"companyId": companyID, "cardId": cardID, "commentId": id, "actorId": me,
+		"type": "board.changed", "kind": "card.comment.created",
+		"companyId": companyID, "boardId": boardID, "cardId": cardID, "commentId": id, "actorId": me,
 	})
 	_ = r.Publish(ctx, "cgpool:boards", string(payload))
 	return id, nil
 }
+// publishCardChanged notifies cgpool:boards so connected clients refetch.
+// front-end only listens to "board.changed" (boards.ts applyEvent).
+func (s *Store) publishCardChanged(ctx context.Context, r RedisAccess, companyID, kind, cardID, me string) {
+	if r == nil {
+		return
+	}
+	var boardID string
+	_ = s.Pool.QueryRow(ctx, `SELECT board_id FROM board_cards WHERE id=$1`, cardID).Scan(&boardID)
+	if boardID == "" {
+		return
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"type": "board.changed", "companyId": companyID, "kind": kind,
+		"boardId": boardID, "cardId": cardID, "actorId": me,
+	})
+	_ = r.Publish(ctx, "cgpool:boards", string(payload))
+}
 
 // CardDeleteComment removes a comment by its author.
-func (s *Store) CardDeleteComment(ctx context.Context, companyID, cardID, commentID, me string) error {
+func (s *Store) CardDeleteComment(ctx context.Context, r RedisAccess, companyID, cardID, commentID, me string) error {
 	tag, err := s.Pool.Exec(ctx, `
 		DELETE FROM board_card_comments
 		 WHERE id = $1 AND author_id = $3 AND card_id = $2
@@ -457,11 +487,14 @@ func (s *Store) CardDeleteComment(ctx context.Context, companyID, cardID, commen
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("comment %s not found or not yours", commentID)
 	}
+	s.publishCardChanged(ctx, r, companyID, "card.comment.deleted", cardID, me)
 	return nil
 }
 
 // CardDelete removes a card (cascades comments).
-func (s *Store) CardDelete(ctx context.Context, companyID, cardID string) error {
+func (s *Store) CardDelete(ctx context.Context, r RedisAccess, me, companyID, cardID string) error {
+	var boardID string
+	_ = s.Pool.QueryRow(ctx, `SELECT board_id FROM board_cards WHERE id=$1`, cardID).Scan(&boardID)
 	tag, err := s.Pool.Exec(ctx,
 		`DELETE FROM board_cards WHERE id=$1 AND board_id IN (SELECT id FROM boards WHERE company_id=$2)`,
 		cardID, companyID)
@@ -470,6 +503,13 @@ func (s *Store) CardDelete(ctx context.Context, companyID, cardID string) error 
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("card %s not found in this workspace", cardID)
+	}
+	if r != nil && boardID != "" {
+		payload, _ := json.Marshal(map[string]any{
+			"type": "board.changed", "companyId": companyID, "kind": "card.deleted",
+			"boardId": boardID, "cardId": cardID, "actorId": me,
+		})
+		_ = r.Publish(ctx, "cgpool:boards", string(payload))
 	}
 	return nil
 }

@@ -22,19 +22,23 @@ func TestConcurrentReplyZeroDuplicates(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO companies (id,name,slug) VALUES ($1,'p','p') ON CONFLICT DO NOTHING`, companyID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','p',$2::jsonb,$3)`,
-		convoID, fmt.Sprintf(`["a-%s","b-%s","c-%s"]`, ns, ns, ns), companyID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `INSERT INTO conversation_counters (conversation_id,next_sequence) VALUES ($1,1)`, convoID); err != nil {
-		t.Fatal(err)
-	}
+	// Participants BEFORE the conversation: the AFTER INSERT trigger on
+	// conversations projects `members` into conversation_members, which has a
+	// FK to participants(id, company_id). Inserting the conversation first
+	// fails on that FK.
 	for _, aid := range []string{"a-" + ns, "b-" + ns, "c-" + ns} {
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
 			 VALUES ($1,$2,'agent','A','A','#0af','resting')`, aid, companyID); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','p',$2::jsonb,$3)`,
+		convoID, fmt.Sprintf(`["a-%s","b-%s","c-%s"]`, ns, ns, ns), companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO conversation_counters (conversation_id,next_sequence) VALUES ($1,1)`, convoID); err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM messages WHERE conversation_id=$1`, convoID)

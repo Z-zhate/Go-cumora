@@ -503,6 +503,9 @@ Go 版只替换 CRDT 引擎:
   ├─ registry/配对/runtime 链路——`internal/computer/registry.go` + `internal/computer/daemon.go` 辅助
 
   ├─ 15+ worker 统一——`internal/workers/sweep.go`（`4016c93`）落地 `RunEmailRetryTick`（SKIP LOCKED + 60s/5m/30m/2h/6h/24h 曲线 + terminal after 6th attempt）、`RunTrialSweepTick`（tier='pro' + pro_trial_expires_at 过期降级 free + 清 stamp）、`RunStaleAgentRunSweep`（运行超时 agent_runs 翻 skipped/idle 防 zombie 行堆积），与既有 `RefreshLlmRollup` 共同构成核心 worker 集合；boot path 上的 ticker 装配与 SIGTERM 优雅停机 wiring 仍待收尾
+  ├─ in-flight run 对账（`ReconcileInFlightRuns`）：进程启动时把上一代遗留的 `running`/`thinking` 行立刻翻 `failed`（`error='run orphaned by server restart'`）。**为什么必须做**：run 的存活态只在 pod 内存 + Redis busy 租约里，DB 行要等 pod 回调 `/runtime/runs/:id/finish` 才收尾；server 重启会连 pod 一起换掉，被腰斩的 turn 永远等不到那次回调，新 pod 又只服务自己启动之后收到的唤醒、从不接管前任的 run。没有对账就只能等看门狗，期间 run 列表一直显示幽灵「仍在工作」行
+  ├─ 看门狗阈值 30min → **18min**（`main.go` 的 `staleRunWatchdog`）：对账只覆盖「重启」这一种中断，崩溃/失联仍靠看门狗兜底，18min 是僵尸行的存活上界
+
 ## 12. 验收标准
 
 - [x] 集成测试套件在 Go 上等价通过 —— Go 侧已落地等价覆盖:inbound(`TestInboundEmailPersistsThreadAndPublishes`)、polls(`TestPollExpiryTickClosesExpired` 等)、shipping(`TestShippingFeatureLifecycle`/`TestShippingProductionReadback`/`TestShippingMaintenance*`)、retry(`TestEmailRetryWithSenderResendsAndPromotes`)、free-tier(`TestFreeTierCompanyLimitBlocksFourth`/`TestFreeTierAgentAndHumanLimits`)、mute(`TestSchedulerMutePolicyParity`)、metrics(`/metrics` 带 token)、agent-turn/runtime(`TestRuntimeFullSurface`/`TestEinoTurnRunnerMultiHop`);`go test ./... -count=1` 12 包全绿、`go vet` 干净

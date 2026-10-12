@@ -47,16 +47,22 @@ func seedCompany(t *testing.T, pool *pgxpool.Pool) (companyID, convoID, agentID,
 	t.Helper()
 	ctx := context.Background()
 	ns := fmt.Sprintf("poc-test-%d", time.Now().UnixNano())
+	var thirdID string
 	companyID = "c-" + ns
 	agentID = "agent-" + ns
 	humanID = "human-" + ns
+	thirdID = "third-" + ns
 	convoID = "convo-" + ns
 
 	stmt := []string{
 		`INSERT INTO companies (id, name, slug) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+		// Participants BEFORE the conversation: the AFTER INSERT trigger on
+		// conversations projects `members` into conversation_members, whose
+		// participant FK fails if any listed member has no participants row.
 		`INSERT INTO participants (id, company_id, kind, name, initial, avatar_bg, status) VALUES
 		 ($1,$2,'agent','Poc Agent','P','#f00','avail'),
-		 ($3,$2,'human','Poc Human','H','#00f','avail')
+		 ($3,$2,'human','Poc Human','H','#00f','avail'),
+		 ($4,$2,'agent','Poc Third','T','#0f0','resting')
 		 ON CONFLICT DO NOTHING`,
 		`INSERT INTO conversations (id, kind, title, subtitle, members, company_id) VALUES
 		 ($1,'group','poc','', $2::jsonb, $3)`,
@@ -66,8 +72,14 @@ func seedCompany(t *testing.T, pool *pgxpool.Pool) (companyID, convoID, agentID,
 	}
 	args := [][]any{
 		{companyID, "Poc Company", companyID},
-		{agentID, companyID, humanID},
-		{convoID, fmt.Sprintf(`["%s","%s","%s"]`, humanID, agentID, "third-"+ns), companyID},
+		{agentID, companyID, humanID, thirdID},
+		// Three REAL members: the verbatim / anti-monologue gates in
+		// SendMessage only engage for 3+ member conversations
+		// (turn.go `n > 2`, mirroring cli.ts's members.length > 2), and several
+		// tests here exist specifically to exercise them. The third used to be
+		// a phantom id that was never inserted — which the members projection
+		// trigger now rejects outright, so it has a participants row.
+		{convoID, fmt.Sprintf(`["%s","%s","%s"]`, humanID, agentID, thirdID), companyID},
 		{convoID},
 		{"m-" + ns, convoID, humanID, companyID},
 	}

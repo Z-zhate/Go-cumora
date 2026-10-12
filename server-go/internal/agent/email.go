@@ -294,6 +294,77 @@ func extractAddr(line string) string {
 	return line
 }
 
+// ensureEmailParticipants gives every email-thread member a participants row.
+//
+// External correspondents are not cgpool users — they arrive as raw addresses
+// (`partner@x.test`) or as opaque caller-supplied ids. The members projection
+// trigger FKs participants(id, company_id), so without this the conversation
+// insert fails and no email can be sent to anyone outside the workspace.
+// Ids that already exist are left untouched (ON CONFLICT DO NOTHING); anything
+// else is registered as kind='external' so it renders as a correspondent
+// rather than a person in the roster UIs.
+func (s *Store) ensureEmailParticipants(ctx context.Context, companyID string, ids []string) error {
+	seen := map[string]bool{}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		addr := extractAddr(id)
+		initial := "?"
+		if r := []rune(addr); len(r) > 0 {
+			initial = strings.ToUpper(string(r[0]))
+		}
+		if _, err := s.Pool.Exec(ctx, `
+			INSERT INTO participants (id, company_id, kind, name, initial, avatar_bg, status)
+			VALUES ($1,$2,'external',$3,$4,'#8899AA','avail')
+			ON CONFLICT (id, company_id) DO NOTHING`,
+			id, companyID, addr, initial); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// emailMemberIDs resolves recipients to conversation members the way the Node
+// implementation does (cli.ts send/resolveEmailRecipient): a recipient becomes
+// a member only when it maps to an in-house participant — by id, or by an
+// address that matches a participant's email. Bare external addresses are
+// merely correspondents; they still receive the mail through the provider, but
+// they are NOT conversation members. That keeps conversation_members (and the
+// roster the UI renders) to real workspace people, and matches the "external:<addr>" 
+// inbound convention where non-users have no participants row.
+func (s *Store) emailMemberIDs(ctx context.Context, companyID string, recipients []string) ([]string, error) {
+	out := []string{}
+	for _, raw := range recipients {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if strings.HasPrefix(raw, "external:") {
+			continue // inbound-only marker: never a routable member
+		}
+		var id string
+		// By participant id.
+		err := s.Pool.QueryRow(ctx, `
+			SELECT id FROM participants
+			 WHERE id = $1 AND company_id = $2 AND departed_at IS NULL LIMIT 1`,
+			raw, companyID).Scan(&id)
+		if err != nil {
+			// By email address ("Name <addr>" tolerated).
+			err = s.Pool.QueryRow(ctx, `
+				SELECT id FROM participants
+				 WHERE LOWER(email) = LOWER($1) AND company_id = $2 AND departed_at IS NULL LIMIT 1`,
+				extractAddr(raw), companyID).Scan(&id)
+		}
+		if err == nil {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
 func filterSelf(addrs []string, self map[string]bool) []string {
 	var out []string
 	for _, a := range addrs {
@@ -336,7 +407,20 @@ func (s *Store) EmailSendNew(ctx context.Context, r RedisAccess, sender EmailSen
 		convoID = id
 	} else {
 		convoID = "conv-email-" + shortID()
-		members := append([]string{authorID}, toAddrs...)
+		// Only IN-HOUSE recipients become members (Node cli.ts parity): a bare
+		// external address is a correspondent reached through the provider, not
+		// a workspace participant. Listing it as a member would fail the
+		// conversation_members FK (no participants row) — and minting one would
+		// wrongly put an outsider on the roster.
+		inHouse, err := s.emailMemberIDs(ctx, companyID, toAddrs)
+		if err != nil {
+			return "", "", 0, "", err
+		}
+		members := append([]string{authorID}, inHouse...)
+		// The author is a caller-supplied id and may itself lack a row.
+		if err := s.ensureEmailParticipants(ctx, companyID, members); err != nil {
+			return "", "", 0, "", err
+		}
 		if _, err := s.Pool.Exec(ctx, `
 			INSERT INTO conversations (id, company_id, kind, title, members)
 			VALUES ($1,$2,'email',$3,$4::jsonb)`, convoID, companyID, subject, members); err != nil {

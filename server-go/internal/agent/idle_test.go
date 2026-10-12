@@ -20,12 +20,23 @@ func TestPickIdleAgent(t *testing.T) {
 	// Agent spoke recently → not pickable within the quiet window.
 	convoID := "convo-idle-" + shortID()
 	human := "human-idle-" + shortID()
+	// The human needs a participants row BEFORE the conversation: the members
+	// projection trigger FKs participants(id, company_id).
+	if _, err := s.Pool.Exec(ctx,
+		`INSERT INTO participants (id, company_id, kind, name, initial, avatar_bg, status)
+		 VALUES ($1,$2,'human','Idle Human','H','#00f','avail') ON CONFLICT DO NOTHING`,
+		human, companyID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Pool.Exec(ctx,
 		`INSERT INTO conversations (id, kind, title, members, company_id)
 		 VALUES ($1,'direct','idle',$2::jsonb,$3)`, convoID, []string{agentID, human}, companyID); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE id=$1`, convoID) })
+	t.Cleanup(func() {
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE id=$1`, convoID)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM participants WHERE id=$1 AND company_id=$2`, human, companyID)
+	})
 	if _, err := s.Pool.Exec(ctx,
 		`INSERT INTO messages (id, conversation_id, author_id, kind, body, sequence, company_id, created_at)
 		 VALUES ('m-idle-x', $1, $2, 'text', 'hi', 1, $3, NOW())`, convoID, agentID, companyID); err != nil {

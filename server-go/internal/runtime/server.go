@@ -273,11 +273,16 @@ type LlmCallWire struct {
 	Status         string `json:"status"`
 	Error          string `json:"error"`
 	LatencyMs      int    `json:"latencyMs"`
+	Extras         map[string]any `json:"extras"`
 	Usage          struct {
-		InputTokens       int `json:"inputTokens"`
-		CachedInputTokens int `json:"cachedInputTokens"`
-		OutputTokens      int `json:"outputTokens"`
-		ReasoningTokens   int `json:"reasoningTokens"`
+		InputTokens        int  `json:"inputTokens"`
+		CachedInputTokens  int  `json:"cachedInputTokens"`
+		CacheCreationTokens int `json:"cacheCreationTokens"`
+		OutputTokens       int  `json:"outputTokens"`
+		ReasoningTokens    int  `json:"reasoningTokens"`
+		// Measured mirrors the Node ledger: a caller with no usage block must
+		// not be recorded as a real zero-token measurement.
+		Measured bool `json:"measured"`
 	} `json:"usage"`
 }
 
@@ -456,11 +461,13 @@ func (s *Server) handleLlmCalls(w http.ResponseWriter, r *http.Request) {
 		Status         string `json:"status"`
 		Error          string `json:"error"`
 		LatencyMs      int    `json:"latencyMs"`
+		Extras         map[string]any `json:"extras"`
 		Usage          struct {
-			InputTokens       int `json:"inputTokens"`
-			CachedInputTokens int `json:"cachedInputTokens"`
-			OutputTokens      int `json:"outputTokens"`
-			ReasoningTokens   int `json:"reasoningTokens"`
+			InputTokens        int  `json:"inputTokens"`
+			CachedInputTokens  int  `json:"cachedInputTokens"`
+			CacheCreationTokens int `json:"cacheCreationTokens"`
+			OutputTokens       int  `json:"outputTokens"`
+			ReasoningTokens    int  `json:"reasoningTokens"`
 		} `json:"usage"`
 		Hops []struct {
 			RunID          string `json:"runId"`
@@ -470,11 +477,13 @@ func (s *Server) handleLlmCalls(w http.ResponseWriter, r *http.Request) {
 			Status         string `json:"status"`
 			Error          string `json:"error"`
 			LatencyMs      int    `json:"latencyMs"`
+			Extras         map[string]any `json:"extras"`
 			Usage          *struct {
-				InputTokens       int `json:"inputTokens"`
-				CachedInputTokens int `json:"cachedInputTokens"`
-				OutputTokens      int `json:"outputTokens"`
-				ReasoningTokens   int `json:"reasoningTokens"`
+				InputTokens        int  `json:"inputTokens"`
+				CachedInputTokens  int  `json:"cachedInputTokens"`
+				CacheCreationTokens int `json:"cacheCreationTokens"`
+				OutputTokens       int  `json:"outputTokens"`
+				ReasoningTokens    int  `json:"reasoningTokens"`
 			} `json:"usage"`
 		} `json:"hops"`
 	}
@@ -487,8 +496,10 @@ func (s *Server) handleLlmCalls(w http.ResponseWriter, r *http.Request) {
 		call := LlmCallWire{RunID: body.RunID, ConversationID: body.ConversationID, Purpose: body.Purpose, Source: body.Source, Model: body.Model, Status: body.Status, Error: body.Error, LatencyMs: body.LatencyMs}
 		call.Usage.InputTokens = body.Usage.InputTokens
 		call.Usage.CachedInputTokens = body.Usage.CachedInputTokens
+		call.Usage.CacheCreationTokens = body.Usage.CacheCreationTokens
 		call.Usage.OutputTokens = body.Usage.OutputTokens
 		call.Usage.ReasoningTokens = body.Usage.ReasoningTokens
+		call.Usage.Measured = true
 		if call.Purpose == "" {
 			call.Purpose = "agent-turn"
 		}
@@ -511,12 +522,14 @@ func (s *Server) handleLlmCalls(w http.ResponseWriter, r *http.Request) {
 	}
 	inserted := 0
 	for _, h := range body.Hops {
-		call := LlmCallWire{RunID: h.RunID, ConversationID: h.ConversationID, Purpose: h.Purpose, Source: body.Source, Model: h.Model, Status: h.Status, Error: h.Error, LatencyMs: h.LatencyMs}
+		call := LlmCallWire{RunID: h.RunID, ConversationID: h.ConversationID, Purpose: h.Purpose, Source: body.Source, Model: h.Model, Status: h.Status, Error: h.Error, LatencyMs: h.LatencyMs, Extras: h.Extras}
 		if h.Usage != nil {
 			call.Usage.InputTokens = h.Usage.InputTokens
 			call.Usage.CachedInputTokens = h.Usage.CachedInputTokens
+			call.Usage.CacheCreationTokens = h.Usage.CacheCreationTokens
 			call.Usage.OutputTokens = h.Usage.OutputTokens
 			call.Usage.ReasoningTokens = h.Usage.ReasoningTokens
+			call.Usage.Measured = true
 		}
 		if call.Purpose == "" {
 			call.Purpose = "agent-turn"
@@ -525,7 +538,10 @@ func (s *Server) handleLlmCalls(w http.ResponseWriter, r *http.Request) {
 			call.Model = "<unknown>"
 		}
 		if call.Source == "" {
-			call.Source = "byoa-claude"
+			// A hops[] batch comes from a cloud pod's turn loop; the single-call
+			// shape above is the BYOA daemon's. Label them so the rollup can
+			// tell cloud spend from operator-local spend.
+			call.Source = "cloud"
 		}
 		if call.Status == "" {
 			call.Status = "ok"

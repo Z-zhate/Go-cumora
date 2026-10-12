@@ -510,6 +510,54 @@ export class InProcRuntimeClient implements AgentRuntimeClient {
     return createAgentRun(args)
   }
 
+  async recordLlmCall(call: {
+    agentId: string
+    companyId?: string | null
+    runId?: string | null
+    conversationId?: string | null
+    purpose: string
+    source?: string | null
+    model: string
+    status: string
+    error?: string | null
+    latencyMs: number
+    daemonVersion?: string | null
+    extras?: Record<string, unknown> | null
+    usage: {
+      inputTokens: number
+      cachedInputTokens: number
+      cacheCreationTokens: number
+      outputTokens: number
+      reasoningTokens: number
+    } | null
+  }): Promise<void> {
+    // In-process: the ledger writes straight to Postgres (same path as before).
+    const { recordLlmCall } = await import('../llm-ledger.js')
+    await recordLlmCall({
+      companyId: call.companyId ?? '',
+      agentId: call.agentId,
+      runId: call.runId ?? null,
+      conversationId: call.conversationId ?? null,
+      purpose: call.purpose as never,
+      source: (call.source ?? 'cloud') as never,
+      model: call.model,
+      usage: call.usage
+        ? {
+            inputTokens: call.usage.inputTokens,
+            cachedInputTokens: call.usage.cachedInputTokens,
+            cacheCreationTokens: call.usage.cacheCreationTokens,
+            outputTokens: call.usage.outputTokens,
+          }
+        : null,
+      reasoningTokens: call.usage?.reasoningTokens ?? 0,
+      latencyMs: call.latencyMs,
+      status: call.status as never,
+      error: call.error ?? null,
+      extras: call.extras ?? undefined,
+      daemonVersion: call.daemonVersion ?? null,
+    })
+  }
+
   async recordEvent(event: {
     runId: string
     agentId: string

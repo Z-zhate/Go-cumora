@@ -325,9 +325,31 @@ func TestReplyQuoteCrossConvoRejected(t *testing.T) {
 	// the first convo. Server must reject (cross-conversation quote
 	// would leak content).
 	otherConvo := "convo-other-" + convoID[6:]
+	// The other conversation lives in a different company. Its member needs a
+	// participants row THERE first (the members projection trigger FKs
+	// participants(id, company_id)) — and it must be a DISTINCT id: the
+	// participants_agent_id_unique index is global on id for kind='agent', so
+	// reusing this test's agentID would collide with the row in the main
+	// company and be skipped.
+	otherCompany := "c-poc-test-other-" + convoID[6:]
+	otherMember := "agent-other-" + convoID[6:]
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO companies (id,name,slug) VALUES ($1,'Other',$1) ON CONFLICT DO NOTHING`, otherCompany); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		 VALUES ($1,$2,'agent','Other','O','#0af','resting')`, otherMember, otherCompany); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM conversations WHERE company_id=$1`, otherCompany)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM participants WHERE company_id=$1`, otherCompany)
+		_, _ = s.Pool.Exec(ctx, `DELETE FROM companies WHERE id=$1`, otherCompany)
+	})
 	if _, err := s.Pool.Exec(ctx, `
 		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'direct','other',$2::jsonb,$3)`,
-		otherConvo, []string{agentID}, "c-poc-test-x"); err != nil {
+		otherConvo, []string{otherMember}, otherCompany); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Pool.Exec(ctx, `
@@ -338,7 +360,7 @@ func TestReplyQuoteCrossConvoRejected(t *testing.T) {
 	if _, err := s.Pool.Exec(ctx, `
 		INSERT INTO messages (id,conversation_id,author_id,kind,body,sequence,company_id)
 		VALUES ($1,$2,$3,'text','private',1,$4)`,
-		otherMsg, otherConvo, agentID, "c-poc-test-x"); err != nil {
+		otherMsg, otherConvo, otherMember, otherCompany); err != nil {
 		t.Fatal(err)
 	}
 

@@ -225,6 +225,34 @@ func cliMessages(ctx context.Context, env *CliEnv, args []string) (CliResult, er
 	maxSeq := out[0].seq
 	env.Redis.RecordSeen(ctx, env.AgentID, id, maxSeq)
 
+	// --json: the message rows verbatim (full body, no 280-char preview) so a
+	// caller that needs exact text — quoting a record id, checking a wording —
+	// gets it in one hop instead of re-reading the same history. This is why
+	// the flag exists: retrying for a machine-readable shape used to burn a
+	// whole turn's context per attempt.
+	if hasFlag(args, "--json") {
+		type jrow struct {
+			ID        string  `json:"id"`
+			AuthorID  string  `json:"authorId"`
+			Kind      string  `json:"kind"`
+			Body      string  `json:"body"`
+			Sequence  int64   `json:"sequence"`
+			CreatedAt string  `json:"createdAt"`
+			QuotedID  *string `json:"quotedMessageId"`
+		}
+		rows := make([]jrow, 0, len(out))
+		for _, m := range out {
+			rows = append(rows, jrow{
+				ID: m.id, AuthorID: m.author, Kind: m.kind, Body: m.body,
+				Sequence: m.seq, CreatedAt: m.created.Format(time.RFC3339), QuotedID: m.quoted,
+			})
+		}
+		payload, _ := json.MarshalIndent(map[string]any{
+			"conversationId": id, "threadRootId": nullIfEmpty(threadRoot), "messages": rows,
+		}, "", "  ")
+		return CliResult{Text: string(payload), ExitCode: 0, Ok: true}, nil
+	}
+
 	var b strings.Builder
 	if threadRoot != "" {
 		fmt.Fprintf(&b, "%d reply(ies) in thread %s:\n\n", len(out), threadRoot)

@@ -437,7 +437,7 @@ function CardTile({ card, onOpen }: { card: BoardCard; onOpen: () => void }) {
       <div className="text-sm text-ink-800 leading-snug">
         <MentionedText text={card.title} byId={byId} />
       </div>
-      {(card.assigneeId || card.mentions.length > 0 || card.commentCount > 0) && (
+      {(card.assigneeId || (card.mentions?.length ?? 0) > 0 || card.commentCount > 0) && (
         <div className="mt-2 flex items-center gap-2">
           {assignee && (
             <span className="flex items-center gap-1 text-[11px] text-ink-500">
@@ -445,10 +445,10 @@ function CardTile({ card, onOpen }: { card: BoardCard; onOpen: () => void }) {
               <span>{assignee.name}</span>
             </span>
           )}
-          {card.mentions.length > 0 && !card.assigneeId && (
+          {(card.mentions?.length ?? 0) > 0 && !card.assigneeId && (
             <span className="flex items-center gap-0.5 text-[11px] text-ink-400">
               <IAt className="w-3 h-3" />
-              {card.mentions.slice(0, 3).map((m) => '@' + (byId[m]?.name ?? m)).join(' ')}
+              {(card.mentions ?? []).slice(0, 3).map((m) => '@' + (byId[m]?.name ?? m)).join(' ')}
             </span>
           )}
           {card.commentCount > 0 && (

@@ -266,6 +266,53 @@ export class HttpRuntimeClient implements AgentRuntimeClient {
     }
   }
 
+  async recordLlmCall(call: {
+    agentId: string
+    companyId?: string | null
+    runId?: string | null
+    conversationId?: string | null
+    purpose: string
+    source?: string | null
+    model: string
+    status: string
+    error?: string | null
+    latencyMs: number
+    daemonVersion?: string | null
+    extras?: Record<string, unknown> | null
+    usage: {
+      inputTokens: number
+      cachedInputTokens: number
+      cacheCreationTokens: number
+      outputTokens: number
+      reasoningTokens: number
+    } | null
+  }): Promise<void> {
+    // Observability, like recordEvent: never let a ledger hiccup fail the turn.
+    try {
+      await this.call<{ ok: true }>('POST', '/llm-calls', {
+        source: call.source ?? 'cloud',
+        model: call.model,
+        status: call.status,
+        error: call.error ?? undefined,
+        latencyMs: call.latencyMs,
+        daemonVersion: call.daemonVersion ?? undefined,
+        hops: [{
+          runId: call.runId ?? undefined,
+          conversationId: call.conversationId ?? undefined,
+          purpose: call.purpose,
+          model: call.model,
+          status: call.status,
+          error: call.error ?? undefined,
+          latencyMs: call.latencyMs,
+          extras: call.extras ?? undefined,
+          usage: call.usage ?? undefined,
+        }],
+      })
+    } catch (err) {
+      console.warn('[runtime] recordLlmCall failed — dropping', err instanceof Error ? err.message : err)
+    }
+  }
+
   async finishRun(args: {
     runId: string
     status: 'running' | 'completed' | 'failed' | 'skipped'

@@ -193,7 +193,7 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 				"kanban.board_created", "kanban create",
 				map[string]any{"boardId": id, "actorId": env.AgentID, "companyId": env.CompanyID, "title": title, "visibleToUser": true}), nil
 		}
-		text, err := Kanban(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, op2, arg1, arg2, false)
+		text, err := Kanban(ctx, env.Store, env.Redis, env.AgentID, env.CompanyID, op2, arg1, arg2, hasFlag(args, "--json"))
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
@@ -210,13 +210,13 @@ func RunCLI(ctx context.Context, env *CliEnv, argv []string) (CliResult, error) 
 			if id == "" {
 				return CliResult{Text: "usage: card unclaim <card_id>", ExitCode: 1}, nil
 			}
-			if err := env.Store.CardAssign(ctx, env.CompanyID, id, "null"); err != nil {
+			if err := env.Store.CardAssign(ctx, env.Redis, env.AgentID, env.CompanyID, id, "null"); err != nil {
 				return CliResult{Text: err.Error(), ExitCode: 1}, nil
 			}
 			return cliWithSideEffect(CliResult{Text: "unclaimed card " + id, ExitCode: 0, Ok: true}, "kanban.card_assigned", "card unclaim", map[string]any{"cardId": id, "actorId": env.AgentID, "companyId": env.CompanyID}), nil
 		}
 		arg1, arg2 := second(args), third(args)
-		text, err := Card(ctx, env.Store, env.Redis, env.Sink, env.AgentID, env.CompanyID, op, arg1, arg2, false)
+		text, err := Card(ctx, env.Store, env.Redis, env.Sink, env.AgentID, env.CompanyID, op, arg1, arg2, hasFlag(args, "--json"))
 		if err != nil {
 			return CliResult{Text: err.Error(), ExitCode: 1}, nil
 		}
@@ -1453,7 +1453,7 @@ func cliKanbanEditColumn(ctx context.Context, env *CliEnv, args []string) (CliRe
 		}
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"type": "board.cli", "kind": "column.updated",
+		"type": "board.changed", "kind": "column.updated",
 		"companyId": env.CompanyID, "boardId": boardID, "columnId": columnID, "actorId": env.AgentID,
 	})
 	_ = env.Redis.Publish(ctx, "cgpool:boards", string(payload))

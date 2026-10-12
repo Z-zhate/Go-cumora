@@ -345,6 +345,16 @@ func (s *Server) handleInboundEmail(w http.ResponseWriter, r *http.Request) {
 		}
 		memberIDs := make([]string, 0, len(memberSet))
 		for id := range memberSet {
+			// Synthetic `external:<addr>` ids are inbound-author markers, not
+			// workspace participants (they have no participants row). The
+			// members projection already skips this prefix
+			// (seed_conversation_members_from_projection filters
+			// `member.id NOT LIKE 'external:%'`), so keeping them in
+			// conversations.members would just make the two views disagree —
+			// and any FK-checking reader treat the row as broken.
+			if strings.HasPrefix(id, "external:") {
+				continue
+			}
 			memberIDs = append(memberIDs, id)
 		}
 

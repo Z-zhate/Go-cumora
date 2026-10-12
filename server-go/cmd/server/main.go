@@ -34,6 +34,12 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// staleRunWatchdog is how long a 'running'/'thinking' agent_runs row may go
+// without a heartbeat before the watchdog reaps it. A crash that lands while
+// no server restart happens to notice (see ReconcileInFlightRuns) is caught
+// here, so this is the upper bound on how long a zombie row can survive.
+const staleRunWatchdog = 18 * time.Minute
+
 func main() {
 	var configPath, addr, dsn, redisURL, runtimeSecret string
 	flag.StringVar(&configPath, "config", os.Getenv("CONFIG_FILE"), "yaml config path (default: config.yaml in cwd / server-go/)")
@@ -82,6 +88,18 @@ func main() {
 	agent.WireAlerts(rdb)
 	agent.SetViolationsAlerter()
 
+	// In-flight reconciliation: this process is the only one that can start
+	// a run, so every 'running'/'thinking' row here belongs to the previous
+	// process, whose pods died with it (an interrupted turn never reaches
+	// /runtime/runs/:id/finish, and a replacement pod never adopts its
+	// predecessor's run). Close them NOW instead of waiting out the
+	// watchdog, which otherwise leaves phantom "still working" rows.
+	if n, err := workers.ReconcileInFlightRuns(ctx, pool, "", workers.DefaultReconcileGrace); err != nil {
+		log.Printf("[runs] boot reconcile: %v", err)
+	} else if n > 0 {
+		log.Printf("[runs] reconciled %d in-flight runs left by the previous process", n)
+	}
+
 	// Workers (context-driven, graceful shutdown).
 	go workers.StartLlmRollupRefresher(ctx, pool, 5*time.Minute)
 	go workers.StartEmailRetry(ctx, pool, agent.EmailSenderFromEnv(), 60*time.Second)
@@ -89,7 +107,7 @@ func main() {
 	go workers.StartDbGC(ctx, pool, 10*time.Minute)
 	go workers.StartEmailGC(ctx, pool, 30*time.Minute)
 	go workers.StartTrialSweep(ctx, pool, time.Hour)
-	go workers.StartStaleAgentRunSweep(ctx, pool, 5*time.Minute, 30*time.Minute)
+	go workers.StartStaleAgentRunSweep(ctx, pool, 5*time.Minute, staleRunWatchdog)
 	// Calendar dispatcher (calendar.ts startCalendarScheduler): scans
 	// active events every minute, fires agent_task prompts into the
 	// target conversation, and stamps the dispatch history.

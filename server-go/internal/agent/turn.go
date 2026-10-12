@@ -107,7 +107,15 @@ type LlmCall struct {
 	Model     string
 	InTokens  int
 	OutTokens int
+	// CachedInTokens / CacheCreateTokens / Reasoning are carried so the cloud
+	// (pod → /runtime/llm-calls) path records the same cache-aware picture as
+	// the Node ledger; dropping them made pod rows un-comparable to Node's.
+	CachedInTokens  int
+	CacheCreateTokens int
 	Reasoning int
+	// Measured is false when the caller had no usage block (the row then holds
+	// zeros that must not be averaged in as a real measurement).
+	Measured  bool
 	LatencyMs int
 	Status    string
 	Error     string
@@ -119,12 +127,14 @@ func (l *Ledger) Record(ctx context.Context, c LlmCall) error {
 	extras, _ := json.Marshal(c.Extras)
 	_, err := l.Pool.Exec(ctx, `
 		INSERT INTO llm_calls (id, company_id, agent_id, run_id, conversation_id,
-			purpose, source, model, input_tokens, cached_input_tokens, output_tokens,
-			reasoning_tokens, latency_ms, status, error, extras)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0,$10,$11,$12,$13,$14,$15)`,
+			purpose, source, model, input_tokens, cached_input_tokens,
+			cache_creation_tokens, output_tokens, reasoning_tokens,
+			measured, latency_ms, status, error, extras)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
 		newID("llm"), c.CompanyID, c.AgentID, c.RunID, c.ConvoID,
-		c.Purpose, c.Source, c.Model, c.InTokens, c.OutTokens, c.Reasoning,
-		c.LatencyMs, c.Status, nullable(c.Error), extras)
+		c.Purpose, c.Source, c.Model, c.InTokens, c.CachedInTokens,
+		c.CacheCreateTokens, c.OutTokens, c.Reasoning,
+		c.Measured, c.LatencyMs, c.Status, nullable(c.Error), extras)
 	if err != nil {
 		return fmt.Errorf("ledger insert: %w", err)
 	}

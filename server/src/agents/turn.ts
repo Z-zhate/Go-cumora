@@ -51,7 +51,12 @@ import {
 } from './turn-stream.js'
 import { compactHistoryWithSummary, estimateHistoryTokens, estimateTokens } from './turn-compaction.js'
 import { usageFromOpenAI, addUsage, EMPTY_USAGE, type TokenUsage } from './cost.js'
-import { recordLlmCall, classifyLlmCallError, readStreamUsage, readStreamReasoningTokens } from './llm-ledger.js'
+import { classifyLlmCallError, readStreamUsage, readStreamReasoningTokens } from './llm-ledger.js'
+// Ledger writes go through the runtime client, NOT llm-ledger.ts directly: a
+// cloud pod has no DB credentials, so the direct-pool path failed there and
+// every pod-side call was dropped. `runtime.recordLlmCall` is the same call in
+// the server process and an HTTP POST to /runtime/llm-calls inside a pod.
+const recordLlmCall = (rec: Parameters<typeof runtime.recordLlmCall>[0]) => runtime.recordLlmCall(rec)
 import { resolveDeclaredAutoRelayTarget } from './auto-relay.js'
 import {
   canDrainSteer,
@@ -1244,8 +1249,9 @@ Reply ONLY as JSON: {"complete":boolean,"reason":"short factual reason","next_st
     recorded = true
     void recordLlmCall({
       purpose: 'completion-verify', companyId: args.tenant, agentId: args.agentId,
-      model, usage, reasoningTokens: reasoning,
-      latencyMs: Date.now() - t0, status, error,
+      model, status, error,
+      latencyMs: Date.now() - t0,
+      usage: usage ? { ...usage, reasoningTokens: reasoning } : null,
     })
   }
   try {
@@ -1392,9 +1398,10 @@ Skip narrative framing. No headings, no bullet symbols unless they aid clarity. 
     recorded = true
     void recordLlmCall({
       purpose: 'compaction', companyId: tenant, agentId,
-      model, usage, reasoningTokens: reasoning,
-      latencyMs: Date.now() - t0, status, error,
+      model, status, error,
+      latencyMs: Date.now() - t0,
       extras: { itemsDropped: itemsToDrop.length, inputCharsBefore, inputTokensBefore },
+      usage: usage ? { ...usage, reasoningTokens: reasoning } : null,
     })
   }
   try {
@@ -1484,6 +1491,24 @@ function renderSteerBatchVerbatim(
     'the most recent. Do NOT re-send your draft verbatim if the new input ' +
     'changes the answer.',
   )
+  // A status question ("进度如何了") is the one steer that does NOT want a
+  // reassessment or a plan change — it wants ONE SHORT REPLY NOW. Left to the
+  // generic "reassess and continue" instruction, the agent folds the question
+  // into its running context, keeps working, and then answers it only at the
+  // very end of a long turn (or, because the steer marks the message read,
+  // never noticeably answers it at all). Name the case explicitly.
+  lines.push('')
+  lines.push(
+    'SPECIAL CASE — if a new message is a STATUS / PROGRESS / ETA question that ' +
+    'does NOT change your task (e.g. "进度如何了", "多久好", "在吗", "what\'s your ' +
+    'status"): answer it IMMEDIATELY in this same hop, in ONE short message ' +
+    '(`cgpool reply <convo_id> "<one or two lines: 已完成什么 / 正在做什么 / 还差什么 / 预计还要多久>"`), ' +
+    'then carry on with the task unchanged. Do NOT defer it to the end of the ' +
+    'task, and do NOT treat it as a reason to re-plan. One line of real state ' +
+    'beats a paragraph of intention — the human asking is watching a spinner ' +
+    'and wants to know whether to keep waiting. A task-changing instruction ' +
+    'still supersedes your plan (per the paragraph above).',
+  )
   return lines.join('\n')
 }
 
@@ -1551,9 +1576,10 @@ Treat the output as a private memo that will be appended to the agent's input. E
     recorded = true
     void recordLlmCall({
       purpose: 'steer-summary', companyId: tenant, agentId,
-      model, usage, reasoningTokens: reasoning,
-      latencyMs: Date.now() - t0, status, error,
+      model, status, error,
+      latencyMs: Date.now() - t0,
       extras: { batchSize: batch.length, hadDraft: !!draft },
+      usage: usage ? { ...usage, reasoningTokens: reasoning } : null,
     })
   }
   try {
@@ -2650,9 +2676,10 @@ Mechanics:
         hopRecorded = true
         void recordLlmCall({
           purpose: 'agent-turn', companyId: runCompanyId, agentId, runId,
-          model: hopModel, usage,
-          latencyMs: Date.now() - hopT0, status, error,
+          model: hopModel, status, error,
+          latencyMs: Date.now() - hopT0,
           extras: { hop: hop + 1, imageStripRetryUsed, retryKind },
+          usage: usage ? { ...usage, reasoningTokens: 0 } : null,
         })
       }
       let stream
@@ -3526,9 +3553,26 @@ Mechanics:
     // latest message id we drained (markConversationRead picks the
     // max created_at via GREATEST(...) so out-of-order is fine).
     if (steeredMessageIds.size > 0) {
+      // Only mark read what we actually ANSWERED. A steer whose message never
+      // got a reply must stay unread so the NEXT wake re-surfaces it — steers
+      // arrive mid-turn and are easy to fold into context instead of
+      // answering (a status question is the worst case: the turn ends, the
+      // message is silently marked read, and the human never gets an answer
+      // and never sees it asked again either).
+      //
+      // "Answered" = this turn posted a user-visible message into that same
+      // conversation (a `message.posted` side effect from reply/email reply).
+      const answeredConvos = new Set<string>()
+      for (const eff of cliSideEffectsThisTurn) {
+        if (eff.event !== 'message.posted' || !eff.visibleToUser) continue
+        if (typeof eff.conversationId === 'string' && eff.conversationId) {
+          answeredConvos.add(eff.conversationId)
+        }
+      }
       // Group by conversation so we only do one upsert per convo.
       const byConvo = new Map<string, string>()
       for (const [messageId, conversationId] of steeredMessageIds) {
+        if (!answeredConvos.has(conversationId)) continue
         byConvo.set(conversationId, messageId) // last one wins; GREATEST handles ordering server-side
       }
       // Bounded per-call timeout — without this, the finally block can

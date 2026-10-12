@@ -317,6 +317,12 @@ func (a *LedgerAdapter) Record(ctx context.Context, agentID, companyID string, c
 		InTokens:  call.Usage.InputTokens,
 		OutTokens: call.Usage.OutputTokens,
 		Reasoning: call.Usage.ReasoningTokens,
+		// Carry the cache counters + measured flag so pod rows match the shape
+		// the Node ledger writes (they were silently dropped here).
+		CachedInTokens:   call.Usage.CachedInputTokens,
+		CacheCreateTokens: call.Usage.CacheCreationTokens,
+		Measured:         call.Usage.Measured,
+		Extras:           call.Extras,
 	})
 }
 

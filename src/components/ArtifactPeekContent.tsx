@@ -297,7 +297,7 @@ function BoardPeekCard({ card, focused }: { card: BoardCard; focused: boolean })
         </div>
       )}
       <div className="text-[12.5px] font-medium leading-snug text-ink-800 line-clamp-3">{card.title}</div>
-      {(assignee || card.commentCount > 0 || card.mentions.length > 0) && (
+      {(assignee || card.commentCount > 0 || (card.mentions?.length ?? 0) > 0) && (
         <div className="mt-2 flex items-center gap-2 text-[11px] text-ink-500">
           {assignee && (
             <span className="min-w-0 inline-flex items-center gap-1.5">
@@ -306,7 +306,7 @@ function BoardPeekCard({ card, focused }: { card: BoardCard; focused: boolean })
             </span>
           )}
           {card.commentCount > 0 && <span className="ml-auto shrink-0">{card.commentCount} 条评论</span>}
-          {!assignee && card.mentions.length > 0 && <span className="truncate">@{card.mentions.slice(0, 2).join(' @')}</span>}
+          {!assignee && (card.mentions?.length ?? 0) > 0 && <span className="truncate">@{(card.mentions ?? []).slice(0, 2).join(' @')}</span>}
         </div>
       )}
     </article>

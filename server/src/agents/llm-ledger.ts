@@ -140,6 +140,10 @@ export async function recordLlmCall(rec: LlmCallRecord): Promise<void> {
       ],
     )
   } catch (err) {
+    // Inside a pod there is no DATABASE_URL — but that path never reaches here:
+    // turn.ts records through runtime.recordLlmCall (HTTP) instead. Any caller
+    // that still lands in this catch is running in the server process, where the
+    // pool is real, so a failure here means the DB itself is unhappy.
     console.warn('[llm-ledger] insert failed — dropping', err instanceof Error ? err.message : err)
   }
 }

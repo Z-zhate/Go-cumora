@@ -177,16 +177,29 @@ func TestRuntimeFullSurface(t *testing.T) {
 	}
 
 	// typing publish (CH_TYPING consumed via a subscriber).
+	//
+	// cgpool:typing is a SHARED channel and `go test ./...` runs packages in
+	// parallel, so other tests' typing events can arrive on this subscription.
+	// Read until OUR agentId shows up (bounded) instead of asserting on
+	// whichever message happened to land first.
 	typingSub := r.Subscribe(ctx, "cgpool:typing")
+	defer typingSub.Close()
 	post("/runtime/typing", fmt.Sprintf(`{"conversationId":"%s","done":false}`, convoID))
-	msg, err := typingSub.ReceiveMessage(ctx)
-	if err != nil {
-		t.Fatal(err)
+	want := `"agentId":"` + agentID + `"`
+	seen := false
+	typingDeadline := time.Now().Add(10 * time.Second)
+	for !seen && time.Now().Before(typingDeadline) {
+		rcvCtx, cancel := context.WithTimeout(ctx, time.Until(typingDeadline))
+		msg, err := typingSub.ReceiveMessage(rcvCtx)
+		cancel()
+		if err != nil {
+			break
+		}
+		seen = strings.Contains(msg.Payload, want)
 	}
-	if !strings.Contains(msg.Payload, `"agentId":"`+agentID+`"`) {
-		t.Fatalf("typing payload: %s", msg.Payload)
+	if !seen {
+		t.Fatalf("no typing payload for %s on cgpool:typing", agentID)
 	}
-	typingSub.Close()
 
 	// busy heartbeat + clear.
 	post("/runtime/busy/heartbeat", `{"ttlSec":5}`)

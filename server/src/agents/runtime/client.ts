@@ -315,6 +315,34 @@ export interface AgentRuntimeClient {
     data?: Record<string, unknown>
     stage?: string
   }): Promise<void>
+  /** Record one outbound model call in the cost ledger (llm_calls).
+   *
+   *  Cloud pods have no DB credentials — the server owns the write. Routing the
+   *  ledger through this interface (rather than llm-ledger.ts' direct pool) is
+   *  what makes pod-side spend observable at all: before, every pod insert
+   *  failed with a connection error and was dropped, so llm_calls only ever
+   *  held rows written in the server process. */
+  recordLlmCall(call: {
+    agentId: string
+    companyId?: string | null
+    runId?: string | null
+    conversationId?: string | null
+    purpose: string
+    source?: string | null
+    model: string
+    status: string
+    error?: string | null
+    latencyMs: number
+    daemonVersion?: string | null
+    extras?: Record<string, unknown> | null
+    usage: {
+      inputTokens: number
+      cachedInputTokens: number
+      cacheCreationTokens: number
+      outputTokens: number
+      reasoningTokens: number
+    } | null
+  }): Promise<void>
   /** Close out the run with final status + totals. `model` + `usage` (optional)
    *  let the server store a cache-aware effective cost for the turn. */
   finishRun(args: {

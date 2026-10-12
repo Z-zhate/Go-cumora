@@ -10,6 +10,10 @@
  * Idempotent (safe to re-run):
  *   1. group conversation titled 运营公关小组 with owner + luzhiyuan + yanjin + agent-62f6
  *   2. two active recurring calendar_events (agent_task) landing in that group
+ *   3. the 运营公关 board's terminal column renamed to the literal 'Done' (the
+ *      platform's only "card finished" signal — agenda.go LoadAgendaCards)
+ *   4. the group's static charter written to convening_info (right pane +
+ *      `cgpool convening`); the live ledger is the board in step 3
  *
  * Why a script and not the CLI: `cgpool calendar create` has no `--every`, so a
  * *recurring* event cannot be created from the CLI at all. The Go dispatcher
@@ -160,6 +164,91 @@ for (const job of SCHEDULE) {
   created.push({ id, title: job.title, action: 'created', status: 'active' })
 }
 
+// 3) board completion signal --------------------------------------------------
+// The platform's *only* "card is finished" predicate is the literal column
+// title 'Done' (agenda.go LoadAgendaCards: `col.title <> 'Done'`). This board
+// was built with Chinese column names, so any card assigned to an agent stayed
+// in that agent's agenda forever (rendered as "unfinished", capped at 10).
+// Rename the terminal column back to 'Done' and document the convention.
+// Only 'Done' is special-cased in the tree; 待预警 / 待合规复核 are free-form.
+const BOARD_TITLE = '运营公关'
+const BOARD_DONE_ALIASES = ['已放行'] // any older name for the terminal column
+const BOARD_DESCRIPTION =
+  '运营公关看板。列名 Done 是平台约定：agenda 用它判定卡片已完成，勿改名。Done = 已放行 / 已处理。'
+const { rows: boards } = await client.query(
+  `SELECT id FROM boards WHERE company_id = $1 AND title = $2 ORDER BY created_at LIMIT 1`,
+  [COMPANY, BOARD_TITLE],
+)
+let boardId = null
+if (boards.length > 0) {
+  boardId = boards[0].id
+  // Idempotent: skip if a 'Done' column already exists, so a replay (or an
+  // operator who renamed it) can't produce two.
+  await client.query(
+    `UPDATE board_columns SET title = 'Done'
+      WHERE board_id = $1
+        AND title = ANY($2::text[])
+        AND NOT EXISTS (
+          SELECT 1 FROM board_columns c2 WHERE c2.board_id = $1 AND c2.title = 'Done'
+        )`,
+    [boardId, BOARD_DONE_ALIASES],
+  )
+  await client.query(
+    `UPDATE boards SET description = $2, updated_at = NOW() WHERE id = $1`,
+    [boardId, BOARD_DESCRIPTION],
+  )
+}
+
+// 4) group charter (convening_info) -------------------------------------------
+// convening_info is INSERT-only in the platform (the sole writer is
+// climisc.go cliPullGroup, which hard-codes asks=[]); it backs the group's
+// "why this group" right pane and `cgpool convening <convo_id>`. So it holds the
+// group's *static* charter (who / why / trigger), NOT a live ledger — the live
+// ledger is the board above (待预警 / 待合规复核 / Done + card ls/move/comment).
+// Upsert on the conversation_id PK keeps the replay idempotent.
+const CHARTER = {
+  headline_lead: '运营公关小组',
+  subhead: '每日舆情巡检 → 分级研判 → 对外口径 → 合规复核 的固定流水线；取舍在群里定调后再执行',
+  who_and_why: [
+    { pid: ownerId, reason: 'owner：最终定调与放行' },
+    { pid: 'yanjin', reason: '对外文本合规判定 + 协调（轮次上限、分歧上报、台账维护）' },
+    { pid: 'luzhiyuan', reason: '舆情取数与研判、危机口径起草' },
+    { pid: 'agent-62f6', reason: '热搜→历史选题映射' },
+  ],
+  evidence: [
+    '平台已内置 convene（一个问题→成员各发言一次→convene-decision 写决策）与 /runtime/agenda（开放卡片+临近事件+停滞会话），此前本组都没接',
+    '本组此前无 convening_info、无 convene 记录、看板无 Done 列 → 协调全靠人临场',
+  ],
+  asks: [
+    '对外回应范围：现场预约一条是否值得单独占对外窗口（现结论 S4 不对外；升级阈值见处置建议 v6 §3.4）',
+    '客服问答口径的前置真值：现行适用人群 / 开放时段 / 南门入口与礼品馆归属——业务方提供前不得下发',
+    '小红书源不可用期间的替代核查方式（人工 / 换源）与恢复责任人',
+    'S2 高危两条（id 61570 / 61368）的对外口径尚未定',
+  ],
+  trigger: { kind: 'manual', reason: '分歧出现时由任一成员按【需要定调】格式上报，人在群里点起会' },
+}
+await client.query(
+  `INSERT INTO convening_info
+     (conversation_id, pulled_by_id, headline_lead, headline_tail, subhead,
+      who_and_why, evidence, asks, trigger, reasoning, status, company_id)
+   VALUES ($1,$2,$3,'',$4,$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb,'[]'::jsonb,'open',$9)
+   ON CONFLICT (conversation_id) DO UPDATE SET
+     pulled_by_id = EXCLUDED.pulled_by_id,
+     headline_lead = EXCLUDED.headline_lead,
+     headline_tail = EXCLUDED.headline_tail,
+     subhead = EXCLUDED.subhead,
+     who_and_why = EXCLUDED.who_and_why,
+     evidence = EXCLUDED.evidence,
+     asks = EXCLUDED.asks,
+     trigger = EXCLUDED.trigger,
+     reasoning = EXCLUDED.reasoning,
+     status = EXCLUDED.status,
+     company_id = EXCLUDED.company_id`,
+  [groupId, ownerId, CHARTER.headline_lead.slice(0, 200), CHARTER.subhead,
+    JSON.stringify(CHARTER.who_and_why), JSON.stringify(CHARTER.evidence),
+    JSON.stringify(CHARTER.asks), JSON.stringify(CHARTER.trigger), COMPANY],
+)
+
 /** Today at HH:MM in +08:00; rolls to tomorrow if that moment already passed. */
 function startAtFor(hhmm) {
   const now = new Date()
@@ -178,6 +267,8 @@ function startAtFor(hhmm) {
 console.log(JSON.stringify({
   companyId: COMPANY,
   group: { id: groupId, title: GROUP_TITLE, members, topic: GROUP_TOPIC },
+  board: { id: boardId, doneAliases: BOARD_DONE_ALIASES },
+  charter: { conversationId: groupId, asks: CHARTER.asks.length, whoAndWhy: CHARTER.who_and_why.length },
   schedule: created,
   nextFires: created.map((c) => ({ title: c.title })),
 }, null, 2))

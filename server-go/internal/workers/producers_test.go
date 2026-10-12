@@ -55,9 +55,22 @@ func TestEmailRetryWithSenderResendsAndPromotes(t *testing.T) {
 		INSERT INTO companies (id,name,slug) VALUES ($1,'p','p') ON CONFLICT DO NOTHING`, companyID); err != nil {
 		t.Fatal(err)
 	}
+	// Members first: the conversations AFTER INSERT trigger projects `members`
+	// into conversation_members, which FKs participants(id, company_id).
+	// Ids are per-test unique: participants_agent_id_unique is GLOBAL on id for
+	// kind='agent', so a literal 'a' from an earlier test would make this
+	// INSERT a silent no-op (ON CONFLICT DO NOTHING) and the conversation would
+	// then fail the FK.
+	memberA, memberB := "a-"+ns, "b-"+ns
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','p',$2::jsonb,$3)`,
-		convoID, `["a","b"]`, companyID); err != nil {
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		 VALUES ($1,$2,'agent','A','A','#0af','resting'),
+		        ($3,$2,'agent','B','B','#0f0','resting')`,
+		memberA, companyID, memberB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','p',$2::jsonb,$3)`,
+		convoID, fmt.Sprintf(`["%s","%s"]`, memberA, memberB), companyID); err != nil {
 		t.Fatal(err)
 	}
 	mk := func(id string, due bool) {
@@ -149,8 +162,22 @@ func TestPollExpiryTickClosesExpired(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO companies (id,name,slug) VALUES ($1,'p','p') ON CONFLICT DO NOTHING`, companyID); err != nil {
 		t.Fatal(err)
 	}
+	// Members first: the conversations AFTER INSERT trigger projects `members`
+	// into conversation_members, which FKs participants(id, company_id).
+	// Ids are per-test unique: participants_agent_id_unique is GLOBAL on id for
+	// kind='agent', so a literal 'a' from an earlier test would make this
+	// INSERT a silent no-op (ON CONFLICT DO NOTHING) and the conversation would
+	// then fail the FK.
+	memberA, memberB := "a-"+ns, "b-"+ns
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		 VALUES ($1,$2,'agent','A','A','#0af','resting'),
+		        ($3,$2,'agent','B','B','#0f0','resting')`,
+		memberA, companyID, memberB); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','p',$2::jsonb,$3)`,
-		convoID, `["a","b"]`, companyID); err != nil {
+		convoID, fmt.Sprintf(`["%s","%s"]`, memberA, memberB), companyID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -249,8 +276,22 @@ func TestEmailGCTickDeletesOrphans(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO companies (id,name,slug) VALUES ($1,'p','p') ON CONFLICT DO NOTHING`, companyID); err != nil {
 		t.Fatal(err)
 	}
+	// Members first: the conversations AFTER INSERT trigger projects `members`
+	// into conversation_members, which FKs participants(id, company_id).
+	// Ids are per-test unique: participants_agent_id_unique is GLOBAL on id for
+	// kind='agent', so a literal 'a' from an earlier test would make this
+	// INSERT a silent no-op (ON CONFLICT DO NOTHING) and the conversation would
+	// then fail the FK.
+	memberA, memberB := "a-"+ns, "b-"+ns
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		 VALUES ($1,$2,'agent','A','A','#0af','resting'),
+		        ($3,$2,'agent','B','B','#0f0','resting')`,
+		memberA, companyID, memberB); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, `INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','p',$2::jsonb,$3)`,
-		convoID, `["a","b"]`, companyID); err != nil {
+		convoID, fmt.Sprintf(`["%s","%s"]`, memberA, memberB), companyID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

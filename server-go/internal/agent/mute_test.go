@@ -18,20 +18,28 @@ func TestSchedulerMutePolicyParity(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO companies (id,name,slug) VALUES ($1,'p','p') ON CONFLICT DO NOTHING`, companyID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','p',$2::jsonb,$3)`,
-		convoID, fmt.Sprintf(`["%s","%s","human-%s"]`, agentA, agentB, ns), companyID); err != nil {
-		t.Fatal(err)
-	}
-	// agentB is muted (forever).
-	if _, err := pool.Exec(ctx, `INSERT INTO conversation_mutes (conversation_id,user_id) VALUES ($1,$2)`, convoID, agentB); err != nil {
-		t.Fatal(err)
-	}
+	// Participants BEFORE the conversation: the members projection trigger FKs
+	// participants(id, company_id), so every listed member must already exist.
+	human := "human-" + ns
 	for _, a := range []string{agentA, agentB} {
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
 			 VALUES ($1,$2,'agent','A','A','#0af','resting')`, a, companyID); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO participants (id,company_id,kind,name,initial,avatar_bg,status)
+		 VALUES ($1,$2,'human','H','H','#00f','avail')`, human, companyID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO conversations (id,kind,title,members,company_id) VALUES ($1,'group','p',$2::jsonb,$3)`,
+		convoID, fmt.Sprintf(`["%s","%s","%s"]`, agentA, agentB, human), companyID); err != nil {
+		t.Fatal(err)
+	}
+	// agentB is muted (forever).
+	if _, err := pool.Exec(ctx, `INSERT INTO conversation_mutes (conversation_id,user_id) VALUES ($1,$2)`, convoID, agentB); err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM conversation_mutes WHERE conversation_id=$1`, convoID)

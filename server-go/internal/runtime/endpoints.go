@@ -723,11 +723,13 @@ func (s *Server) handleTriage(w http.ResponseWriter, r *http.Request) {
 			RunID: "", ConversationID: "", Purpose: "inbox-triage", Source: source,
 			Model: body.Model, Status: "ok",
 			Usage: struct {
-				InputTokens       int `json:"inputTokens"`
-				CachedInputTokens int `json:"cachedInputTokens"`
-				OutputTokens      int `json:"outputTokens"`
-				ReasoningTokens   int `json:"reasoningTokens"`
-			}{InputTokens: body.Usage.InputTokens, CachedInputTokens: body.Usage.CachedInputTokens, OutputTokens: body.Usage.OutputTokens},
+				InputTokens        int  `json:"inputTokens"`
+				CachedInputTokens  int  `json:"cachedInputTokens"`
+				CacheCreationTokens int `json:"cacheCreationTokens"`
+				OutputTokens       int  `json:"outputTokens"`
+				ReasoningTokens    int  `json:"reasoningTokens"`
+				Measured           bool `json:"measured"`
+			}{InputTokens: body.Usage.InputTokens, CachedInputTokens: body.Usage.CachedInputTokens, OutputTokens: body.Usage.OutputTokens, Measured: true},
 		})
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})

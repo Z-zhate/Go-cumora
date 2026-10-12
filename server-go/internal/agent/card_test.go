@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type mentionSink struct {
@@ -87,7 +88,7 @@ func TestCardLifecycle(t *testing.T) {
 	}
 
 	// Claim assigns to me.
-	claimed, err := s.CardClaim(ctx, companyID, cardID, agentID)
+	claimed, err := s.CardClaim(ctx, r, agentID, companyID, cardID)
 	if err != nil || claimed != cardID {
 		t.Fatalf("claim: %v %v", claimed, err)
 	}
@@ -123,13 +124,13 @@ func TestCardMoveAssignRenameCommentDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	// move.
-	if err := s.CardMove(ctx, companyID, cardID, doing); err != nil {
+	if err := s.CardMove(ctx, r, agentID, companyID, cardID, doing); err != nil {
 		t.Fatalf("move: %v", err)
 	}
 
 	// assign to someone.
 	other := "agent-x-" + shortID()
-	if err := s.CardAssign(ctx, companyID, cardID, other); err != nil {
+	if err := s.CardAssign(ctx, r, agentID, companyID, cardID, other); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
 	var asg *string
@@ -139,7 +140,7 @@ func TestCardMoveAssignRenameCommentDelete(t *testing.T) {
 	}
 
 	// assign to null clears.
-	if err := s.CardAssign(ctx, companyID, cardID, "null"); err != nil {
+	if err := s.CardAssign(ctx, r, agentID, companyID, cardID, "null"); err != nil {
 		t.Fatalf("assign null: %v", err)
 	}
 	asg = nil
@@ -149,7 +150,7 @@ func TestCardMoveAssignRenameCommentDelete(t *testing.T) {
 	}
 
 	// rename.
-	if err := s.CardRename(ctx, companyID, cardID, "renamed title", nil); err != nil {
+	if err := s.CardRename(ctx, r, agentID, companyID, cardID, "renamed title", nil); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
 
@@ -158,22 +159,100 @@ func TestCardMoveAssignRenameCommentDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("comment: %v", err)
 	}
-	if err := s.CardDeleteComment(ctx, companyID, cardID, commentID, agentID); err != nil {
+	if err := s.CardDeleteComment(ctx, r, companyID, cardID, commentID, agentID); err != nil {
 		t.Fatalf("delete-comment: %v", err)
 	}
 
 	// delete card.
-	if err := s.CardDelete(ctx, companyID, cardID); err != nil {
+	if err := s.CardDelete(ctx, r, agentID, companyID, cardID); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if err := s.CardDelete(ctx, companyID, cardID); err == nil {
+	if err := s.CardDelete(ctx, r, agentID, companyID, cardID); err == nil {
 		t.Fatal("second delete should fail")
 	}
 
 	// Cross-tenant delete must fail.
 	otherCompanyID, _ := seedMemoryFixture(t, s, ctx)
-	if err := s.CardDelete(ctx, otherCompanyID, cardID); err == nil {
+	if err := s.CardDelete(ctx, r, agentID, otherCompanyID, cardID); err == nil {
 		t.Fatal("cross-tenant delete must fail")
+	}
+}
+
+func TestCardOpsPublishBoardChanged(t *testing.T) {
+	s, r, ctx := testStack(t)
+	agentID, companyID := seedMemoryFixture(t, s, ctx)
+	sink := &mentionSink{}
+
+	boardID, err := s.BoardCreate(ctx, r, agentID, companyID, "Events", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, _ := s.BoardShow(ctx, companyID, boardID)
+	todo, doing := detail.Columns[0].ID, detail.Columns[1].ID
+	cardID, err := s.CardAdd(ctx, r, sink, agentID, companyID, boardID, "evt", todo, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sub := r.Subscribe(ctx, "cgpool:boards")
+	defer sub.Close()
+	// Drain stale events (BoardCreate + CardAdd) so only op events remain.
+	drain := func() {
+		for {
+			select {
+			case <-sub.Channel():
+			default:
+				return
+			}
+		}
+	}
+	drain()
+
+	want := map[string]string{}
+	if err := s.CardMove(ctx, r, agentID, companyID, cardID, doing); err != nil {
+		t.Fatal(err)
+	}
+	want["card.moved"] = cardID
+	other := "agent-x-" + shortID()
+	if err := s.CardAssign(ctx, r, agentID, companyID, cardID, other); err != nil {
+		t.Fatal(err)
+	}
+	want["card.updated"] = cardID
+	if err := s.CardRename(ctx, r, agentID, companyID, cardID, "evt2", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CardComment(ctx, r, sink, agentID, companyID, cardID, "note"); err != nil {
+		t.Fatal(err)
+	}
+	want["card.comment.created"] = cardID
+
+	seen := map[string]string{}
+	timeout := time.After(5 * time.Second)
+	for len(seen) < len(want) {
+		select {
+		case msg := <-sub.Channel():
+			var ev map[string]any
+			if err := json.Unmarshal([]byte(msg.Payload), &ev); err != nil {
+				continue
+			}
+			if ev["type"] != "board.changed" {
+				t.Fatalf("event type must be board.changed, got %v (%s)", ev["type"], msg.Payload)
+			}
+			kind, _ := ev["kind"].(string)
+			cid, _ := ev["cardId"].(string)
+			bid, _ := ev["boardId"].(string)
+			if bid != boardID {
+				t.Fatalf("event boardId = %q, want %q", bid, boardID)
+			}
+			seen[kind] = cid
+		case <-timeout:
+			t.Fatalf("missing board.changed events: want %v, seen %v", want, seen)
+		}
+	}
+	for kind, cid := range want {
+		if seen[kind] != cid {
+			t.Fatalf("kind %s: cardId = %q, want %q", kind, seen[kind], cid)
+		}
 	}
 }
 

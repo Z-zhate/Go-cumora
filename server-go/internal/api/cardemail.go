@@ -36,9 +36,11 @@ func (s *Server) handleCardGlobal(w http.ResponseWriter, r *http.Request) {
 	var position, columnPosition int
 	var boardCreatedAt, boardUpdatedAt, columnCreatedAt, cardCreatedAt, cardUpdatedAt time.Time
 	var commentCount int64
+	var mentionsRaw json.RawMessage
 	if err := s.Auth.Pool.QueryRow(r.Context(),
 		`SELECT c.id, c.board_id, c.column_id, c.title, c.description, c.position,
 		        c.created_by, c.created_at, c.updated_at,
+		        COALESCE(c.mentions, '[]'::jsonb),
 		        b.title, b.description, b.created_by, b.created_at, b.updated_at,
 		        col.title, col.position, col.created_at,
 		        (SELECT COUNT(*) FROM board_card_comments cc WHERE cc.card_id=c.id)
@@ -47,10 +49,16 @@ func (s *Server) handleCardGlobal(w http.ResponseWriter, r *http.Request) {
 		   JOIN board_columns col ON col.id=c.column_id
 		  WHERE c.id=$1 AND b.company_id=$2`, cardID, companyID,
 	).Scan(&cardID, &boardID, &columnID, &title, &description, &position, &createdBy, &cardCreatedAt, &cardUpdatedAt,
+		&mentionsRaw,
 		&boardTitle, &boardDesc, &boardCreatedBy, &boardCreatedAt, &boardUpdatedAt,
 		&columnTitle, &columnPosition, &columnCreatedAt, &commentCount); err != nil {
 		writeErr(w, 404, "not found")
 		return
+	}
+	var mentions []string
+	_ = json.Unmarshal(mentionsRaw, &mentions)
+	if mentions == nil {
+		mentions = []string{}
 	}
 	if boardCreatedBy == "" {
 		boardCreatedBy = createdBy
@@ -65,7 +73,7 @@ func (s *Server) handleCardGlobal(w http.ResponseWriter, r *http.Request) {
 		},
 		"card": map[string]any{
 			"id": cardID, "boardId": boardID, "columnId": columnID, "title": title, "description": description,
-			"position": position, "assigneeId": nil, "commentCount": commentCount,
+			"position": position, "assigneeId": nil, "commentCount": commentCount, "mentions": mentions,
 			"createdBy": createdBy, "createdAt": cardCreatedAt.Format(time.RFC3339), "updatedAt": cardUpdatedAt.Format(time.RFC3339),
 		},
 	})

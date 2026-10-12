@@ -202,6 +202,11 @@ func TestRunTurnDrainsSteerIntoHistory(t *testing.T) {
 		{`INSERT INTO companies (id, name, slug) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, []any{companyID, "Poc", companyID}},
 		{`INSERT INTO participants (id, company_id, kind, name, initial, avatar_bg, status)
 		  VALUES ($1,$2,'agent','Poc Agent','P','#f00','avail') ON CONFLICT DO NOTHING`, []any{agentID, companyID}},
+		// The human is a member and the message author, so it needs a row before
+		// the conversation insert (the members projection trigger FKs
+		// participants(id, company_id)).
+		{`INSERT INTO participants (id, company_id, kind, name, initial, avatar_bg, status)
+		  VALUES ($1,$2,'human','Poc Human','H','#00f','avail') ON CONFLICT DO NOTHING`, []any{"human-" + ns, companyID}},
 		{`INSERT INTO conversations (id, kind, title, members, company_id) VALUES ($1,'direct','poc',$2::jsonb,$3)`,
 			[]any{convoID, fmt.Sprintf(`["%s","%s"]`, agentID, "human-"+ns), companyID}},
 		{`INSERT INTO conversation_counters (conversation_id, next_sequence) VALUES ($1, 2)`, []any{convoID}},

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/cuczhangyi/go-cumora/server-go/internal/agent"
@@ -99,15 +100,24 @@ func TestInboundEmailPersistsThreadAndPublishes(t *testing.T) {
 		t.Fatalf("email row: %s/%s/%s", direction, transport, smtpID)
 	}
 
-	// messages row exists in a kind='email' conversation with the agent + external sender as members.
+	// messages row exists in a kind='email' conversation. Only the RECOGNIZED
+	// recipient is a member: an unrecognized sender is a synthetic
+	// `external:<addr>` author marker, and conversations.members excludes those
+	// (the members projection trigger skips the same prefix), so the sender
+	// being absent here is correct rather than a missing member.
 	var kind string
 	var members []string
 	if err := pool.QueryRow(ctx, `
 		SELECT kind, members FROM conversations WHERE id=$1`, d.ConversationID).Scan(&kind, &members); err != nil {
 		t.Fatal(err)
 	}
-	if kind != "email" || len(members) < 2 {
-		t.Fatalf("conversation: kind=%s members=%v", kind, members)
+	if kind != "email" || len(members) != 1 || members[0] != agentID {
+		t.Fatalf("conversation: kind=%s members=%v, want [%s]", kind, members, agentID)
+	}
+	for _, m := range members {
+		if strings.HasPrefix(m, "external:") {
+			t.Fatalf("external author marker leaked into members: %v", members)
+		}
 	}
 
 	// CH_MESSAGE_NEW was published with the recipient agent.

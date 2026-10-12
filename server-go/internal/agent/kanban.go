@@ -139,7 +139,7 @@ func (s *Store) BoardCreate(ctx context.Context, r RedisAccess, me, companyID, t
 		return "", err
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"type": "board.cli", "kind": "board.created",
+		"type": "board.changed", "kind": "board.created",
 		"companyId": companyID, "boardId": id, "actorId": me,
 	})
 	_ = r.Publish(ctx, "cgpool:boards", string(payload))

@@ -17,6 +17,8 @@ package main
 // whenever a server-side key exists.
 //
 // Run:  YUANYU_API_KEY=yqk_... go run . -addr :8897
+//   or place YUANYU_API_KEY=... in ./pr_mock/.env (git-ignored) — loaded at
+//   startup, explicit env vars still take precedence.
 
 import (
 	"context"
@@ -30,10 +32,45 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// loadDotEnv reads KEY=VALUE lines from dir/.env (if present) and exports
+// them for keys not already in the environment. Explicit env always wins,
+// so managed deployments (k8s secrets, systemd) are unaffected. Minimal
+// parser: skips blanks and #-comments, strips matching single/double
+// quotes. Called once at startup before flags/env are resolved.
+func loadDotEnv(dir string) {
+	path := filepath.Join(dir, ".env")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		name, value, ok := strings.Cut(line, "=")
+		name = strings.TrimSpace(name)
+		if !ok || name == "" {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 {
+			if (value[0] == '"' && value[len(value)-1] == '"') ||
+				(value[0] == '\'' && value[len(value)-1] == '\'') {
+				value = value[1 : len(value)-1]
+			}
+		}
+		if _, exists := os.LookupEnv(name); !exists {
+			_ = os.Setenv(name, value)
+		}
+	}
+}
 
 const (
 	// maxUpstreamBody caps a buffered upstream reply. /monitoring/data with
@@ -343,6 +380,12 @@ func envOr(key, fallback string) string {
 }
 
 func main() {
+	// Executable-adjacent .env first (./pr_mock/.env when running the checked-in
+	// binary), then CWD/.env. First file wins per key; explicit env wins over both.
+	if exe, err := os.Executable(); err == nil {
+		loadDotEnv(filepath.Dir(exe))
+	}
+	loadDotEnv(".")
 	flag.Parse()
 
 	base := envOr("YUANYU_BASE", defaultUpstream)

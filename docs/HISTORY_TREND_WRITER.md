@@ -17,7 +17,7 @@
 6. **镜像接线**：`server-go/docker/skills-cache/` 此前**无任何 Dockerfile 引用**（悬空目录）。现已 `COPY` → `/opt/skills-go`，由 entrypoint 合并进 `/opt/skills`（claude 只认一个 skills 根）；codex 经 `ln -sfn /opt/skills /root/.codex/skills` 拿到同一份（`agenthome.go` 的同款拷贝只对 BYOA 生效，托管 pod 此前 `/root/.codex/skills` 根本不存在 → codex 引擎看到 0 个技能，本轮实测并修掉）。
 7. **`dict_mock` 是外部 mock 服务**（与 `finance_mock`/`insurance_mock`/`crm_mock` 同构）：仓库根下的独立 Go 进程，宿主机监听 `:8896`，pod 经 `host.docker.internal` 访问。`.mdx` 由该进程读取，pod 不接触辞典文件；`mdict` 二进制不进仓库，运行时自动解析（`PATH` → `uvx --from mdict-utils`）。
 
-8. **语气与口径有独立技能**：`history-topic-tone` 管机构档语气、标题硬约束（12–24 字、无感叹号问号）、禁用词表与**承诺清单**（防标题党）；`history-trend-writer` 管流程，并在第 1 段候选与第 2 段标题上引用它。两者一起分发。
+8. **语气与口径有独立技能**：`history-topic-tone` 管语气四档（机构档默认；**皇史宬档**仅限客户号成文放宽）、标题硬约束（12–24 字、无感叹号问号）、禁用词表与**承诺清单**（防标题党）；`history-trend-writer` 管流程，并在第 1 段候选与第 2 段标题上引用它；`history-narrative` 管成文结构（机构档四段式 / 皇史宬档 `引子 → 小标题章节 ×3–5 → 收口`）与皇史宬档内联样式排版。三者一起分发。
 
 ---
 
@@ -69,7 +69,7 @@
 |---|---|
 | `web_search` 查到，中华网 2026-10-08 | 据中华网 2026-10-08 报道 |
 | `cnkgraph.sh find` 命中 70 条 | 检索到相关记载 |
-| 原文来自 cnkgraph | 原文出自《唐律疏义》卷二十七 |
+| 原文来自 cnkgraph | 原文出自《唐律疏议》卷二十七 |
 | 「dict.sh 查 X 返回 found=false → 辞典未收录」 | **不写**——一律只说「联网查询」 |
 | 辞典服务不可达，降级为仅古籍检索 | **不写**；无补充材料时就事论事 |
 
@@ -119,13 +119,24 @@ server-go/docker/skills-cache/history-trend-writer/   ← 技能包（流程：�
   references/hot-sources.md        ← 五接口字段与错误码速查
 
 server-go/docker/skills-cache/history-topic-tone/     ← 技能包（口径：语气/标题/选题）
-  SKILL.md                ← 语气三档、标题硬约束、禁用词、承诺清单、自检清单
+  SKILL.md                ← 语气四档、标题硬约束、禁用词、承诺清单、自检清单
   README.md
   references/title-cases.md ← 5 组对照 + 承诺清单实操 + 6 条常见误判
 
-> 两个技能**必须一起分发**：writer 管「从热点找到史料」，tone 管「找到之后怎么写」；
-> writer 的 SKILL.md 与 proposal-template.md 直接引用 tone 的 §3/§4/§5/§9。
+server-go/docker/skills-cache/history-narrative/      ← 技能包（成文：已定题之后怎么写）
+  SKILL.md                ← 四段式（机构档）/ 皇史宬档结构 + 文笔 6 条 + 交付自检
+  README.md
+  references/wechat-layout.md ← 皇史宬档内联样式排版：三套配色令牌 + HTML 骨架 + 固定页脚
+
+> 三个技能**必须一起分发**：writer 管「从热点找到史料」，tone 管「找到之后怎么写、怎么起标题」，
+> narrative 管「已定题之后怎么成文与排版」；writer 的 SKILL.md 与 proposal-template.md 直接引用
+> tone 的 §3/§4/§5/§9，narrative 的 §一之二/§三 引用 tone §二 皇史宬档放宽项。
 > `import-history-skill.mjs` 按 `history-*` 前缀整组导入，并校验每个技能都有 SKILL.md。
+
+> **皇史宬档**（第 4 档，tone §二）：只对「发进中国第一历史档案馆公众号『皇史宬』的成文」放宽
+> 标题形态（问号 ≤1、引号可包档案原句、副题可用「揭秘/钩沉/档案里的」）、标题长度 12–30 字、
+> 结尾一句评断、仅「不难看出」一个过渡词。短名单与群回复**仍走机构档**，不放宽。
+> 成文结构见 narrative §一之二，排版令牌见 narrative `references/wechat-layout.md`。
 
 scripts/import-history-skill.mjs          ← 把技能包全部文件写进 agent_workspace
 

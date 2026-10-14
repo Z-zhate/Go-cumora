@@ -488,14 +488,47 @@ export async function tBash(
   const timeoutMs = heavyOp ? 180_000 : 60_000
 
   let abortedByCaller = false
+  let watchdogFired = false
   const result = await new Promise<{ stdout: string; stderr: string; code: number; signal: NodeJS.Signals | null }>((resolve) => {
-    const child = spawn('bash', ['-c', command], { cwd, env: childEnv, timeout: timeoutMs })
+    // Explicit stdio: a command that reads stdin (bare `cat`, `read`,
+    // `python` with no args) sees EOF immediately instead of hanging on
+    // an inherited pipe that nobody ever feeds or closes. Heredocs are
+    // unaffected — they are part of the `-c` script text, not the
+    // process stdin.
+    const child = spawn('bash', ['-c', command], { cwd, env: childEnv, timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
+    let settled = false
+    // Hard-timeout watchdog, independent of spawn's own `timeout` option:
+    // if the child (or its SIGTERM handling) survives past timeoutMs,
+    // SIGKILL it and settle as a timeout. First settler wins; the loser
+    // only clears its timer.
+    const watchdog = setTimeout(() => {
+      if (settled) return
+      watchdogFired = true
+      settled = true
+      try {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      } catch { /* race with close — ignore */ }
+      resolve({
+        stdout,
+        stderr: (stderr || '') +
+          `\n[bash] TOOL_TIMEOUT killed after ${Math.round((timeoutMs + 5_000) / 1000)}s — operation exceeded the per-command timeout.`,
+        code: 124,
+        signal: 'SIGKILL',
+      })
+    }, timeoutMs + 5_000)
+    watchdog.unref?.()
+    const settle = (value: { stdout: string; stderr: string; code: number; signal: NodeJS.Signals | null }) => {
+      if (settled) return
+      settled = true
+      clearTimeout(watchdog)
+      resolve(value)
+    }
     child.stdout.on('data', (d) => { stdout += d.toString() })
     child.stderr.on('data', (d) => { stderr += d.toString() })
-    child.on('close', (code, signal) => resolve({ stdout, stderr, code: code ?? 0, signal: signal ?? null }))
-    child.on('error', (err) => resolve({ stdout, stderr: stderr + String(err), code: 127, signal: null }))
+    child.on('close', (code, signal) => settle({ stdout, stderr, code: code ?? 0, signal: signal ?? null }))
+    child.on('error', (err) => settle({ stdout, stderr: stderr + String(err), code: 127, signal: null }))
     // Caller-supplied abort (steer interrupt). Two-phase kill mirrors
     // the docker/k8s shutdown pattern: SIGTERM first to let the shell
     // and any child of bash flush their buffers / clean up temp files,
@@ -542,7 +575,12 @@ export async function tBash(
     if (sideEffects.length === 0) sideEffects = fallbackSideEffects
   }
 
-  if (result.signal === 'SIGTERM' && result.code !== 0 && !abortedByCaller) {
+  // Timeout detection: either our watchdog fired (spawn's own `timeout`
+  // was bypassed or its SIGTERM went unheeded) or spawn's `timeout`
+  // killed the child (SIGTERM, non-zero, not a steer abort).
+  const timedOut = watchdogFired ||
+    (result.signal === 'SIGTERM' && result.code !== 0 && !abortedByCaller)
+  if (timedOut && !abortedByCaller) {
     result.stderr = (result.stderr || '') +
       `\n[bash] killed after ${Math.round(timeoutMs / 1000)}s — operation exceeded the per-command timeout.`
   }
@@ -572,9 +610,49 @@ export async function tBash(
     }
   }
 
+  // Stable error-kind classification for the model. The `error` string
+  // keeps its existing `combined.slice(0, 400)` shape (downstream
+  // parsers depend on it); `errorKind` is the machine-readable enum.
+  // Exit-code conventions come from the mock CLIs: exit 2 =
+  // MOCK_SERVICE_UNREACHABLE (dict.sh/yy.sh), exit 3 = MOCK_HTTP_<code>.
+  const classifyBashErrorKind = ():
+    | 'tool_timeout'
+    | 'mock_unreachable'
+    | 'mock_http'
+    | 'exit_nonzero' => {
+    if (timedOut) return 'tool_timeout'
+    if (result.code === 2) return 'mock_unreachable'
+    if (result.code === 3) return 'mock_http'
+    return 'exit_nonzero'
+  }
+  if (timedOut) {
+    const combinedTimeout = (result.stdout + (result.stderr ? '\n--- stderr ---\n' + result.stderr : '')).trim()
+    const elapsedS = Math.round((Date.now() - t0) / 1000)
+    return {
+      ok: false,
+      output: {
+        stdout: result.stdout,
+        stderr: result.stderr,
+        exitCode: result.code,
+        errorKind: 'tool_timeout',
+      },
+      durationMs: Date.now() - t0,
+      display: {
+        name: 'bash',
+        arg: command.length > 70 ? command.slice(0, 70) + '…' : command,
+        status: `timeout · killed after ${elapsedS}s`,
+        detail: combinedTimeout.length > 1400 ? combinedTimeout.slice(0, 1400) + '\n…' : (combinedTimeout || '(no output)'),
+        icon: 'github',
+      },
+      // Stable TOOL_TIMEOUT prefix first (skill docs reference this
+      // marker), existing combined output preserved after it.
+      error: `TOOL_TIMEOUT: ${combinedTimeout}`.slice(0, 400),
+    }
+  }
   const ok = result.code === 0
   const combined = (result.stdout + (result.stderr ? '\n--- stderr ---\n' + result.stderr : '')).trim()
   const output: Record<string, unknown> = { stdout: result.stdout, stderr: result.stderr, exitCode: result.code }
+  if (!ok) output.errorKind = classifyBashErrorKind()
   if (sideEffects.length > 0) output.sideEffects = sideEffects
   if (sideEffectsMalformedLineCount > 0) {
     output.sideEffectsParseFailed = true

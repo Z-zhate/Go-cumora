@@ -470,7 +470,7 @@ entrypoint 把 `/opt/skills-go` 以 no-clobber 方式合并进 `/opt/skills`，�
 # 陆知远（pr-* 三技能）—— 脚本内 AGENT_ID/COMPANY 默认值需按需覆盖
 node scripts/provision-pr-agent.mjs <agentId> <companyId>
 
-# 史鉴（history-* 两技能）
+# 史鉴（history-* 三技能：trend-writer / topic-tone / narrative）
 node scripts/import-history-skill.mjs <agentId>
 
 # fangjie 的 95 个里，只有 account-advisor / compliance-guard / expo-leads / intel-weekly /

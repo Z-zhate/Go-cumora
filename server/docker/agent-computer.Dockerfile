@@ -104,6 +104,22 @@ RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debia
 #   RUN pip3 install --no-cache-dir --break-system-packages \
 #         --no-index --find-links=/wheels python-docx==1.1.2 openpyxl==3.1.5
 # See deploy/README.md.
+# ─── network: mirrors + proxy (build-time only — never baked into the image) ──
+# Builds behind a slow link stall for tens of minutes on the default registries.
+# Both knobs are ARGs on purpose: turning them into ENV would leak into the
+# running pod and break its own outbound calls (the pod has no host proxy).
+#
+#   NPM_REGISTRY  npm tarball registry. Defaults to the npmmirror CN mirror;
+#                 override with --build-arg NPM_REGISTRY=https://registry.npmjs.org
+#   GITHUB_PROXY  curl proxy for github.com release downloads (yt-dlp,
+#                 opencli-extension). Empty = direct. On a host with a local
+#                 proxy use e.g. --build-arg GITHUB_PROXY=http://host.docker.internal:7890
+#
+# Declared here (below the long apt layer) so changing either arg does not
+# invalidate the apt/image cache and re-download the whole toolchain.
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+ARG GITHUB_PROXY=
+
 RUN pip3 install --no-cache-dir --break-system-packages \
       python-docx==1.1.2 \
       openpyxl==3.1.5 \
@@ -123,7 +139,7 @@ COPY --from=uv-stage /uv /uvx /usr/local/bin/
 # to do A/V postprocessing. Pinned for reproducibility — bump when a
 # new extractor fix is needed.
 ARG YT_DLP_VERSION=2026.03.17
-RUN curl -fsSL "https://github.com/yt-dlp/yt-dlp/releases/download/${YT_DLP_VERSION}/yt-dlp" \
+RUN curl -fsSL -x "${GITHUB_PROXY}" "https://github.com/yt-dlp/yt-dlp/releases/download/${YT_DLP_VERSION}/yt-dlp" \
       -o /usr/local/bin/yt-dlp \
   && chmod +x /usr/local/bin/yt-dlp
 
@@ -143,9 +159,9 @@ ARG OPENCLI_EXTENSION_VERSION=1.0.15
 # root (residual permission prompts must become clean denials, not hangs).
 ARG CLAUDE_CODE_VERSION=2.1.259
 ARG CODEX_CLI_VERSION=0.153.4
-RUN npm install -g "@jackwener/opencli@${OPENCLI_CLI_VERSION}" \
- && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
- && npm install -g "@openai/codex@${CODEX_CLI_VERSION}"
+RUN npm install -g --registry="${NPM_REGISTRY}" "@jackwener/opencli@${OPENCLI_CLI_VERSION}" \
+ && npm install -g --registry="${NPM_REGISTRY}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+ && npm install -g --registry="${NPM_REGISTRY}" "@openai/codex@${CODEX_CLI_VERSION}"
 
 # Bundle the OpenCLI browser-bridge extension. Chrome needs the unpacked
 # extension directory passed via --load-extension, so we unzip at build
@@ -154,7 +170,7 @@ RUN npm install -g "@jackwener/opencli@${OPENCLI_CLI_VERSION}" \
 # release bumps the extension version, update OPENCLI_EXTENSION_VERSION
 # above accordingly.
 RUN mkdir -p /opt/opencli-extension \
-  && curl -fsSL "https://github.com/jackwener/opencli/releases/download/v${OPENCLI_CLI_VERSION}/opencli-extension-v${OPENCLI_EXTENSION_VERSION}.zip" -o /tmp/opencli-ext.zip \
+  && curl -fsSL -x "${GITHUB_PROXY}" "https://github.com/jackwener/opencli/releases/download/v${OPENCLI_CLI_VERSION}/opencli-extension-v${OPENCLI_EXTENSION_VERSION}.zip" -o /tmp/opencli-ext.zip \
   && unzip -q /tmp/opencli-ext.zip -d /opt/opencli-extension \
   && rm /tmp/opencli-ext.zip \
   && ls /opt/opencli-extension

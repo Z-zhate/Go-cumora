@@ -909,6 +909,39 @@ async function loadFaces(participantIds: string[]): Promise<Array<{ id: string; 
  */
 const lastCompletedInbox = new Map<string, string>()
 
+/** Maximum wall-clock time for a whole turn. A turn stuck on a hung
+ *  tool (or a hung model stream) ends here no matter what: the current
+ *  batch is aborted, `turn.failed{reason:'turn_deadline'}` is
+ *  recorded, and the user-visible failure notice goes out. Env-tunable;
+ *  `0` disables the wall-clock leg (idle leg still applies).
+ *  15min default: long but finite — real report-generation turns finish
+ *  well inside it, and a truly-stuck turn must not burn 30min again. */
+export function turnWallMaxMs(): number {
+  const raw = Number(process.env.TURN_WALL_MAX_MS)
+  if (!Number.isFinite(raw) || raw < 0) return 15 * 60_000
+  return raw
+}
+
+/** Maximum continuous silence inside a turn: no `model.response` and no
+ *  `tool.finished` for this long means the turn is stuck (a tool batch
+ *  is hung, or the model stream died silently). Fires the same failure
+ *  path as the wall clock with `reason:'no_progress'`. Env-tunable;
+ *  `0` disables the idle leg (wall leg still applies). 90s default:
+ *  comfortably above a slow-but-alive LLM hop + tool round-trip, far
+ *  below the "user thinks it's dead" threshold. */
+export function turnIdleMaxMs(): number {
+  const raw = Number(process.env.TURN_IDLE_MAX_MS)
+  if (!Number.isFinite(raw) || raw < 0) return 90_000
+  return raw
+}
+
+/** Same command (verbatim `command` string) failing this many times in
+ *  one turn stops the turn: the failure output is not fed back to the
+ *  model for another retry — we take the failure branch + user-visible
+ *  notice instead. Turn-local counter (dropped at turn end), so a
+ *  command that fails in one turn may still be tried in the next. */
+export const SAME_COMMAND_FAIL_CAP = 3
+
 /** Maximum LLM hops per turn. Raised 4 → 8 → 100 → 200 as we kept
  *  hitting real production cases where models needed long tool chains
  *  (Iris's video-download incident at 4-hop; multi-step research tasks
@@ -1763,7 +1796,7 @@ export async function runAgentTurn(agentId: string, options: AgentTurnOptions = 
   // and then goes silent because the loop ran out of headroom. 'budget'
   // = the 75%-budget guard fired. Used to emit `turn.cap_reached` for
   // observability.
-  let loopExitReason: 'max_hops' | 'budget' | 'turn_status' | 'protocol_violation' = 'max_hops'
+  let loopExitReason: 'max_hops' | 'budget' | 'turn_status' | 'protocol_violation' | 'turn_deadline' = 'max_hops'
   let statusHeartbeat: ReturnType<typeof setInterval> | null = null
   // Steering busy-lease heartbeat. The cgpool-server reads
   // cgpool:busy:<agentId> when a new user message lands to decide
@@ -1775,6 +1808,24 @@ export async function runAgentTurn(agentId: string, options: AgentTurnOptions = 
   // (skipped on fingerprint match). Committed back to agent_workspace
   // in the finally block, then torn down regardless of outcome.
   let namespace: FsNamespace | null = null
+  // Turn deadlines (stuck-turn watchdog): wall-clock start + last-progress
+  // stamp. `lastProgressAt` advances on every `model.response` and every
+  // `tool.finished` — anything else (heartbeats, status changes) does NOT
+  // touch it. Checked at the top of every hop and around the tool batch.
+  const turnStartedAt = Date.now()
+  let lastProgressAt = turnStartedAt
+  // Set once a deadline leg fires: steers arriving after this point are
+  // NOT drained into the dead turn — they stay in the messages table for
+  // the next wake's loadInbox (self-healing by design).
+  let turnDeadlineFired: 'turn_deadline' | 'no_progress' | null = null
+  // Set only by the repeat-command cap below: distinguishes "result loop
+  // already recorded turn.failed, break the hop loop now" from the
+  // loop-top watchdog path (which breaks on its own before any model call).
+  let repeatCommandCapFired = false
+  // Turn-local consecutive-failure counter per verbatim bash command.
+  // Hitting SAME_COMMAND_FAIL_CAP ends the turn via the failure path.
+  // Dynamic per-turn keys (insert at runtime) — Map is the right shape.
+  const bashFailCounts = new Map<string, number>()
   const stopStatusHeartbeat = () => {
     if (!statusHeartbeat) return
     clearInterval(statusHeartbeat)
@@ -1804,7 +1855,11 @@ export async function runAgentTurn(agentId: string, options: AgentTurnOptions = 
           kind: 'status.heartbeat',
           level: 'debug',
           title: `Agent is still ${status}`,
-          data: { status },
+          // progressAgeMs lets any reader of the event trail tell a
+          // live-but-slow turn (small age) from a stuck one (age
+          // climbing toward the idle deadline). Title/stage/frequency
+          // unchanged — no UI surface moves.
+          data: { status, progressAgeMs: Date.now() - lastProgressAt },
           stage: status,
         }))
         .catch((err) => console.error(`[turn] ${agentId} failed to heartbeat ${status}`, err))
@@ -2451,6 +2506,12 @@ Mechanics:
     hopNumber: number,
     draftAssistantText: string | null = null,
   ): Promise<boolean> => {
+    // Deadline already fired: the turn is dead — do NOT drain steers
+    // into it. The messages stay in the `messages` table and the next
+    // wake's loadInbox picks them up (the same self-healing path that
+    // recovered the yanjin session). No `turn.steered` row is emitted
+    // for the dead turn.
+    if (turnDeadlineFired || repeatCommandCapFired) return false
     if (!canDrainSteer(agentId)) return false
     const batch = drainSteer(agentId)
     if (!batch || batch.length === 0) return false
@@ -2522,6 +2583,46 @@ Mechanics:
   // we no longer feed it back as previous_response_id.
 
   for (let hop = 0; hop < MAX_HOPS; hop++) {
+    // Stuck-turn watchdog: checked at the top of every hop, BEFORE any
+    // model call or tool dispatch. Either leg ends the turn through the
+    // standard failure path (turn.failed + user-visible notice +
+    // finishRun failed) so a hung batch can never burn 30min silently.
+    // `0` on either knob disables that leg.
+    const wallMax = turnWallMaxMs()
+    const idleMax = turnIdleMaxMs()
+    const wallElapsed = Date.now() - turnStartedAt
+    const idleElapsed = Date.now() - lastProgressAt
+    const firedReason: 'turn_deadline' | 'no_progress' | null =
+      (wallMax > 0 && wallElapsed >= wallMax) ? 'turn_deadline'
+      : (idleMax > 0 && idleElapsed >= idleMax) ? 'no_progress'
+      : null
+    if (firedReason) {
+      turnDeadlineFired = firedReason
+      loopExitReason = 'turn_deadline'
+      finalStatus = 'failed'
+      finalSummary = firedReason === 'turn_deadline'
+        ? `Turn exceeded wall-clock limit (${Math.round(wallElapsed / 1000)}s of ${Math.round(wallMax / 1000)}s)`
+        : `Turn made no progress for ${Math.round(idleElapsed / 1000)}s (no model.response / tool.finished)`
+      finalError = finalSummary
+      await runtime.recordEvent({
+        runId, agentId, companyId: runCompanyId,
+        kind: 'turn.failed',
+        level: 'error',
+        title: finalSummary,
+        data: {
+          reason: firedReason,
+          hop: hop + 1,
+          wallElapsedMs: wallElapsed,
+          idleElapsedMs: idleElapsed,
+          wallMaxMs: wallMax,
+          idleMaxMs: idleMax,
+          toolCallCount,
+        },
+        stage: 'failed',
+      }).catch((eventErr) => console.error(`[turn] ${agentId} failed to record deadline event`, eventErr))
+      break
+    }
+
     // Auto-compaction: when the previous hop's reported usage crosses the
     // soft threshold, reshape `history` BEFORE sending it. compactHistory()
     // first truncates oversized function_call_output payloads in place,
@@ -2896,6 +2997,8 @@ Mechanics:
       },
       stage: toolCalls.length > 0 ? 'tools_pending' : 'model_done',
     })
+    // The model answered — the turn is alive regardless of what it asked.
+    lastProgressAt = Date.now()
     if (toolCalls.length === 0) {
       const hopText = Array.from(streamState.responseTextByPart.values()).join('\n').trim()
       // Steering: if any user messages arrived during this hop, the
@@ -3047,42 +3150,116 @@ Mechanics:
       batchAbortController,
       toolCalls.map((tc) => tc.name),
     )
-    const toolResults = await Promise.all(toolCalls.map(async (tc) => {
-      const parsedArgs = parseToolArgs(tc.arguments)
-      const t0 = Date.now()
-      await runtime.recordEvent({
-        runId, agentId, companyId: runCompanyId,
-        kind: 'tool.started',
-        title: `${tc.name} started`,
-        data: { hop: hop + 1, callId: tc.call_id, name: tc.name, args: parsedArgs },
-        stage: `tool_${tc.name}`,
-      }).catch(() => { /* observability best-effort */ })
-      try {
-        const result = await executePodTool({
-          agentId, name: tc.name, argsJson: tc.arguments, ns: namespace,
-          signal: batchAbortController.signal,
-        })
-        return { tc, result }
-      } catch (err) {
-        return {
-          tc,
-          result: {
-            ok: false,
-            output: null,
-            error: errorText(err),
-            durationMs: Date.now() - t0,
-            display: {
-              name: tc.name,
-              arg: '',
-              status: 'crashed',
-              detail: errorText(err),
-            },
-          } satisfies ToolResult,
-        }
+    // Batch-level idle race: a single hung tool (a `grep /` that outlives
+    // its spawn timeout, a wedged CLI call) must not pin the whole batch
+    // forever. When the idle deadline passes with the batch still in
+    // flight, abort the batch through the SAME controller steers use AND
+    // settle the batch unconditionally: cooperative tools (real tBash)
+    // resolve `aborted:true` on their own; non-cooperative ones (a stub
+    // that ignores the signal, a wedged SDK call) get a synthetic
+    // `aborted:true` result so the turn can proceed to the loop-top
+    // watchdog, which ends it with `reason:'no_progress'`. Finished
+    // tools keep their real results either way.
+    const batchIdleMs = turnIdleMaxMs()
+    let batchIdleFired = false
+    const toolResults = await new Promise<Array<{ tc: (typeof toolCalls)[number]; result: ToolResult }>>((resolveBatch) => {
+      let settledCount = 0
+      const results = new Array<{ tc: (typeof toolCalls)[number]; result: ToolResult } | null>(toolCalls.length).fill(null)
+      let done = false
+      const finish = () => {
+        if (done) return
+        done = true
+        clearTimeout(batchIdleTimer)
+        resolveBatch(results.map((r, i) =>
+          r ?? {
+            tc: toolCalls[i],
+            result: {
+              ok: false,
+              aborted: true,
+              output: { stdout: '', stderr: '', exitCode: null, aborted: true, abortReason: 'batch_idle_timeout' },
+              error: `tool batch exceeded idle limit (${Math.round(batchIdleMs / 1000)}s) without settling`,
+              durationMs: batchIdleMs,
+              display: { name: toolCalls[i].name, arg: '', status: 'aborted · idle', detail: 'batch idle timeout' },
+            } satisfies ToolResult,
+          },
+        ))
       }
-    }))
+      const batchIdleTimer = batchIdleMs > 0
+        ? setTimeout(() => {
+          batchIdleFired = true
+          try {
+            batchAbortController.abort()
+          } catch { /* already aborted — ignore */ }
+          finish()
+        }, batchIdleMs)
+        : undefined
+      batchIdleTimer?.unref?.()
+      toolCalls.forEach((tc, i) => {
+        void (async () => {
+          const parsedArgs = parseToolArgs(tc.arguments)
+          const t0 = Date.now()
+          await runtime.recordEvent({
+            runId, agentId, companyId: runCompanyId,
+            kind: 'tool.started',
+            title: `${tc.name} started`,
+            data: { hop: hop + 1, callId: tc.call_id, name: tc.name, args: parsedArgs },
+            stage: `tool_${tc.name}`,
+          }).catch(() => { /* observability best-effort */ })
+          try {
+            const result = await executePodTool({
+              agentId, name: tc.name, argsJson: tc.arguments, ns: namespace,
+              signal: batchAbortController.signal,
+            })
+            results[i] = { tc, result }
+          } catch (err) {
+            results[i] = {
+              tc,
+              result: {
+                ok: false,
+                output: null,
+                error: errorText(err),
+                durationMs: Date.now() - t0,
+                display: {
+                  name: tc.name,
+                  arg: '',
+                  status: 'crashed',
+                  detail: errorText(err),
+                },
+              } satisfies ToolResult,
+            }
+          }
+          settledCount += 1
+          // Late arrivals after an idle-timeout finish() are dropped:
+          // finish() already resolved the batch with synthetic aborted
+          // results, and the turn is ending — recording them would emit
+          // duplicate tool.finished rows for the same call_id.
+          if (settledCount >= toolCalls.length) finish()
+        })()
+      })
+    })
     clearActiveToolBatch(agentId)
     const anyAborted = toolResults.some(({ result }) => result.aborted)
+    if (batchIdleFired) {
+      // The batch outlived the idle deadline: at least one tool was
+      // aborted by US (not by a steer). Tools that finished before the
+      // abort keep their results below; the turn itself ends at the next
+      // loop-top check with `no_progress` — but record the batch-level
+      // cause here so the trail shows WHERE the stall was.
+      await runtime.recordEvent({
+        runId, agentId, companyId: runCompanyId,
+        kind: 'turn.batch_idle_aborted',
+        level: 'warn',
+        title: `Tool batch exceeded idle limit (${Math.round(batchIdleMs / 1000)}s); aborted in-flight tools`,
+        data: {
+          hop: hop + 1,
+          idleMaxMs: batchIdleMs,
+          abortedCalls: toolResults
+            .filter(({ result }) => result.aborted)
+            .map(({ tc, result }) => ({ callId: tc.call_id, name: tc.name, durationMs: result.durationMs })),
+        },
+        stage: 'batch_idle_aborted',
+      }).catch(() => { /* observability best-effort */ })
+    }
     for (const { tc, result } of toolResults) {
       await runtime.recordEvent({
         runId, agentId, companyId: runCompanyId,
@@ -3101,6 +3278,62 @@ Mechanics:
         stage: result.ok ? 'tool_done' : 'tool_error',
       }).catch(() => { /* observability best-effort */ })
       toolCallCount += 1
+      // Only a tool that RAN counts as progress (ok or failed). An
+      // aborted tool — steer interrupt or batch idle timeout — is by
+      // definition a stall, not forward motion: stamping it would let a
+      // permanently-hung tool loop forever (abort → stamp → next hop →
+      // hang → abort …) without the loop-top watchdog ever firing.
+      // Steer-aborted batches are safe without a stamp: the model.response
+      // stamp from this hop is still fresh, so the watchdog won't
+      // false-fire before the steer drains on the lines below.
+      if (!result.aborted) lastProgressAt = Date.now()
+      // Same-command failure cap: a verbatim bash command failing
+      // SAME_COMMAND_FAIL_CAP times in one turn ends the turn through
+      // the failure path instead of feeding the same failure back to
+      // the model for another doomed retry. Steer-aborted tools don't
+      // count (the user interrupted, the command wasn't broken).
+      // Success resets the counter — only CONSECUTIVE failures trip it.
+      if (tc.name === 'bash' && !result.aborted) {
+        const cmd = (() => {
+          try {
+            const parsed = parseToolArgs(tc.arguments) as Record<string, unknown>
+            return typeof parsed.command === 'string' ? parsed.command : null
+          } catch {
+            return null
+          }
+        })()
+        if (cmd !== null) {
+          if (result.ok) {
+            bashFailCounts.delete(cmd)
+          } else {
+            const fails = (bashFailCounts.get(cmd) ?? 0) + 1
+            bashFailCounts.set(cmd, fails)
+            if (fails >= SAME_COMMAND_FAIL_CAP) {
+              finalStatus = 'failed'
+              finalSummary = `Stopped after the same command failed ${fails} times: ${cmd.length > 120 ? cmd.slice(0, 120) + '…' : cmd}`
+              finalError = finalSummary
+              loopExitReason = 'turn_deadline'
+              turnDeadlineFired = 'no_progress'
+              repeatCommandCapFired = true
+              await runtime.recordEvent({
+                runId, agentId, companyId: runCompanyId,
+                kind: 'turn.failed',
+                level: 'error',
+                title: finalSummary,
+                data: {
+                  reason: 'repeat_command_failure',
+                  hop: hop + 1,
+                  command: cmd.length > 500 ? cmd.slice(0, 500) + '…' : cmd,
+                  consecutiveFailures: fails,
+                  toolCallCount,
+                },
+                stage: 'failed',
+              }).catch((eventErr) => console.error(`[turn] ${agentId} failed to record repeat-failure event`, eventErr))
+              break
+            }
+          }
+        }
+      }
       if (result.ok && tc.name === 'set_turn_status') {
         const status = turnStatusOutput(result.output)
         if (status) {
@@ -3152,6 +3385,11 @@ Mechanics:
     // id=call_id fails with "404 Item with id 'call_...' not found".
     history.push(...assistantOutputItems, ...outs)
     nextInput = history
+    // Repeat-command failure cap fired inside the result loop above:
+    // `finalStatus` is already 'failed' and `turn.failed` is recorded.
+    // Break the hop loop now — do NOT drain steers, verify completion,
+    // or continue into another model hop on a dead turn.
+    if (repeatCommandCapFired) break
     if (!streamState.responseUsage) {
       totalTokensThisTurn = estimateHistoryTokens(history)
     }

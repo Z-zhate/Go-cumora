@@ -7,9 +7,10 @@
  * Usage: node scripts/import-history-skill.mjs <agentId> <companyId>
  *   e.g. node scripts/import-history-skill.mjs shijian co-298fc111585c
  *
- * Imports EVERY directory named `history-*` (currently history-trend-writer and
- * history-topic-tone — the latter is the tone/title spec the former defers to,
- * so they must ship together). Every file under each skill dir is imported, not
+ * Imports EVERY directory named `history-*` (history-trend-writer, history-topic-tone
+ * and history-narrative — the tone/title spec and the narrative/layout spec the former
+ * defers to, so all three must ship together). Every file under each skill dir is
+ * imported, not
  * just SKILL.md, so scripts and references resolve from the agent's workspace.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'

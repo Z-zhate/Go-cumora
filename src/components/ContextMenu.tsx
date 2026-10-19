@@ -9,6 +9,7 @@
  * can travel right to it without the panel slamming shut mid-trajectory.
  * The whole stack closes on outside click / Esc / leaf activation.
  */
+import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -84,7 +85,12 @@ export function ContextMenu({ x, y, items, onClose, _isChild }: Props) {
   const openItem = openSubmenuIdx !== null ? items[openSubmenuIdx] : null
   const submenuOpen = !!openItem?.submenu && submenuAnchor !== null
 
-  return (
+  // Portal to body: in browser mode the whole app sits inside a centered
+  // card with `backdrop-blur`, which (like `filter`) becomes the containing
+  // block for `position: fixed` descendants — a `left: clientX` menu rendered
+  // inline would land offset by the card's viewport origin instead of under
+  // the cursor. Portaling escapes that context so viewport coords stay exact.
+  return createPortal(
     <>
       <div
         ref={ref}
@@ -149,9 +155,10 @@ export function ContextMenu({ x, y, items, onClose, _isChild }: Props) {
           onClose={onClose}
         />
       )}
-    </>
+    </>,
+    document.body,
   )
-}
+ }
 
 /** Renders a child ContextMenu next to its hovered parent row. Placement
  *  prefers the right edge but flips to the left if there's no room. */

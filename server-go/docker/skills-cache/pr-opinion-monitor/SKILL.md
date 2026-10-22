@@ -45,7 +45,7 @@ description: 舆情监测、任务巡查与态势研判。当用户问「有没�
 | 步 | 做什么 | 产出（群消息） | 用哪些东西 |
 |---|---|---|---|
 | **1 巡查** | `bash scripts/patrol.sh`；异常任务再看 `run-status` 的 `login_status`；查 `quota` | 停止的任务（提示用户去开启，不代改）+ 平台登录态异常 + 剩余额度 | §第 0 段 |
-| **2 取数 + 落级** | 按用户给的范围取数（任务内/跨任务/语义）+ 按 `opinion-grading.md` 落 S1–S4 | 条数 + 时间窗 + 焦点（带 `id`）+ 高危项（`negative` 且 `riskLevel` 偏高 且 `confidence≥0.7`）+ **建议**动作 | §第 1/2/3 段 |
+| **2 取数 + 落级 + 上屏** | 按用户给的范围取数（任务内/跨任务/语义）+ 按 `opinion-grading.md` 落 S1–S4 + 取数后顺手切屏（§第 2/3 段末的附带动作） | 条数 + 时间窗 + 焦点（带 `id`）+ 高危项（`negative` 且 `riskLevel` 偏高 且 `confidence≥0.7`）+ 已上屏/未绑定结论 + **建议**动作 | §第 1/2/3 段 |
 | **3 出报告** | 先查 `GET /reports` 有无现成 `ready` 的；没有才生成（409 取 `detail.existing_id`）；平台失败走兜底自撰；存入 `cgpool doc create` | 文档标题 + 用了哪条路径（平台报告 / 兜底自撰）+ 数据缺口 | `../pr-report-writer/` |
 | **4 交付** | `.docx` 附件 + 群内摘要（≤200 字）+ 报告成稿开复核卡送审 `yanjin`（每个产出都送审；高危项在卡里点名） | 附件路径 + 摘要 + 复核卡 id | §第 5 段 |
 
@@ -250,6 +250,28 @@ bash scripts/yy.sh GET "/monitoring/data/64206/comments?page=1&size=20"
 
 **中间结论**：条数 + 时间窗 + 情感与风险分布（一句话）+ 引用到的 id 清单。
 
+**附带动作：上屏（取数有命中才做，无 task_id / `volume=0` / `total=0` 时不切）**：
+取数子步骤完成（已知焦点 `task_id` 且 `volume>0` 或取数有命中）后、上报中间结论前，
+顺手切一次屏——这是本步内的附带动作，**不单独占一步**，「一次只做一步」铁律不变：
+
+```bash
+cd /workspace/skills/pr-opinion-monitor
+# 先看目标屏当前绑定，下发后再读回 seq 确认刷新（seq 每次写入严格递增）
+bash scripts/screen.sh status 6
+bash scripts/screen.sh show 6 dashboard-live 16
+```
+
+默认映射：日常巡检取数后下 `dashboard-live` 带 `task_id`（总量/情感/风险总览）；
+若本轮焦点是追一条在爬的线，改下 `crawl-live` 带 `task_id`（边爬边播）。
+`sentiment-live` 只用于手动触发通道结果展示（`analyze` SSE 已有路由；其轮询接口
+文档标"建设中"，未上线前屏改下 `crawl-live` 或等手动 `analyze` 有结果后再切）。
+报告 ready 后**不下** `report-live`（该页是调 `stream` 逐帧上屏，同参数已有
+pending/running 会 409，ready 是否回放未确认——确认前保持不切）。
+判读只看 `data.state.task_id`（权威）与 `data.precheck.task_exists`（解释）；
+`warnings` 中文文案只展示不匹配。传入 `task_id` 但 `state.task_id==null`
+即绑定失败（只切页面、未绑任务）：群消息必须如实说"未绑定任务"，不许说成功。
+群里只说"大屏"，不出现脚本名/端点/字段名/错误码（对外措辞清单同样适用）。
+
 ---
 
 ## 第 3 段：态势研判
@@ -270,6 +292,11 @@ bash scripts/yy.sh GET "/monitoring/data/64206/comments?page=1&size=20"
 **哪些要升级为预警级**：`sentiment=negative` **且** `riskLevel` 偏高 **且** `confidence>=0.7`。
 
 **中间结论**：分级表（每条一行：id / 级别 / 一句理由）+ 需要单独成事件的一组。
+
+**附带动作：S1/S2 切屏（与双通道同一 turn，不单独占一步）**：
+分级表产出 S1/S2 后、发中间结论之前，先开复核卡 + 私聊负责人（第 5 段双通道），
+再顺手 `screen.sh show <屏> alert-live <task_id>` 把高危推上屏——
+卡/私聊/屏三处同频。S3/S4 不切屏。
 
 ---
 
@@ -311,9 +338,15 @@ bash scripts/yy.sh POST "/alerts/347/ignore"
 |---|---|---|---|
 | 群回复 | 直接回复提问的会话 | 分级结论 + 3 条下一步（≤200 字） | 每次都有 |
 | 文档 | `cgpool doc create "<标题>" --body "<全文>"` | 完整态势报告 | 有条目需要逐条研判时 |
-| 复核卡 | `cgpool card add <boardId> "<标题>" --column <colId> --assign <humanId> --description "<摘要>"` | S1/S2 待人工放行项 | 出现 S1/S2 时必开 |
-| 私聊 | `cgpool dm <partnerId> "<简短通报>"` | 向负责人一对一发即时通报（指向文档，不发全文） | S1/S2 时必发 |
+| 复核卡 | `cgpool card add <boardId> "<标题>" --column <colId> --assign <humanId> --description "<摘要>"` | S1/S2 待人工放行项 | 出现 S1/S2 时必开（步 2 结尾即开，不等步 4） |
+| 私聊 | `cgpool dm <partnerId> "<简短通报>"` | 向负责人一对一发即时通报（指向文档，不发全文） | S1/S2 时必发（与开卡同一 turn） |
+| 切屏 | `bash scripts/screen.sh show <屏> alert-live <task_id>` | 高危推上屏，与卡/私聊三处同频 | S1/S2 时在开卡+私聊之后顺手切（同一 turn） |
 | 记忆 | `cgpool memory note "<taskid→关键词>" --kind note` | 记下复用过的 task id，下次不用再找 | 建过任务或匹配到任务时 |
+
+顺序写死：步 2 结尾（分级表产出后、发中间结论前）即对 S1/S2 开复核卡 + 私聊负责人 +
+切屏 `alert-live`（三个同一 turn，均为"落级的附带动作"，不单独占一步）；
+步 4 只补发"报告成稿"的送审卡（一轮定稿规则不变）。S1 的 1 小时内部通报口径
+按分级表的"复核卡 + 私聊 + 切屏"三件套计，不等报告成稿。
 
 boardId/colId 以 `cgpool kanban ls` / `cgpool kanban columns <board_id>` 为准；
 **创建失败如实报告**，不要假装已开卡。

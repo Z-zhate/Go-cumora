@@ -76,11 +76,11 @@ go run . -allow-caller-key                             # 无服务端 key 时转
 | `GET /reports`、`/reports/{id}` | 缓存 60s |
 | `POST /reports`、`DELETE /reports/{id}`、`POST /reports/{id}/export` | 透传；失效 `/reports` |
 | `POST /reports/stream`、`POST /reports/{id}/verify` | **SSE 透传** |
-| `GET /dashboard/overview|realtime|trends|insights` | 缓存 60s |
+| `GET /dashboard/overview\|realtime\|trends\|insights` | 缓存 60s |
+| `GET /screens`、`GET /screens/{id}` | **不缓存**（大屏前端 2s 轮询，必须反映当前指令） |
+| `POST /screens/{id}/show` | 透传；**失效 `/screens` 缓存**（读无缓存，失效保两个读口径一致） |
+| `GET /monitoring/tasks/{id}/crawl-live`、`GET /monitoring/tasks/{id}/sentiment-live` | **不缓存**（任务 live 轮询） |
 | `POST /keyword-ai/generate` | 缓存 300s（同 body） |
-| `GET /notifications` | 缓存 30s |
-| `PUT /notifications/read-all` | 透传 |
-| `GET /health` | 透传（上游存活探测） |
 
 未列出的路径返回 Go `ServeMux` 的 404 —— 镜像只暴露上面这张表。
 

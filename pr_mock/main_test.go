@@ -577,3 +577,95 @@ func TestInvalidatePrefixIsPrefixScoped(t *testing.T) {
 		t.Errorf("unrelated path was evicted")
 	}
 }
+
+func TestScreensSingleIsNeverCached(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"state":{"page":"dashboard-live"}}}`
+	mirror, _ := newTestServer(t, f)
+
+	for i := range 3 {
+		_, _, hdr := get(t, mirror.URL, "/screens/1", "GET", "")
+		if hdr != "" {
+			t.Errorf("call %d cache header = %q, want empty (screen poll is uncached)", i+1, hdr)
+		}
+	}
+	if n := f.seen("/screens/1"); n != 3 {
+		t.Errorf("upstream hits = %d, want 3 (2s poll must reach upstream)", n)
+	}
+}
+
+func TestScreensShowPassthroughInvalidatesList(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"state":{"page":"crawl-live","task_id":1}}}`
+	mirror, _ := newTestServer(t, f)
+
+	body := `{"page":"crawl-live","task_id":1}`
+	req, _ := http.NewRequest("POST", mirror.URL+"/screens/1/show", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer caller-supplied")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("POST show: %v", err)
+	}
+	raw, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("status = %d, want 200", res.StatusCode)
+	}
+	got := f.lastRequest()
+	if got.Method != "POST" || got.Path != "/screens/1/show" {
+		t.Errorf("upstream %s %s, want POST /screens/1/show", got.Method, got.Path)
+	}
+	if got.Body != body {
+		t.Errorf("upstream body = %s, want byte-identical %s", got.Body, body)
+	}
+	if auth := got.Header.Get("Authorization"); auth != "Bearer test-key" {
+		t.Errorf("upstream Authorization = %q, want the server-side key", auth)
+	}
+	if ct := got.Header.Get("Content-Type"); ct != "application/json" {
+		t.Errorf("upstream Content-Type = %q, want application/json", ct)
+	}
+	if string(raw) != f.body {
+		t.Errorf("response was rewritten:\n got %s\nwant %s", raw, f.body)
+	}
+
+	// The list read after a show write must reach upstream (no stale cache).
+	f.body = `{"code":200,"message":"ok","data":{"items":[]}}`
+	_, _, hdr := get(t, mirror.URL, "/screens", "GET", "")
+	if hdr != "" {
+		t.Errorf("GET /screens after show cache header = %q, want empty (uncached)", hdr)
+	}
+	if n := f.seen("/screens"); n != 1 {
+		t.Errorf("GET /screens upstream hits = %d, want 1", n)
+	}
+}
+
+func TestApiV1PrefixIsNotProxied(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{}}`
+	mirror, _ := newTestServer(t, f)
+
+	code, _, _ := get(t, mirror.URL, "/api/v1/screens", "GET", "")
+	if code != 404 {
+		t.Fatalf("status = %d, want 404 (mirror paths never carry /api/v1)", code)
+	}
+	if n := f.seen("/api/v1/screens"); n != 0 {
+		t.Errorf("upstream hits = %d, want 0 (unlisted path must not reach upstream)", n)
+	}
+}
+
+func TestCrawlLiveIsNeverCached(t *testing.T) {
+	f := newFakeUpstream()
+	f.body = `{"code":200,"message":"ok","data":{"progress":0.5}}`
+	mirror, _ := newTestServer(t, f)
+
+	for i := range 3 {
+		_, _, hdr := get(t, mirror.URL, "/monitoring/tasks/16/crawl-live", "GET", "")
+		if hdr != "" {
+			t.Errorf("call %d cache header = %q, want empty (live poll is uncached)", i+1, hdr)
+		}
+	}
+	if n := f.seen("/monitoring/tasks/16/crawl-live"); n != 3 {
+		t.Errorf("upstream hits = %d, want 3 (live poll must reach upstream)", n)
+	}
+}

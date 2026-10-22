@@ -168,6 +168,17 @@ var routes = []route{
 	{pattern: "GET /dashboard/trends", ttl: 60 * time.Second},
 	{pattern: "GET /dashboard/insights", ttl: 60 * time.Second},
 
+	// ── big screens (poll-driven: the six frontends poll single-screen
+	// state every 2s, so reads must never be cached; a show write is
+	// uncached by nature and drops both screen reads).
+	{pattern: "GET /screens"},
+	{pattern: "GET /screens/{id}"},
+	{pattern: "POST /screens/{id}/show", invalidate: []string{"/screens"}},
+
+	// ── per-task live poll endpoints backing the crawl / sentiment screens.
+	{pattern: "GET /monitoring/tasks/{id}/crawl-live"},
+	{pattern: "GET /monitoring/tasks/{id}/sentiment-live"},
+
 	// ── keyword AI, notifications, exports ──────────────────────────────
 	{pattern: "POST /keyword-ai/generate", ttl: 300 * time.Second},
 	{pattern: "GET /notifications", ttl: 30 * time.Second},

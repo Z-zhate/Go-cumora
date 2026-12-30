@@ -1,84 +1,23 @@
-# Logs
-logs
+# 安装依赖、构建和可重新生成的缓存
+node_modules/
+dist/
+.pnpm-store/
+.pnpm-cache/
+.pnpm-state/
+*.tsbuildinfo
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+.skills-restore.tar
+.restore-skills.py
 
-# Editor
-.vscode/*
-!.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-.claude/
-
-# Dependencies
-node_modules
-dist
-dist-ssr
-
-# Wrangler local cache (workers/*/.wrangler/) — build artifacts + auth state
-.wrangler/
-
-# Tauri / Capacitor
-src-tauri/target
-android/.gradle
-android/build
-ios/build
-ios/App/build
-ios/App/DerivedData
-ios/App/Pods
-ios/App/App/public
-ios/.swiftpm
-ios/App/App.xcodeproj/xcuserdata
-ios/App/App.xcodeproj/project.xcworkspace/xcuserdata
-ios/App/.symlinks
-.cap-tmp/
-
-# TestFlight archive / IPA outputs from `xcodebuild archive`
-/build/Cgpool.xcarchive
-/build/ipa
-/build/sim
-
-# Electron builder output
-release/
-
-# Runtime-generated user content (AI portraits + image uploads)
-server/uploads/
-
-# Backup files left by one-off scripts (e.g. icon regeneration)
-*.prev.png
-
-# Local database dumps (76MB+, exceeds GitHub's file-size guidance)
-database_backup/
-
-# Local env / secrets
+# 个人数据、模型配置、访问码
+personal/data/
+personal/.test-data*/
 .env
+.env.personal
 .env.local
 .env.*.local
-*.tsbuildinfo
 
-# tsc emissions of vite.config.ts (build artifacts)
-vite.config.js
-vite.config.d.ts
-*.tsbuildinfo
-server/k8s/*.prod.yaml
-docs/HANDOFF.md
-android/app/google-services.json
-
-# Python bytecode caches (skill scripts are run in-place on the host too)
-__pycache__/
-*.pyc
-
-# 迁移部署包（含镜像与数据库 dump，不入库）
-ubuntu_deploy/
-
-# 本机 mock 服务运行时（二进制/日志/pid，不入库）
-mocks-local/
+# 编辑器和系统文件
+.vscode/
+.idea/
+.DS_Store

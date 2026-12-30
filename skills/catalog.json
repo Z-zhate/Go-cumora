@@ -1,0 +1,690 @@
+[
+  {
+    "id": "fullstack-developer",
+    "name": "fullstack-developer",
+    "description": "Modern web development expertise covering React, Node.js, databases, and full-stack architecture. Use when: building web applications, developing APIs, creating frontends, setting up databases, deploying web apps, or when user mentions React, Next.js, Express, REST API, GraphQL, MongoDB, PostgreSQL, or full-stack development.",
+    "category": "编程开发",
+    "kind": "main",
+    "path": "fullstack-developer/SKILL.md"
+  },
+  {
+    "id": "go",
+    "name": "go",
+    "description": "Expert in Go/Golang development with focus on APIs, microservices, and clean architecture",
+    "category": "编程开发",
+    "kind": "main",
+    "path": "go/SKILL.md"
+  },
+  {
+    "id": "golang-pro",
+    "name": "golang-pro",
+    "description": "Implements concurrent Go patterns using goroutines and channels, designs and builds microservices with gRPC or REST, optimizes Go application performance with pprof, and enforces idiomatic Go with generics, interfaces, and robust error handling. Use when building Go applications requiring concurrent programming, microservices architecture, or high-performance systems. Invoke for goroutines, channels, Go generics, gRPC integration, CLI tools, benchmarks, or table-driven testing.",
+    "category": "编程开发",
+    "kind": "main",
+    "path": "golang-pro/SKILL.md"
+  },
+  {
+    "id": "golang-performance",
+    "name": "golang-performance",
+    "description": "Golang performance optimization patterns and methodology - if X bottleneck, then apply Y. Covers allocation reduction, CPU efficiency, memory layout, GC tuning, pooling, caching, and hot-path optimization. Use when profiling or benchmarks have identified a bottleneck and you need the right optimization pattern to fix it. Also use when performing performance code review to suggest improvements or benchmarks that could help identify quick performance gains. Not for measurement methodology (see golang-benchmark skill) or debugging workflow (see golang-troubleshooting skill).\"",
+    "category": "编程开发",
+    "kind": "main",
+    "path": "golang-performance/SKILL.md"
+  },
+  {
+    "id": "goframe-v2",
+    "name": "goframe-v2",
+    "description": "GoFrame development skill. TRIGGER when writing/modifying Go files, implementing services, creating APIs, or database operations. DO NOT TRIGGER for frontend/shell scripts.",
+    "category": "编程开发",
+    "kind": "main",
+    "path": "goframe-v2/SKILL.md"
+  },
+  {
+    "id": "vue-best-practices",
+    "name": "vue-best-practices",
+    "description": "MUST be used for Vue.js tasks. Strongly recommends Composition API with `<script setup>` and TypeScript as the standard approach. Covers Vue 3, SSR, Volar, vue-tsc. Load for any Vue, .vue files, Vue Router, Pinia, or Vite with Vue work. ALWAYS use Composition API unless the project explicitly requires Options API.",
+    "category": "编程开发",
+    "kind": "main",
+    "path": "vue-best-practices/SKILL.md"
+  },
+  {
+    "id": "eino-guide",
+    "name": "eino-guide",
+    "description": "Eino framework overview, concepts, and navigation. Use when a user asks general questions about Eino, needs help getting started, wants to understand the architecture, or is unsure which Eino skill to use. Eino is a Go framework for building LLM applications with components, orchestration graphs, and an agent development kit.",
+    "category": "AI 与 Agent",
+    "kind": "main",
+    "path": "eino-guide/SKILL.md"
+  },
+  {
+    "id": "eino-agent",
+    "name": "eino-agent",
+    "description": "Eino ADK agent construction, middleware, and runner. Use when a user needs to build an AI Agent, configure ChatModelAgent with ReAct pattern, use middleware (filesystem, tool search, tool reduction, summarization, plan-task, skill, agents.md), set up the Runner for event-driven execution, implement human-in-the-loop with interrupt/resume, use Cancel/Retry/Failover for model resilience, build push-based multi-turn loops with TurnLoop, or wrap agents as tools. Covers ChatModelAgent, DeepAgents, and TurnLoop.",
+    "category": "AI 与 Agent",
+    "kind": "main",
+    "path": "eino-agent/SKILL.md"
+  },
+  {
+    "id": "eino-component",
+    "name": "eino-component",
+    "description": "Eino component selection, configuration, and usage. Use when a user needs to choose or configure a ChatModel, AgenticModel, Embedding, Retriever, Indexer, Tool, Document loader/parser/transformer, Prompt template, or Callback handler. Covers all component interfaces and their implementations in eino-ext including OpenAI, Claude, Gemini, Ark, Ollama, Milvus, Elasticsearch, Redis, MCP tools, and more.",
+    "category": "AI 与 Agent",
+    "kind": "main",
+    "path": "eino-component/SKILL.md"
+  },
+  {
+    "id": "eino-compose",
+    "name": "eino-compose",
+    "description": "Eino orchestration with Graph, Chain, and Workflow. Use when a user needs to build multi-step pipelines, compose components into executable graphs, handle streaming between nodes, use branching or parallel execution, manage state with checkpoints, or understand the Runnable abstraction. Covers Graph (directed graph with cycles), Chain (linear sequential), and Workflow (DAG with field mapping).",
+    "category": "AI 与 Agent",
+    "kind": "main",
+    "path": "eino-compose/SKILL.md"
+  },
+  {
+    "id": "rag-engineer",
+    "name": "rag-engineer",
+    "description": "Expert in building Retrieval-Augmented Generation systems. Masters embedding models, vector databases, chunking strategies, and retrieval optimization for LLM applications. Use when: building RAG, vector search, embeddings, semantic search, document retrieval.\"",
+    "category": "AI 与 Agent",
+    "kind": "main",
+    "path": "rag-engineer/SKILL.md"
+  },
+  {
+    "id": "playwright",
+    "name": "playwright",
+    "description": "Use when the task requires automating a real browser from the terminal (navigation, form filling, snapshots, screenshots, data extraction, UI-flow debugging) via `playwright-cli` or the bundled wrapper script.",
+    "category": "浏览器与性能",
+    "kind": "main",
+    "path": "playwright/SKILL.md"
+  },
+  {
+    "id": "web-perf",
+    "name": "web-perf",
+    "description": "Analyzes web performance using Chrome DevTools MCP. Measures Core Web Vitals (LCP, INP, CLS) and supplementary metrics (FCP, TBT, Speed Index), identifies render-blocking resources, network dependency chains, layout shifts, caching issues, and accessibility gaps. Use when asked to audit, profile, debug, or optimize page load performance, Lighthouse scores, or site speed. Biases towards retrieval from current documentation over pre-trained knowledge.",
+    "category": "浏览器与性能",
+    "kind": "main",
+    "path": "web-perf/SKILL.md"
+  },
+  {
+    "id": "Kami",
+    "name": "kami",
+    "description": "Typeset professional documents and product landing pages: resumes, one-pagers, white papers, letters, portfolios, slide decks, landing pages. Warm parchment, ink-blue accent, serif-led hierarchy. CN uses TsangerJinKai02, EN uses Charter, JA uses YuMincho (best-effort). Triggers on \"做 PDF / 排版 / 一页纸 / 白皮书 / 作品集 / 简历 / PPT / slides / 落地页 / 官网 / landing page / product page\", or \"build me a resume / make a one-pager / design a slide deck / turn this into a PDF / make this presentable / create a landing page\".",
+    "category": "文档与数据",
+    "kind": "main",
+    "path": "Kami/SKILL.md"
+  },
+  {
+    "id": "pdf",
+    "name": "pdf",
+    "description": "Use when tasks involve reading, creating, or reviewing PDF files where rendering and layout matter; prefer visual checks by rendering pages (Poppler) and use Python tools such as `reportlab`, `pdfplumber`, and `pypdf` for generation and extraction.",
+    "category": "文档与数据",
+    "kind": "main",
+    "path": "pdf/SKILL.md"
+  },
+  {
+    "id": "ppt-creator",
+    "name": "ppt-creator",
+    "description": "Create professional slide decks from topics or documents. Generates structured content with data-driven charts, speaker notes, and complete PPTX files. Applies persuasive storytelling principles (Pyramid Principle, assertion-evidence). Supports multiple formats (Marp, PowerPoint). Use for presentations, pitches, slide decks, or keynotes.",
+    "category": "文档与数据",
+    "kind": "main",
+    "path": "ppt-creator/SKILL.md"
+  },
+  {
+    "id": "excel-analysis",
+    "name": "Excel Analysis",
+    "description": "Analyze Excel spreadsheets, create pivot tables, generate charts, and perform data analysis. Use when analyzing Excel files, spreadsheets, tabular data, or .xlsx files.",
+    "category": "文档与数据",
+    "kind": "main",
+    "path": "excel-analysis/SKILL.md"
+  },
+  {
+    "id": "data-analyzer",
+    "name": "Data Analyzer",
+    "description": "Advanced data analysis, pattern detection, and insight generation from structured and unstructured datasets",
+    "category": "文档与数据",
+    "kind": "main",
+    "path": "data-analyzer/SKILL.md"
+  },
+  {
+    "id": "output-skill",
+    "name": "full-output-enforcement",
+    "description": "Overrides default LLM truncation behavior. Enforces complete code generation, bans placeholder patterns, and handles token-limit splits cleanly. Apply to any task requiring exhaustive, unabridged output.",
+    "category": "文档与数据",
+    "kind": "main",
+    "path": "output-skill/SKILL.md"
+  },
+  {
+    "id": "frontend-design",
+    "name": "frontend-design",
+    "description": "Create distinctive, production-grade frontend interfaces with high design quality. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics.",
+    "category": "产品与界面",
+    "kind": "main",
+    "path": "frontend-design/SKILL.md"
+  },
+  {
+    "id": "product-designer",
+    "name": "product-designer",
+    "description": "Product design across UI/UX, design systems, prototyping, and user research. Use when creating user journey maps, building wireframes, defining design tokens and component systems, planning usability tests, or establishing design principles.",
+    "category": "产品与界面",
+    "kind": "main",
+    "path": "product-designer/SKILL.md"
+  },
+  {
+    "id": "product-manager-toolkit",
+    "name": "product-manager-toolkit",
+    "description": "Essential tools and frameworks for modern product management, from discovery to delivery.\"",
+    "category": "产品与界面",
+    "kind": "main",
+    "path": "product-manager-toolkit/SKILL.md"
+  },
+  {
+    "id": "ui-ux-pro-max",
+    "name": "ui-ux-pro-max",
+    "description": "UI/UX design intelligence for web and mobile. Includes 50+ styles, 161 color palettes, 57 font pairings, 161 product types, 99 UX guidelines, and 25 chart types across 10 stacks (React, Next.js, Vue, Svelte, SwiftUI, React Native, Flutter, Tailwind, shadcn/ui, and HTML/CSS). Actions: plan, build, create, design, implement, review, fix, improve, optimize, enhance, refactor, and check UI/UX code. Projects: website, landing page, dashboard, admin panel, e-commerce, SaaS, portfolio, blog, and mobile app. Elements: button, modal, navbar, sidebar, card, table, form, and chart. Styles: glassmorphism, claymorphism, minimalism, brutalism, neumorphism, bento grid, dark mode, responsive, skeuomorphism,",
+    "category": "产品与界面",
+    "kind": "main",
+    "path": "ui-ux-pro-max/SKILL.md"
+  },
+  {
+    "id": "impeccable",
+    "name": "impeccable",
+    "description": "Use when the user wants to design, redesign, shape, critique, audit, polish, clarify, distill, harden, optimize, adapt, animate, colorize, extract, or otherwise improve a frontend interface. Covers websites, landing pages, dashboards, product UI, app shells, components, forms, settings, onboarding, and empty states. Handles UX review, visual hierarchy, information architecture, cognitive load, accessibility, performance, responsive behavior, theming, anti-patterns, typography, fonts, spacing, layout, alignment, color, motion, micro-interactions, UX copy, error states, edge cases, i18n, and reusable design systems or tokens. Also use for bland designs that need to become bolder or more deligh",
+    "category": "产品与界面",
+    "kind": "main",
+    "path": "impeccable/SKILL.md"
+  },
+  {
+    "id": "taste-skill",
+    "name": "design-taste-frontend",
+    "description": "Anti-slop frontend skill for landing pages, portfolios, and redesigns. The agent reads the brief, infers the right design direction, and ships interfaces that do not look templated. Real design systems when applicable, audit-first on redesigns, strict pre-flight check.",
+    "category": "设计风格",
+    "kind": "main",
+    "path": "taste-skill/SKILL.md"
+  },
+  {
+    "id": "taste-skill-v1",
+    "name": "design-taste-frontend-v1",
+    "description": "The original v1 taste-skill, preserved for projects depending on its exact behavior. The current default is `design-taste-frontend` (v2 experimental), which is a substantial rewrite. Use this v1 install name only if you need exact backward compatibility.",
+    "category": "设计风格",
+    "kind": "main",
+    "path": "taste-skill-v1/SKILL.md"
+  },
+  {
+    "id": "gpt-tasteskill",
+    "name": "gpt-taste",
+    "description": "Elite UX/UI & Advanced GSAP Motion Engineer. Enforces Python-driven true randomization for layout variance, strict AIDA page structure, wide editorial typography (bans 6-line wraps), gapless bento grids, strict GSAP ScrollTriggers (pinning, stacking, scrubbing), inline micro-images, and massive section spacing.",
+    "category": "设计风格",
+    "kind": "main",
+    "path": "gpt-tasteskill/SKILL.md"
+  },
+  {
+    "id": "minimalist-skill",
+    "name": "minimalist-ui",
+    "description": "Clean editorial-style interfaces. Warm monochrome palette, typographic contrast, flat bento grids, muted pastels. No gradients, no heavy shadows.",
+    "category": "设计风格",
+    "kind": "main",
+    "path": "minimalist-skill/SKILL.md"
+  },
+  {
+    "id": "brutalist-skill",
+    "name": "industrial-brutalist-ui",
+    "description": "Raw mechanical interfaces fusing Swiss typographic print with military terminal aesthetics. Rigid grids, extreme type scale contrast, utilitarian color, analog degradation effects. For data-heavy dashboards, portfolios, or editorial sites that need to feel like declassified blueprints.",
+    "category": "设计风格",
+    "kind": "main",
+    "path": "brutalist-skill/SKILL.md"
+  },
+  {
+    "id": "soft-skill",
+    "name": "high-end-visual-design",
+    "description": "Teaches the AI to design like a high-end agency. Defines the exact fonts, spacing, shadows, card structures, and animations that make a website feel expensive. Blocks all the common defaults that make AI designs look cheap or generic.",
+    "category": "设计风格",
+    "kind": "main",
+    "path": "soft-skill/SKILL.md"
+  },
+  {
+    "id": "redesign-skill",
+    "name": "redesign-existing-projects",
+    "description": "Upgrades existing websites and apps to premium quality. Audits current design, identifies generic AI patterns, and applies high-end design standards without breaking functionality. Works with any CSS framework or vanilla CSS.",
+    "category": "设计风格",
+    "kind": "main",
+    "path": "redesign-skill/SKILL.md"
+  },
+  {
+    "id": "stitch-skill",
+    "name": "stitch-design-taste",
+    "description": "Semantic Design System Skill for Google Stitch. Generates agent-friendly DESIGN.md files that enforce premium, anti-generic UI standards — strict typography, calibrated color, asymmetric layouts, perpetual micro-motion, and hardware-accelerated performance.",
+    "category": "设计风格",
+    "kind": "main",
+    "path": "stitch-skill/SKILL.md"
+  },
+  {
+    "id": "ysc-pc-adaptive-spec",
+    "name": "ysc-pc-adaptive-spec",
+    "description": "Use when designing, implementing, reviewing, or handing off new desktop PC pages that must follow the YuanShuCloud 1440-3840 adaptive specification. Covers responsive layout decisions, Figma handoff, breakpoint and token usage, page templates, media rules, and the required platform-page shells for new PC UI design and frontend development.",
+    "category": "PC 布局规范",
+    "kind": "main",
+    "path": "ysc-pc-adaptive-spec/SKILL.md"
+  },
+  {
+    "id": "ysc-pc-adaptive-team",
+    "name": "ysc-pc-adaptive-team",
+    "description": "Use when designing, implementing, reviewing, or checking new desktop PC pages that must follow the YuanShuCloud 1440-3840 adaptive specification. Covers UI design decisions, Figma handoff, frontend layout implementation, page-shell rules, platform-page shell rules, and static compliance checks from a bundled, portable source of truth that can be used across agents and repositories.",
+    "category": "PC 布局规范",
+    "kind": "main",
+    "path": "ysc-pc-adaptive-team/SKILL.md"
+  },
+  {
+    "id": "brandkit",
+    "name": "brandkit",
+    "description": "Premium brand-kit image generation skill for creating high-end brand-guidelines boards, logo systems, identity decks, and visual-world presentations. Trained for minimalist, cinematic, editorial, dark-tech, luxury, cultural, security, gaming, developer-tool, and consumer-app brand systems. Optimized for intentional logo concepting, refined composition, sparse typography, strong symbolic meaning, premium mockups, art-directed imagery, and flexible grid layouts.",
+    "category": "图片与艺术",
+    "kind": "main",
+    "path": "brandkit/SKILL.md"
+  },
+  {
+    "id": "algorithmic-art",
+    "name": "algorithmic-art",
+    "description": "Creating algorithmic art using p5.js with seeded randomness and interactive parameter exploration. Use this when users request creating art using code, generative art, algorithmic art, flow fields, or particle systems. Create original algorithmic art rather than copying existing artists' work to avoid copyright violations.",
+    "category": "图片与艺术",
+    "kind": "main",
+    "path": "algorithmic-art/SKILL.md"
+  },
+  {
+    "id": "image-to-code-skill",
+    "name": "image-to-code",
+    "description": "Elite website image-to-code skill for Codex. For visually important web tasks, it must first generate the design image(s) itself, deeply analyze them, then implement the website to match them as closely as possible. In Codex, it must prefer large, readable, section-specific images instead of tiny compressed boards, generate fresh standalone images for sections or detail views instead of cropping old ones, avoid lazy under-generation, avoid cards-inside-cards-inside-cards UI, and keep the hero clean, spacious, readable, and visible on a small laptop.",
+    "category": "图片与艺术",
+    "kind": "main",
+    "path": "image-to-code-skill/SKILL.md"
+  },
+  {
+    "id": "imagegen-frontend-web",
+    "name": "imagegen-frontend-web",
+    "description": "Elite frontend image-direction skill for generating premium, conversion-aware website design references. CRITICAL OUTPUT RULE — generate ONE separate horizontal image FOR EVERY section. A landing page with 8 sections produces 8 images. Never compress multiple sections into one image. Enforces composition variety (not always left-text / right-image), background-image freedom, varied CTAs, varied hero scales (giant / mid / mini minimalist), narrative concept spine, second-read moments, and a single consistent palette across all images. Optimized for landing pages, marketing sites, and product comps that developers or coding models can accurately recreate.",
+    "category": "图片与艺术",
+    "kind": "main",
+    "path": "imagegen-frontend-web/SKILL.md"
+  },
+  {
+    "id": "imagegen-frontend-mobile",
+    "name": "imagegen-frontend-mobile",
+    "description": "Elite mobile app image-generation skill for creating premium, app-native screen concepts and flows. Designed for iOS, Android, and cross-platform mobile products. Prioritizes clean hierarchy, comfortably readable text, strong multi-screen consistency, controlled color palettes, non-generic creative direction, textured surfaces, image-led composition, tasteful custom iconography, and clean phone mockup framing. By default, screens should be shown inside a subtle premium iPhone or similar phone mockup with a visible frame, while the main focus stays on the app content itself. This skill generates images only. It does not write code.",
+    "category": "图片与艺术",
+    "kind": "main",
+    "path": "imagegen-frontend-mobile/SKILL.md"
+  },
+  {
+    "id": "excalidraw-diagram",
+    "name": "excalidraw-diagram",
+    "description": "Generate Excalidraw diagrams from text content. Supports three output modes - Obsidian (.md), Standard (.excalidraw), and Animated (.excalidraw with animation order). Triggers on \"Excalidraw\", \"画图\", \"流程图\", \"思维导图\", \"可视化\", \"diagram\", \"标准Excalidraw\", \"standard excalidraw\", \"Excalidraw动画\", \"动画图\", \"animate\".",
+    "category": "图片与艺术",
+    "kind": "main",
+    "path": "excalidraw-diagram/SKILL.md"
+  },
+  {
+    "id": "seedance-2.0",
+    "name": "seedance-20",
+    "description": "This skill should be used when creating, improving, or troubleshooting Seedance 2.0 video on any surface - Dreamina, Jimeng, CapCut, Doubao, Volcengine/Ark, BytePlus, Runway's Seedance route, fal, or third-party provider/router surfaces such as EvoLink, OpenRouter, Kie.ai, PiAPI, LaoZhang, Runware, ModelsLab, AI/ML API, MuAPI, SeeGen, and Segmind - including text/image/video/reference-to-video prompts, first/last frame, dialogue, lip-sync and audio, IP-safe rewrites, API, pricing and model-ID questions, and zh/ja/ko/es/ru prompt work. Not for non-Seedance models (Sora, Veo, Kling, Runway's own Gen models) or image-only prompting.\"",
+    "category": "视频",
+    "kind": "main",
+    "path": "seedance-2.0/SKILL.md"
+  },
+  {
+    "id": "obsidian",
+    "name": "obsidian",
+    "description": "Integration with Obsidian vault for managing notes, tasks, and knowledge when working with Claude. Supports adding notes, creating tasks, and organizing project documentation. Updated with 2025-2026 best practices including MOCs, properties, practical organization patterns, and Obsidian CLI (1.12+).",
+    "category": "个人知识管理",
+    "kind": "main",
+    "path": "obsidian/SKILL.md"
+  },
+  {
+    "id": "obsidian-automation",
+    "name": "Obsidian Automation",
+    "description": "Automate Obsidian knowledge management, note linking, and personal knowledge base workflows",
+    "category": "个人知识管理",
+    "kind": "main",
+    "path": "obsidian-automation/SKILL.md"
+  },
+  {
+    "id": "obsidian-bases",
+    "name": "obsidian-bases",
+    "description": "Create and edit Obsidian Bases (.base files) with views, filters, formulas, and summaries. Use when working with .base files, creating database-like views of notes, or when the user mentions Bases, table views, card views, filters, or formulas in Obsidian.",
+    "category": "个人知识管理",
+    "kind": "main",
+    "path": "obsidian-bases/SKILL.md"
+  },
+  {
+    "id": "obsidian-canvas-creator",
+    "name": "obsidian-canvas-creator",
+    "description": "Create Obsidian Canvas files from text content, supporting both MindMap and freeform layouts. Use this skill when users want to visualize content as an interactive canvas, create mind maps, or organize information spatially in Obsidian format.",
+    "category": "个人知识管理",
+    "kind": "main",
+    "path": "obsidian-canvas-creator/SKILL.md"
+  },
+  {
+    "id": "obsidian-cli",
+    "name": "obsidian-cli",
+    "description": "Interact with Obsidian vaults using the Obsidian CLI to read, create, search, and manage notes, tasks, properties, and more. Also supports plugin and theme development with commands to reload plugins, run JavaScript, capture errors, take screenshots, and inspect the DOM. Use when the user asks to interact with their Obsidian vault, manage notes, search vault content, perform vault operations from the command line, or develop and debug Obsidian plugins and themes.",
+    "category": "个人知识管理",
+    "kind": "main",
+    "path": "obsidian-cli/SKILL.md"
+  },
+  {
+    "id": "obsidian-markdown",
+    "name": "obsidian-markdown",
+    "description": "Create and edit Obsidian Flavored Markdown with wikilinks, embeds, callouts, properties, and other Obsidian-specific syntax. Use when working with .md files in Obsidian, or when the user mentions wikilinks, callouts, frontmatter, tags, embeds, or Obsidian notes.",
+    "category": "个人知识管理",
+    "kind": "main",
+    "path": "obsidian-markdown/SKILL.md"
+  },
+  {
+    "id": "cloudflare",
+    "name": "cloudflare",
+    "description": "Comprehensive Cloudflare platform skill covering Workers, Pages, storage (KV, D1, R2), AI (Workers AI, Vectorize, Agents SDK), feature flags (Flagship), networking (Tunnel, Spectrum), security (WAF, DDoS), and infrastructure-as-code (Terraform, Pulumi). Use for any Cloudflare development task. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "cloudflare/SKILL.md"
+  },
+  {
+    "id": "cloudflare-one",
+    "name": "cloudflare-one",
+    "description": "Guides Cloudflare One Zero Trust and SASE work across Access, Gateway, WARP, Tunnel, Cloudflare WAN, DLP, CASB, device posture, and identity. Use when designing, configuring, troubleshooting, or reviewing Cloudflare One deployments. Retrieval-first: use current Cloudflare docs/API schemas instead of embedded product docs.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "cloudflare-one/SKILL.md"
+  },
+  {
+    "id": "cloudflare-one-migrations",
+    "name": "cloudflare-one-migrations",
+    "description": "Plans migrations from Zscaler ZIA/ZPA, Palo Alto, legacy VPN, SWG, or SASE stacks to Cloudflare One. Use for migration assessments, policy mapping, rollout plans, and parity/gap analysis.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "cloudflare-one-migrations/SKILL.md"
+  },
+  {
+    "id": "cloudflare-email-service",
+    "name": "cloudflare-email-service",
+    "description": "Send and receive transactional emails with Cloudflare Email Service (Email Sending + Email Routing). Use when building email sending (Workers binding or REST API), email routing, Agents SDK email handling, or integrating email into any app — Workers, Node.js, Python, Go, etc. Also use for email deliverability, SPF/DKIM/DMARC, wrangler email setup, MCP email tools, or when a coding agent needs to send emails. Even for simple requests like \"add email to my Worker\" — this skill has critical config details.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "cloudflare-email-service/SKILL.md"
+  },
+  {
+    "id": "agents-sdk",
+    "name": "agents-sdk",
+    "description": "Build AI agents on Cloudflare Workers using the Agents SDK. Load when creating stateful agents, durable workflows, real-time WebSocket apps, scheduled tasks, MCP servers, chat applications, voice agents, or browser automation. Covers Agent class, state management, callable RPC, Workflows, durable execution, queues, retries, observability, and React hooks. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "agents-sdk/SKILL.md"
+  },
+  {
+    "id": "durable-objects",
+    "name": "durable-objects",
+    "description": "Create and review Cloudflare Durable Objects. Use when building stateful coordination (chat rooms, multiplayer games, booking systems), implementing RPC methods, SQLite storage, alarms, WebSockets, or reviewing DO code for best practices. Covers Workers integration, wrangler config, and testing with Vitest. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "durable-objects/SKILL.md"
+  },
+  {
+    "id": "sandbox-sdk",
+    "name": "sandbox-sdk",
+    "description": "Build sandboxed applications for secure code execution. Load when building AI code execution, code interpreters, CI/CD systems, interactive dev environments, or executing untrusted code. Covers Sandbox SDK lifecycle, commands, files, code interpreter, and preview URLs. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "sandbox-sdk/SKILL.md"
+  },
+  {
+    "id": "workers-best-practices",
+    "name": "workers-best-practices",
+    "description": "Reviews and authors Cloudflare Workers code against production best practices. Load when writing new Workers, reviewing Worker code, configuring wrangler.jsonc, or checking for common Workers anti-patterns (streaming, floating promises, global state, secrets, bindings, observability). Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "workers-best-practices/SKILL.md"
+  },
+  {
+    "id": "wrangler",
+    "name": "wrangler",
+    "description": "Cloudflare Workers CLI for deploying, developing, and managing Workers, KV, R2, D1, Vectorize, Hyperdrive, Workers AI, Containers, Queues, Workflows, Pipelines, and Secrets Store. Load before running wrangler commands to ensure correct syntax and best practices. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "wrangler/SKILL.md"
+  },
+  {
+    "id": "turnstile-spin",
+    "name": "turnstile-spin",
+    "description": "Set up Cloudflare Turnstile end-to-end in a project. Scan the codebase, create the widget via the Cloudflare API, embed it where user requests need bot verification (form submissions, SPA actions, API endpoints, download links, comment or vote submissions, etc.), wire canonical server-side siteverify in the customer's existing backend, validate, and persist the skill. Load this when a user asks to add Turnstile, set up CAPTCHA, protect a form or endpoint from bots, or fix a Turnstile integration. Mirrors developers.cloudflare.com/turnstile/spin.",
+    "category": "Cloudflare",
+    "kind": "main",
+    "path": "turnstile-spin/SKILL.md"
+  },
+  {
+    "id": "skill-creator",
+    "name": "skill-creator",
+    "description": "Create new skills, modify and improve existing skills, and measure skill performance. Use when users want to create a skill from scratch, edit, or optimize an existing skill, run evals to test a skill, benchmark skill performance with variance analysis, or optimize a skill's description for better triggering accuracy.",
+    "category": "技能开发",
+    "kind": "main",
+    "path": "skill-creator/SKILL.md"
+  },
+  {
+    "id": "seedance-antislop",
+    "name": "seedance-antislop",
+    "description": "This skill should be used when a Seedance 2.0 prompt contains generic AI filler, hollow superlatives, vague cinematic language, bloated adjectives, weak verbs, or needs sharper production-specific wording.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-antislop/SKILL.md"
+  },
+  {
+    "id": "seedance-audio",
+    "name": "seedance-audio",
+    "description": "This skill should be used when the user asks for Seedance 2.0 audio, dialogue, lip-sync, music, sound effects, ambience, beat-sync, audio-reference mapping, desync troubleshooting, or sound-driven visual timing.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-audio/SKILL.md"
+  },
+  {
+    "id": "seedance-camera",
+    "name": "seedance-camera",
+    "description": "This skill should be used when the user asks for camera movement, shot scale, lens feel, framing, one-take direction, dolly, pan, tilt, push-in, handheld, aerial, macro, or camera-transfer guidance for Seedance 2.0.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-camera/SKILL.md"
+  },
+  {
+    "id": "seedance-characters",
+    "name": "seedance-characters",
+    "description": "This skill should be used when the user asks for character consistency, character tags, identity lock, multi-character blocking, wardrobe continuity, hand safety, expression control, or likeness-sensitive character guidance.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-characters/SKILL.md"
+  },
+  {
+    "id": "seedance-continuation",
+    "name": "seedance-continuation",
+    "description": "This skill should be used when a Seedance 2.0 user asks to continue, extend, make the next part, repair the tail, bridge between known frames, re-anchor drift, or create a successor prompt from accepted footage.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-continuation/SKILL.md"
+  },
+  {
+    "id": "seedance-copyright",
+    "name": "seedance-copyright",
+    "description": "This skill should be used when a Seedance 2.0 prompt mentions named characters, franchises, studios, celebrities, public figures, private people, brand logos, copyrighted scenes, songs, voices, or real-person likeness workflows and needs an IP-safe rewrite.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-copyright/SKILL.md"
+  },
+  {
+    "id": "seedance-examples-ja",
+    "name": "seedance-examples-ja",
+    "description": "This skill should be used when the user asks for Japanese Seedance 2.0 examples, Japanese prompt patterns, example rewrites, or safe versions of working Japanese video-generation prompts.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-examples-ja/SKILL.md"
+  },
+  {
+    "id": "seedance-examples-ko",
+    "name": "seedance-examples-ko",
+    "description": "This skill should be used when the user asks for Korean Seedance 2.0 examples, Korean prompt patterns, example rewrites, or safe versions of working Korean video-generation prompts.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-examples-ko/SKILL.md"
+  },
+  {
+    "id": "seedance-examples-zh",
+    "name": "seedance-examples-zh",
+    "description": "This skill should be used when the user asks for Chinese Seedance 2.0 examples, Chinese prompt patterns, example rewrites, or safe versions of working Chinese video-generation prompts.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-examples-zh/SKILL.md"
+  },
+  {
+    "id": "seedance-filter",
+    "name": "seedance-filter",
+    "description": "This skill should be used when a Seedance 2.0 prompt is blocked, rejected, silently degraded, or likely to trigger a content filter; or when the user asks for a safer rewrite without losing the creative intent.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-filter/SKILL.md"
+  },
+  {
+    "id": "seedance-interview",
+    "name": "seedance-interview",
+    "description": "This skill should be used when the user wants creative guidance, story development, scene planning, or a director interview to turn a Seedance 2.0 idea into a production-ready prompt - adapting to users who have no idea yet, a rough concept, or precise professional direction in shots, lenses, and blocking.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-interview/SKILL.md"
+  },
+  {
+    "id": "seedance-interview-short",
+    "name": "seedance-interview-short",
+    "description": "This skill should be used when the user wants a fast Seedance 2.0 creative brief, a short interview, a compressed intake flow, or a quick director-style clarification before prompt writing.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-interview-short/SKILL.md"
+  },
+  {
+    "id": "seedance-lighting",
+    "name": "seedance-lighting",
+    "description": "This skill should be used when the user asks for lighting design, atmosphere, time of day, color temperature, shadow, reflections, weather light, practical lights, or mood transitions in Seedance 2.0.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-lighting/SKILL.md"
+  },
+  {
+    "id": "seedance-motion",
+    "name": "seedance-motion",
+    "description": "This skill should be used when the user asks for body action, choreography, physics, object movement, movement timing, action continuity, stunt direction, or motion-reference mapping in Seedance 2.0.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-motion/SKILL.md"
+  },
+  {
+    "id": "seedance-pipeline",
+    "name": "seedance-pipeline",
+    "description": "This skill should be used when the user asks about Seedance 2.0 workflow operations, API planning, BytePlus ModelArk, Dreamina/Jimeng surfaces, provider/router APIs, China-facing surfaces, ComfyUI, post-production, stitching, batch workflow, or integration planning.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-pipeline/SKILL.md"
+  },
+  {
+    "id": "seedance-prompt",
+    "name": "seedance-prompt",
+    "description": "This skill should be used when the user asks to write, improve, translate, compress, or debug a Seedance 2.0 video prompt; mentions T2V, I2V, V2V, R2V, camera direction, prompt quality, or provides reference assets for a production-ready prompt.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-prompt/SKILL.md"
+  },
+  {
+    "id": "seedance-prompt-short",
+    "name": "seedance-prompt-short",
+    "description": "This skill should be used when the user asks for a compact Seedance 2.0 prompt, short Chinese prompt, prompt compression, 30-100 word output, or removal of unnecessary prompt language.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-prompt-short/SKILL.md"
+  },
+  {
+    "id": "seedance-recipes",
+    "name": "seedance-recipes",
+    "description": "This skill should be used when the user asks for a Seedance 2.0 template, genre recipe, product ad, lifestyle video, drama scene, music video, landscape shot, commercial, animation scene, or reusable production pattern.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-recipes/SKILL.md"
+  },
+  {
+    "id": "seedance-sequence",
+    "name": "seedance-sequence",
+    "description": "This skill should be used when a Seedance 2.0 request is a long story, connected set of clips, multi-generation scene, campaign sequence, dense storyboard, continuation-ready plan, or any idea that must be divided into stateful clips.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-sequence/SKILL.md"
+  },
+  {
+    "id": "seedance-style",
+    "name": "seedance-style",
+    "description": "This skill should be used when the user asks for visual style, art direction, render feel, period aesthetic, texture, animation style, realism level, or style-safe alternatives to studio or franchise references.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-style/SKILL.md"
+  },
+  {
+    "id": "seedance-troubleshoot",
+    "name": "seedance-troubleshoot",
+    "description": "This skill should be used when a Seedance 2.0 output is blurry, jittery, off-prompt, morphing, blocked, visually generic, unstable, desynced, inconsistent, or otherwise fails and needs root-cause diagnosis.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-troubleshoot/SKILL.md"
+  },
+  {
+    "id": "seedance-vfx",
+    "name": "seedance-vfx",
+    "description": "This skill should be used when the user asks for VFX, particles, energy, destruction, transformation, weather effects, magical effects, explosions, smoke, fire, water, or physically plausible effects in Seedance 2.0.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-vfx/SKILL.md"
+  },
+  {
+    "id": "seedance-vocab-en",
+    "name": "seedance-vocab-en",
+    "description": "This skill should be used when an English Seedance 2.0 prompt is slop-heavy, generic, padded with empty quality words, tripping false-positive filters, or needs precise English production vocabulary for camera, lighting, motion, VFX, audio, and constraints.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-vocab-en/SKILL.md"
+  },
+  {
+    "id": "seedance-vocab-es",
+    "name": "seedance-vocab-es",
+    "description": "This skill should be used when the user asks for Spanish Seedance 2.0 prompt wording, Spanish cinematic vocabulary, or translation of camera, lighting, action, VFX, audio, and production terms into Spanish.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-vocab-es/SKILL.md"
+  },
+  {
+    "id": "seedance-vocab-ja",
+    "name": "seedance-vocab-ja",
+    "description": "This skill should be used when the user asks for Japanese Seedance 2.0 prompt wording, Japanese cinematic vocabulary, or translation of camera, lighting, action, VFX, audio, and production terms into Japanese.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-vocab-ja/SKILL.md"
+  },
+  {
+    "id": "seedance-vocab-ko",
+    "name": "seedance-vocab-ko",
+    "description": "This skill should be used when the user asks for Korean Seedance 2.0 prompt wording, Korean cinematic vocabulary, or translation of camera, lighting, action, VFX, audio, and production terms into Korean.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-vocab-ko/SKILL.md"
+  },
+  {
+    "id": "seedance-vocab-ru",
+    "name": "seedance-vocab-ru",
+    "description": "This skill should be used when the user asks for Russian Seedance 2.0 prompt wording, Russian cinematic vocabulary, or translation of camera, lighting, action, VFX, audio, and production terms into Russian.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-vocab-ru/SKILL.md"
+  },
+  {
+    "id": "seedance-vocab-zh",
+    "name": "seedance-vocab-zh",
+    "description": "This skill should be used when the user asks for Chinese Seedance 2.0 prompt wording, Mandarin cinematic vocabulary, Chinese prompt compression, or translation of camera, lighting, action, VFX, audio, and production terms into Chinese.\"",
+    "category": "视频子技能",
+    "kind": "sub",
+    "path": "seedance-2.0/skills/seedance-vocab-zh/SKILL.md"
+  }
+]

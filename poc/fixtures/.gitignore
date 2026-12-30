@@ -1,5 +1,0 @@
-# Build artifacts
-bin/
-node_modules/
-gen/
-gen-go/
